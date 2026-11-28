@@ -1,10 +1,84 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PS2Servers" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">#2563EB</item>
-        <item name="colorPrimaryVariant">#1D4ED8</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSecondary">#16A34A</item>
-        <item name="colorOnSecondary">#FFFFFF</item>
+    <style name="Theme.PS2Servers" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/ps2_accent</item>
+        <item name="colorPrimaryVariant">@color/ps2_accent_hover</item>
+        <item name="colorOnPrimary">@color/ps2_text</item>
+        <item name="colorSecondary">@color/ps2_accent_glow</item>
+        <item name="colorSecondaryVariant">@color/ps2_accent</item>
+        <item name="colorOnSecondary">@color/ps2_bg</item>
+        <item name="colorSurface">@color/ps2_panel</item>
+        <item name="colorOnSurface">@color/ps2_text</item>
+        <item name="colorError">@color/ps2_error</item>
+        <item name="colorOnError">@color/ps2_bg</item>
+        <item name="android:colorBackground">@color/ps2_bg</item>
+        <item name="android:windowBackground">@color/ps2_bg</item>
+        <item name="android:statusBarColor">@color/ps2_bg</item>
+        <item name="android:navigationBarColor">@color/ps2_bg</item>
+        <item name="android:textColorPrimary">@color/ps2_text</item>
+        <item name="android:textColorSecondary">@color/ps2_muted</item>
+        <item name="android:textColorHint">@color/ps2_muted</item>
+        <item name="android:popupMenuStyle">@style/Widget.PS2Servers.PopupMenu</item>
+        <item name="popupMenuStyle">@style/Widget.PS2Servers.PopupMenu</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.PS2Servers.Dialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.PS2Servers.Dialog</item>
+    </style>
+
+    <style name="Widget.PS2Servers.PopupMenu" parent="Widget.MaterialComponents.PopupMenu">
+        <item name="android:popupBackground">@color/ps2_panel_elevated</item>
+    </style>
+
+    <style name="ThemeOverlay.PS2Servers.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorSurface">@color/ps2_panel_elevated</item>
+        <item name="colorOnSurface">@color/ps2_text</item>
+        <item name="colorPrimary">@color/ps2_accent_glow</item>
+        <item name="android:textColorPrimary">@color/ps2_text</item>
+        <item name="android:textColorSecondary">@color/ps2_muted</item>
+        <item name="android:background">@color/ps2_panel_elevated</item>
+    </style>
+
+    <style name="Widget.PS2Servers.Card" parent="Widget.MaterialComponents.CardView">
+        <item name="cardBackgroundColor">@color/ps2_panel</item>
+        <item name="cardCornerRadius">12dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeColor">@color/ps2_edge</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="Widget.PS2Servers.Button.Primary" parent="Widget.MaterialComponents.Button">
+        <item name="backgroundTint">@color/ps2_accent</item>
+        <item name="android:textColor">@color/ps2_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="cornerRadius">8dp</item>
+    </style>
+
+    <style name="Widget.PS2Servers.Button.Outlined" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:textColor">@color/ps2_accent_glow</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="strokeColor">@color/ps2_edge</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="backgroundTint">@color/ps2_panel_elevated</item>
+        <item name="cornerRadius">8dp</item>
+    </style>
+
+    <style name="Widget.PS2Servers.Button.Danger" parent="Widget.MaterialComponents.Button">
+        <item name="backgroundTint">@color/ps2_error_bg</item>
+        <item name="android:textColor">@color/ps2_error</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="strokeColor">@color/ps2_error</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cornerRadius">8dp</item>
+    </style>
+
+    <style name="Widget.PS2Servers.EditText" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/bg_entry_field</item>
+        <item name="android:textColor">@color/ps2_text</item>
+        <item name="android:textColorHint">@color/ps2_muted</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:singleLine">true</item>
     </style>
 </resources>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group
+        android:id="@+id/grp_pages"
+        android:checkableBehavior="single">
+        <item
+            android:id="@+id/nav_servers"
+            android:icon="@drawable/ic_nav_servers"
+            android:title="@string/drawer_servers" />
+        <item
+            android:id="@+id/nav_network"
+            android:icon="@drawable/ic_nav_network"
+            android:title="@string/drawer_network" />
+        <item
+            android:id="@+id/nav_storage"
+            android:icon="@drawable/ic_nav_storage"
+            android:title="@string/drawer_storage" />
+        <item
+            android:id="@+id/nav_terminal"
+            android:icon="@drawable/ic_nav_terminal"
+            android:title="@string/drawer_terminal" />
+        <item
+            android:id="@+id/nav_guide"
+            android:icon="@drawable/ic_nav_guide"
+            android:title="@string/drawer_guide" />
+        <item
+            android:id="@+id/nav_about"
+            android:icon="@drawable/ic_nav_about"
+            android:title="@string/drawer_about" />
+    </group>
+
+    <item android:title="@string/drawer_section_actions">
+        <menu>
+            <item
+                android:id="@+id/drawer_riptopl_export"
+                android:icon="@drawable/ic_export_cfg"
+                android:title="@string/riptopl_config_generator" />
+            <item
+                android:id="@+id/drawer_stop_all"
+                android:icon="@drawable/ic_stop"
+                android:title="@string/stop_all" />
+            <item
+                android:id="@+id/drawer_reset_defaults"
+                android:icon="@drawable/ic_refresh"
+                android:title="@string/reset_defaults" />
+        </menu>
+    </item>
+</menu>

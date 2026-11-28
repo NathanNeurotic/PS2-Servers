@@ -31,10 +31,16 @@ To install, copy `PS2Servers-android.apk` to the device and open it (or run
 
 1. Open **PS2 Servers** and grant the notification prompt (Android 13+) so the
    foreground status bar stays visible while playing.
-2. Tap **Choose Folder (SAF)** and select the parent folder containing your
+2. Open the **Storage** tab (or tap **Storage** on the Games Root banner) and
+   tap **Choose Folder (SAF)** to select the parent folder containing your
    uppercase `DVD/` and `CD/` subfolders.
-3. Alternatively, enter a direct directory path or tap **Use App Folder** to
-   use `<app-external-files>/PS2Games`.
+3. Alternatively, expand **Fallback Path & App Media Folder** to enter a direct
+   directory path or tap **Use App Folder** (`<app-external-files>/PS2Games`).
+
+The navigation drawer and bottom bar organize controls into dedicated **Servers**,
+**Network** (LAN IP & Mobile Data sharing), **Storage**, **Terminal**, **Setup
+Guide & RiptOPL** (built-in `RiptOPL` config snippet generator), and **About**
+pages.
 
 Compression & image formats on Android:
 

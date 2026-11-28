@@ -1,33 +1,49 @@
 package com.nathanneurotic.ps2servers.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.GravityCompat
+import androidx.core.widget.ImageViewCompat
+import androidx.drawerlayout.widget.DrawerLayout
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.navigation.NavigationView
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.nathanneurotic.ps2servers.R
 import com.nathanneurotic.ps2servers.config.LauncherConfig
@@ -35,6 +51,7 @@ import com.nathanneurotic.ps2servers.net.MobileInternetHelper
 import com.nathanneurotic.ps2servers.net.NetworkAddressCandidate
 import com.nathanneurotic.ps2servers.net.NetworkAddressHelper
 import com.nathanneurotic.ps2servers.net.OplHintFormatter
+import com.nathanneurotic.ps2servers.net.RiptOplProfileFormatter
 import com.nathanneurotic.ps2servers.service.AndroidSafBridge
 import com.nathanneurotic.ps2servers.service.Ps2ServerService
 import com.nathanneurotic.ps2servers.service.ServerCoordinator
@@ -44,36 +61,82 @@ import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
+    private enum class Page(val subtitle: String, val navMenuId: Int?) {
+        SERVERS("Game Servers", R.id.nav_servers),
+        NETWORK("Network & Mobile Data", R.id.nav_network),
+        STORAGE("Storage & Images", R.id.nav_storage),
+        TERMINAL("Activity Terminal", R.id.nav_terminal),
+        GUIDE("Setup Guide & RiptOPL", null),
+        ABOUT("About & Credits", null)
+    }
+
     private var serverService: Ps2ServerService? = null
     private var serviceBound = false
     private lateinit var localCoordinator: ServerCoordinator
     private val bgExecutor = Executors.newSingleThreadExecutor()
 
+    private lateinit var drawerLayout: DrawerLayout
+    private lateinit var navigationView: NavigationView
+    private lateinit var topToolbar: MaterialToolbar
+    private lateinit var toolbarSubtitle: TextView
+    private lateinit var bottomNav: BottomNavigationView
+
+    private lateinit var globalStatusDot: View
+    private lateinit var activeIpBanner: TextView
+    private lateinit var chipDeviceIp: View
+    private lateinit var chipDeviceIpText: TextView
+    private lateinit var btnQuickStopAll: MaterialButton
+
+    private lateinit var pageServers: View
+    private lateinit var pageNetwork: View
+    private lateinit var pageStorage: View
+    private lateinit var pageTerminal: View
+    private lateinit var pageGuide: View
+    private lateinit var pageAbout: View
+    private var currentPage = Page.SERVERS
+
+    private lateinit var serversStorageQuickText: TextView
+    private lateinit var recommendedServersContainer: LinearLayout
+    private lateinit var extraServersContainer: LinearLayout
+    private lateinit var recommendedBadge: TextView
+    private lateinit var extraBadge: TextView
+
     private lateinit var ipSpinner: Spinner
     private lateinit var customIpInput: EditText
-    private lateinit var activeIpBanner: TextView
     private lateinit var mobileInternetStatusText: TextView
     private lateinit var customPs2DnsInput: EditText
     private lateinit var mobileNatSwitch: SwitchMaterial
     private lateinit var natLanIfaceInput: EditText
     private lateinit var natCellIfaceInput: EditText
+
     private lateinit var rootSummaryText: TextView
     private lateinit var fallbackPathInput: EditText
-    private lateinit var serverCardsContainer: LinearLayout
+
+    private lateinit var logCountBadge: TextView
+    private lateinit var checkAutoScrollLogs: CheckBox
     private lateinit var logTextView: TextView
     private lateinit var logScrollView: ScrollView
 
+    private lateinit var riptoplServerSpinner: Spinner
+    private lateinit var riptoplPreviewText: TextView
+
     private var detectedCandidates: List<NetworkAddressCandidate> = emptyList()
-    private val expandedCards = HashSet<String>()
+    private val expandedServerSettings = HashSet<String>()
     private val cardViews = LinkedHashMap<String, CardRefs>()
     private var updatingUi = false
+    private var selectedRiptoplKey = "smbv1"
+
+    private val recommendedKeys = listOf("udpfs", "smbv1", "smbv2", "smbv3")
+    private val extraKeys = listOf("http", "nfs", "udpbd")
+    private val riptoplKeys = listOf("smbv1", "udpfs", "http", "udpbd", "smbv2", "smbv3")
 
     private data class CardRefs(
+        val card: MaterialCardView,
         val switchControl: SwitchMaterial,
         val portBadge: TextView,
         val hintText: TextView,
         val redirectBadge: TextView,
-        val settingsToggle: Button,
+        val settingsChevron: ImageView,
         val settingsBody: LinearLayout
     )
 
@@ -147,25 +210,35 @@ class MainActivity : AppCompatActivity() {
         )
         localCoordinator.addListener(serviceListener)
 
-        ipSpinner = findViewById(R.id.spinnerIp)
-        customIpInput = findViewById(R.id.editCustomIp)
-        activeIpBanner = findViewById(R.id.textActiveIpBanner)
-        mobileInternetStatusText = findViewById(R.id.textMobileInternetStatus)
-        customPs2DnsInput = findViewById(R.id.editCustomPs2Dns)
-        mobileNatSwitch = findViewById(R.id.switchMobileNat)
-        natLanIfaceInput = findViewById(R.id.editNatLanIface)
-        natCellIfaceInput = findViewById(R.id.editNatCellIface)
-        rootSummaryText = findViewById(R.id.textRootSummary)
-        fallbackPathInput = findViewById(R.id.editFallbackPath)
-        serverCardsContainer = findViewById(R.id.containerServers)
-        logTextView = findViewById(R.id.textLogs)
-        logScrollView = findViewById(R.id.scrollLogs)
-
+        bindViews()
+        setupNavigation()
+        setupCollapsibles()
         bindHeaderControls()
+        setupRiptoplGenerator()
+        setupAboutVersion()
+
         rebuildServerCards()
         refreshNetworkChoices()
+        switchPage(Page.SERVERS)
         refreshUi()
         appendLogToView()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    drawerLayout.isDrawerOpen(GravityCompat.START) -> {
+                        drawerLayout.closeDrawer(GravityCompat.START)
+                    }
+                    currentPage != Page.SERVERS -> {
+                        switchPage(Page.SERVERS)
+                    }
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
 
         val bindIntent = Intent(this, Ps2ServerService::class.java)
         bindService(bindIntent, serviceConnection, Context.BIND_AUTO_CREATE)
@@ -182,18 +255,284 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun bindViews() {
+        drawerLayout = findViewById(R.id.drawerLayout)
+        navigationView = findViewById(R.id.navigationView)
+        topToolbar = findViewById(R.id.topToolbar)
+        toolbarSubtitle = findViewById(R.id.textToolbarSubtitle)
+        bottomNav = findViewById(R.id.bottomNav)
+
+        globalStatusDot = findViewById(R.id.viewGlobalStatusDot)
+        activeIpBanner = findViewById(R.id.textActiveIpBanner)
+        chipDeviceIp = findViewById(R.id.chipDeviceIp)
+        chipDeviceIpText = findViewById(R.id.textChipDeviceIp)
+        btnQuickStopAll = findViewById(R.id.btnQuickStopAll)
+
+        pageServers = findViewById(R.id.pageServers)
+        pageNetwork = findViewById(R.id.pageNetwork)
+        pageStorage = findViewById(R.id.pageStorage)
+        pageTerminal = findViewById(R.id.pageTerminal)
+        pageGuide = findViewById(R.id.pageGuide)
+        pageAbout = findViewById(R.id.pageAbout)
+
+        serversStorageQuickText = findViewById(R.id.textServersStorageQuick)
+        recommendedServersContainer = findViewById(R.id.containerRecommendedServers)
+        extraServersContainer = findViewById(R.id.containerExtraServers)
+        recommendedBadge = findViewById(R.id.textRecommendedBadge)
+        extraBadge = findViewById(R.id.textExtraBadge)
+
+        ipSpinner = findViewById(R.id.spinnerIp)
+        customIpInput = findViewById(R.id.editCustomIp)
+        mobileInternetStatusText = findViewById(R.id.textMobileInternetStatus)
+        customPs2DnsInput = findViewById(R.id.editCustomPs2Dns)
+        mobileNatSwitch = findViewById(R.id.switchMobileNat)
+        natLanIfaceInput = findViewById(R.id.editNatLanIface)
+        natCellIfaceInput = findViewById(R.id.editNatCellIface)
+
+        rootSummaryText = findViewById(R.id.textRootSummary)
+        fallbackPathInput = findViewById(R.id.editFallbackPath)
+
+        logCountBadge = findViewById(R.id.textLogCountBadge)
+        checkAutoScrollLogs = findViewById(R.id.checkAutoScrollLogs)
+        logTextView = findViewById(R.id.textLogs)
+        logScrollView = findViewById(R.id.scrollLogs)
+
+        riptoplServerSpinner = findViewById(R.id.spinnerRiptoplServer)
+        riptoplPreviewText = findViewById(R.id.textRiptoplPreview)
+    }
+
+    private fun setupNavigation() {
+        topToolbar.setNavigationOnClickListener {
+            drawerLayout.openDrawer(GravityCompat.START)
+        }
+        topToolbar.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.action_riptopl_export -> {
+                    switchPage(Page.GUIDE)
+                    true
+                }
+                R.id.action_stop_all -> {
+                    stopAllServers()
+                    true
+                }
+                R.id.action_guide -> {
+                    switchPage(Page.GUIDE)
+                    true
+                }
+                R.id.action_reset_defaults -> {
+                    confirmResetDefaults()
+                    true
+                }
+                R.id.action_about -> {
+                    switchPage(Page.ABOUT)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        bottomNav.setOnItemSelectedListener { item ->
+            if (updatingUi) return@setOnItemSelectedListener true
+            when (item.itemId) {
+                R.id.nav_servers -> switchPage(Page.SERVERS)
+                R.id.nav_network -> switchPage(Page.NETWORK)
+                R.id.nav_storage -> switchPage(Page.STORAGE)
+                R.id.nav_terminal -> switchPage(Page.TERMINAL)
+                else -> return@setOnItemSelectedListener false
+            }
+            true
+        }
+
+        navigationView.setNavigationItemSelectedListener { item ->
+            drawerLayout.closeDrawer(GravityCompat.START)
+            when (item.itemId) {
+                R.id.nav_servers -> switchPage(Page.SERVERS)
+                R.id.nav_network -> switchPage(Page.NETWORK)
+                R.id.nav_storage -> switchPage(Page.STORAGE)
+                R.id.nav_terminal -> switchPage(Page.TERMINAL)
+                R.id.nav_guide -> switchPage(Page.GUIDE)
+                R.id.nav_about -> switchPage(Page.ABOUT)
+                R.id.drawer_riptopl_export -> switchPage(Page.GUIDE)
+                R.id.drawer_stop_all -> stopAllServers()
+                R.id.drawer_reset_defaults -> confirmResetDefaults()
+                else -> return@setNavigationItemSelectedListener false
+            }
+            true
+        }
+    }
+
+    private fun switchPage(page: Page) {
+        currentPage = page
+        pageServers.visibility = if (page == Page.SERVERS) View.VISIBLE else View.GONE
+        pageNetwork.visibility = if (page == Page.NETWORK) View.VISIBLE else View.GONE
+        pageStorage.visibility = if (page == Page.STORAGE) View.VISIBLE else View.GONE
+        pageTerminal.visibility = if (page == Page.TERMINAL) View.VISIBLE else View.GONE
+        pageGuide.visibility = if (page == Page.GUIDE) View.VISIBLE else View.GONE
+        pageAbout.visibility = if (page == Page.ABOUT) View.VISIBLE else View.GONE
+
+        toolbarSubtitle.text = page.subtitle
+
+        val drawerId = when (page) {
+            Page.SERVERS -> R.id.nav_servers
+            Page.NETWORK -> R.id.nav_network
+            Page.STORAGE -> R.id.nav_storage
+            Page.TERMINAL -> R.id.nav_terminal
+            Page.GUIDE -> R.id.nav_guide
+            Page.ABOUT -> R.id.nav_about
+        }
+        navigationView.setCheckedItem(drawerId)
+
+        if (page.navMenuId != null && bottomNav.selectedItemId != page.navMenuId) {
+            val prev = updatingUi
+            updatingUi = true
+            bottomNav.selectedItemId = page.navMenuId
+            updatingUi = prev
+        }
+
+        if (page == Page.GUIDE) {
+            refreshRiptoplPreview()
+        } else if (page == Page.TERMINAL && checkAutoScrollLogs.isChecked) {
+            logScrollView.post { logScrollView.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun setupCollapsibles() {
+        bindCollapsible(
+            findViewById(R.id.headerRecommendedServers),
+            findViewById(R.id.chevronRecommendedServers),
+            recommendedServersContainer,
+            initiallyExpanded = true
+        )
+        bindCollapsible(
+            findViewById(R.id.headerExtraServers),
+            findViewById(R.id.chevronExtraServers),
+            extraServersContainer,
+            initiallyExpanded = true
+        )
+        bindCollapsible(
+            findViewById(R.id.headerNetcnfGuide),
+            findViewById(R.id.chevronNetcnfGuide),
+            findViewById(R.id.bodyNetcnfGuide),
+            initiallyExpanded = true
+        )
+        bindCollapsible(
+            findViewById(R.id.headerRootNat),
+            findViewById(R.id.chevronRootNat),
+            findViewById(R.id.bodyRootNat),
+            initiallyExpanded = coordinator.natStatus().active
+        )
+        bindCollapsible(
+            findViewById(R.id.headerFallbackStorage),
+            findViewById(R.id.chevronFallbackStorage),
+            findViewById(R.id.bodyFallbackStorage),
+            initiallyExpanded = true
+        )
+        bindCollapsible(
+            findViewById(R.id.headerStorageStructure),
+            findViewById(R.id.chevronStorageStructure),
+            findViewById(R.id.bodyStorageStructure),
+            initiallyExpanded = false
+        )
+        bindCollapsible(
+            findViewById(R.id.headerGuideWifi),
+            findViewById(R.id.chevronGuideWifi),
+            findViewById(R.id.bodyGuideWifi),
+            initiallyExpanded = true
+        )
+        bindCollapsible(
+            findViewById(R.id.headerGuideUsb),
+            findViewById(R.id.chevronGuideUsb),
+            findViewById(R.id.bodyGuideUsb),
+            initiallyExpanded = false
+        )
+        bindCollapsible(
+            findViewById(R.id.headerGuidePort445),
+            findViewById(R.id.chevronGuidePort445),
+            findViewById(R.id.bodyGuidePort445),
+            initiallyExpanded = false
+        )
+        bindCollapsible(
+            findViewById(R.id.headerGuideOnline),
+            findViewById(R.id.chevronGuideOnline),
+            findViewById(R.id.bodyGuideOnline),
+            initiallyExpanded = false
+        )
+        bindCollapsible(
+            findViewById(R.id.headerGuideProtocols),
+            findViewById(R.id.chevronGuideProtocols),
+            findViewById(R.id.bodyGuideProtocols),
+            initiallyExpanded = false
+        )
+        bindCollapsible(
+            findViewById(R.id.headerAboutCredits),
+            findViewById(R.id.chevronAboutCredits),
+            findViewById(R.id.bodyAboutCredits),
+            initiallyExpanded = false
+        )
+    }
+
+    private fun bindCollapsible(
+        header: View,
+        chevron: ImageView,
+        body: View,
+        initiallyExpanded: Boolean,
+        onToggle: ((Boolean) -> Unit)? = null
+    ) {
+        body.visibility = if (initiallyExpanded) View.VISIBLE else View.GONE
+        chevron.rotation = if (initiallyExpanded) 180f else 0f
+        header.setOnClickListener {
+            val expand = body.visibility != View.VISIBLE
+            body.visibility = if (expand) View.VISIBLE else View.GONE
+            chevron.animate().rotation(if (expand) 180f else 0f).setDuration(180).start()
+            onToggle?.invoke(expand)
+        }
+    }
+
     private fun bindHeaderControls() {
-        findViewById<Button>(R.id.btnRefreshIp).setOnClickListener {
+        findViewById<Button>(R.id.btnJumpToStorage).setOnClickListener {
+            switchPage(Page.STORAGE)
+        }
+        chipDeviceIp.setOnClickListener {
+            val ip = currentDisplayIp(coordinator.snapshotConfig())
+            copyToClipboard("PS2 Servers IP", ip)
+        }
+        chipDeviceIp.setOnLongClickListener {
+            switchPage(Page.NETWORK)
+            true
+        }
+        btnQuickStopAll.setOnClickListener {
+            stopAllServers()
+        }
+
+        findViewById<ImageButton>(R.id.btnRefreshIp).setOnClickListener {
             refreshNetworkChoices()
             refreshUi()
+            Toast.makeText(this, "Refreshed network interfaces", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<Button>(R.id.btnCopyIp).setOnClickListener {
+            val ip = currentDisplayIp(coordinator.snapshotConfig())
+            copyToClipboard("PS2 Servers IP", ip)
         }
         findViewById<Button>(R.id.btnOpenTetherSettings).setOnClickListener {
             openTetherSettings()
         }
-        findViewById<Button>(R.id.btnRefreshInternet).setOnClickListener {
+        findViewById<ImageButton>(R.id.btnRefreshInternet).setOnClickListener {
             refreshNetworkChoices()
             refreshUi()
         }
+        findViewById<Button>(R.id.btnDnsPresetCloudflare).setOnClickListener {
+            customPs2DnsInput.setText("1.1.1.1")
+        }
+        findViewById<Button>(R.id.btnDnsPresetGoogle).setOnClickListener {
+            customPs2DnsInput.setText("8.8.8.8")
+        }
+        findViewById<Button>(R.id.btnDnsPresetClear).setOnClickListener {
+            customPs2DnsInput.setText("")
+        }
+        findViewById<Button>(R.id.btnCopyNetcnfGuide).setOnClickListener {
+            copyToClipboard("PS2 NETCNF Guide", mobileInternetStatusText.text.toString())
+        }
+
         customPs2DnsInput.addTextChangedListener(SimpleAfterTextWatcher { text ->
             if (!updatingUi) {
                 coordinator.updateTopLevel("android_ps2_dns", text.trim())
@@ -255,41 +594,124 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        findViewById<Button>(R.id.btnStopAll).setOnClickListener {
-            bgExecutor.execute {
-                val svc = serverService
-                if (svc != null) svc.stopAll() else coordinator.stopAll()
-            }
-        }
-        findViewById<Button>(R.id.btnResetDefaults).setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Reset Settings")
-                .setMessage("Stop active servers and restore desktop-aligned defaults?")
-                .setPositiveButton("Reset") { _, _ ->
-                    bgExecutor.execute {
-                        coordinator.resetConfig()
-                        runOnUiThread {
-                            rebuildServerCards()
-                            refreshNetworkChoices()
-                            refreshUi()
-                        }
-                    }
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+        findViewById<Button>(R.id.btnCopyLogs).setOnClickListener {
+            copyToClipboard("PS2 Servers Log", logTextView.text.toString())
         }
         findViewById<Button>(R.id.btnClearLogs).setOnClickListener {
             coordinator.clearLogs()
             appendLogToView()
         }
+
+        findViewById<Button>(R.id.btnCopyRiptoplConfig).setOnClickListener {
+            copyToClipboard("RiptOPL Settings", riptoplPreviewText.text.toString())
+        }
+
+        findViewById<Button>(R.id.btnOpenGithub).setOnClickListener {
+            openExternalUrl("https://github.com/NathanNeurotic/PS2-Servers")
+        }
+        findViewById<Button>(R.id.btnOpenReleases).setOnClickListener {
+            openExternalUrl("https://github.com/NathanNeurotic/PS2-Servers/releases")
+        }
+        findViewById<Button>(R.id.btnOpenDocs).setOnClickListener {
+            openExternalUrl("https://nathanneurotic.github.io/PS2-Servers/")
+        }
+        findViewById<Button>(R.id.btnOpenWiki).setOnClickListener {
+            openExternalUrl("https://github.com/NathanNeurotic/PS2-Servers/wiki")
+        }
+        findViewById<Button>(R.id.btnOpenRiptopl).setOnClickListener {
+            openExternalUrl("https://github.com/NathanNeurotic/RiptOPL")
+        }
+    }
+
+    private fun setupRiptoplGenerator() {
+        val labels = riptoplKeys.map { ServerCoordinator.displayNameFor(it) }
+        val adapter = ArrayAdapter(this, R.layout.item_ps2_spinner, labels)
+        adapter.setDropDownViewResource(R.layout.item_ps2_spinner_dropdown)
+        riptoplServerSpinner.adapter = adapter
+        riptoplServerSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                selectedRiptoplKey = riptoplKeys.getOrElse(position) { "smbv1" }
+                refreshRiptoplPreview()
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+    }
+
+    private fun setupAboutVersion() {
+        val versionName = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.PackageInfoFlags.of(0)
+                ).versionName
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0).versionName
+            }
+        } catch (_: Exception) {
+            "0.9.7"
+        } ?: "0.9.7"
+
+        findViewById<TextView>(R.id.textAboutVersion).text = "Android Edition · v$versionName"
+        val header = navigationView.getHeaderView(0)
+        header?.findViewById<TextView>(R.id.drawerVersionText)?.text = "Android Edition · v$versionName"
+    }
+
+    private fun openRiptoplForServer(serverKey: String) {
+        val idx = riptoplKeys.indexOf(serverKey)
+        if (idx >= 0) {
+            selectedRiptoplKey = serverKey
+            riptoplServerSpinner.setSelection(idx)
+        }
+        switchPage(Page.GUIDE)
+    }
+
+    private fun refreshRiptoplPreview() {
+        val cfg = coordinator.snapshotConfig()
+        val settings = cfg[selectedRiptoplKey] as? Map<*, *> ?: emptyMap<Any?, Any?>()
+        @Suppress("UNCHECKED_CAST")
+        val typedSettings = settings as Map<String, Any?>
+        val ip = currentDisplayIp(cfg)
+        riptoplPreviewText.text = RiptOplProfileFormatter.formatForServer(
+            serverKey = selectedRiptoplKey,
+            settings = typedSettings,
+            topCfg = cfg,
+            deviceIp = ip
+        )
+    }
+
+    private fun stopAllServers() {
+        bgExecutor.execute {
+            val svc = serverService
+            if (svc != null) svc.stopAll() else coordinator.stopAll()
+        }
+    }
+
+    private fun confirmResetDefaults() {
+        AlertDialog.Builder(this)
+            .setTitle("Reset Settings")
+            .setMessage("Stop active servers and restore desktop-aligned defaults?")
+            .setPositiveButton("Reset") { _, _ ->
+                bgExecutor.execute {
+                    coordinator.resetConfig()
+                    runOnUiThread {
+                        rebuildServerCards()
+                        refreshNetworkChoices()
+                        refreshUi()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun refreshNetworkChoices() {
         detectedCandidates = NetworkAddressHelper.detectLanAddresses()
         val labels = detectedCandidates.map { it.summary() }.toMutableList()
         labels.add("Custom IP…")
-        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, labels)
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        val adapter = ArrayAdapter(this, R.layout.item_ps2_spinner, labels)
+        adapter.setDropDownViewResource(R.layout.item_ps2_spinner_dropdown)
 
         val cfg = coordinator.snapshotConfig()
         val savedIp = LauncherConfig.asString(cfg["ip"]).trim()
@@ -345,106 +767,252 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun rebuildServerCards() {
-        serverCardsContainer.removeAllViews()
+        recommendedServersContainer.removeAllViews()
+        extraServersContainer.removeAllViews()
         cardViews.clear()
         val cfg = coordinator.snapshotConfig()
 
         for (serverKey in LauncherConfig.SERVER_KEYS) {
-            val card = MaterialCardView(this).apply {
-                radius = dp(10).toFloat()
-                cardElevation = dp(2).toFloat()
-                useCompatPadding = true
-                val lp = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-                lp.bottomMargin = dp(8)
-                layoutParams = lp
+            val targetContainer = if (recommendedKeys.contains(serverKey)) {
+                recommendedServersContainer
+            } else {
+                extraServersContainer
             }
-            val inner = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-            }
+            addServerCard(serverKey, cfg, targetContainer)
+        }
+    }
 
-            // Header row: Name + Port badge + Switch
-            val headerRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
+    private fun addServerCard(
+        serverKey: String,
+        cfg: Map<String, Any?>,
+        targetContainer: LinearLayout
+    ) {
+        val card = MaterialCardView(this).apply {
+            radius = dp(12).toFloat()
+            cardElevation = 0f
+            setCardBackgroundColor(ContextCompat.getColor(context, R.color.ps2_panel))
+            strokeWidth = dp(1)
+            strokeColor = ContextCompat.getColor(context, R.color.ps2_edge)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(10)
             }
-            val titleCol = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val titleText = TextView(this).apply {
-                text = ServerCoordinator.displayNameFor(serverKey)
-                textSize = 17f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-            }
-            val portBadge = TextView(this).apply {
-                textSize = 13f
-                setTextColor(ContextCompat.getColor(context, android.R.color.darker_gray))
-            }
-            titleCol.addView(titleText)
-            titleCol.addView(portBadge)
+        }
+        val inner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
 
-            val switchControl = SwitchMaterial(this)
-            switchControl.setOnCheckedChangeListener { _, isChecked ->
+        // Header Row: Protocol Icon + Title/Subtitle + Port Pill + Switch
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val protoIcon = ImageView(this).apply {
+            setImageResource(protocolDrawableFor(serverKey))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "${ServerCoordinator.displayNameFor(serverKey)} protocol icon"
+            layoutParams = LinearLayout.LayoutParams(dp(50), dp(26)).apply {
+                marginEnd = dp(10)
+            }
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val titleText = TextView(this).apply {
+            text = ServerCoordinator.displayNameFor(serverKey)
+            textSize = 16f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.ps2_text))
+        }
+        val subtitleText = TextView(this).apply {
+            text = protocolSubtitleFor(serverKey)
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(context, R.color.ps2_muted))
+        }
+        titleCol.addView(titleText)
+        titleCol.addView(subtitleText)
+
+        val portBadge = TextView(this).apply {
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(6)
+                marginEnd = dp(6)
+            }
+        }
+
+        val switchControl = SwitchMaterial(this).apply {
+            thumbTintList = ContextCompat.getColorStateList(context, R.color.switch_thumb_tint)
+            trackTintList = ContextCompat.getColorStateList(context, R.color.switch_track_tint)
+            setOnCheckedChangeListener { _, isChecked ->
                 if (!updatingUi) {
                     toggleServer(serverKey, isChecked)
                 }
             }
-
-            headerRow.addView(titleCol)
-            headerRow.addView(switchControl)
-            inner.addView(headerRow)
-
-            val redirectBadge = TextView(this).apply {
-                textSize = 12f
-                visibility = View.GONE
-            }
-            inner.addView(redirectBadge)
-
-            val hintText = TextView(this).apply {
-                textSize = 12f
-                setPadding(0, dp(4), 0, dp(4))
-            }
-            inner.addView(hintText)
-
-            val settingsBody = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                visibility = if (expandedCards.contains(serverKey)) View.VISIBLE else View.GONE
-                setPadding(0, dp(6), 0, 0)
-            }
-            val settingsToggle = Button(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-                text = if (expandedCards.contains(serverKey)) "Hide Settings" else "Settings"
-                setOnClickListener {
-                    if (expandedCards.contains(serverKey)) {
-                        expandedCards.remove(serverKey)
-                        settingsBody.visibility = View.GONE
-                        text = "Settings"
-                    } else {
-                        expandedCards.add(serverKey)
-                        settingsBody.visibility = View.VISIBLE
-                        text = "Hide Settings"
-                    }
-                }
-            }
-            inner.addView(settingsToggle)
-
-            populateSettingsControls(serverKey, cfg, settingsBody)
-            inner.addView(settingsBody)
-
-            card.addView(inner)
-            serverCardsContainer.addView(card)
-            cardViews[serverKey] = CardRefs(
-                switchControl = switchControl,
-                portBadge = portBadge,
-                hintText = hintText,
-                redirectBadge = redirectBadge,
-                settingsToggle = settingsToggle,
-                settingsBody = settingsBody
-            )
         }
+
+        headerRow.addView(protoIcon)
+        headerRow.addView(titleCol)
+        headerRow.addView(portBadge)
+        headerRow.addView(switchControl)
+        inner.addView(headerRow)
+
+        val redirectBadge = TextView(this).apply {
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(context, R.color.ps2_warn))
+            setBackgroundResource(R.drawable.bg_warning_box)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8)
+            }
+        }
+        inner.addView(redirectBadge)
+
+        // Console Hint Box with Copy & Optional RiptOPL button
+        val hintBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_console_box)
+            setPadding(dp(10), dp(8), dp(6), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8)
+            }
+        }
+        val hintText = TextView(this).apply {
+            textSize = 11.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(ContextCompat.getColor(context, R.color.ps2_accent_glow))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val copyHintBtn = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_copy)
+            ImageViewCompat.setImageTintList(
+                this,
+                ColorStateList.valueOf(ContextCompat.getColor(context, R.color.ps2_accent_glow))
+            )
+            setBackgroundColor(0)
+            contentDescription = "Copy OPL settings hint"
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            setOnClickListener {
+                copyToClipboard("${ServerCoordinator.displayNameFor(serverKey)} OPL Hint", hintText.text.toString())
+            }
+        }
+        hintBar.addView(hintText)
+        if (riptoplKeys.contains(serverKey)) {
+            val riptoplChip = TextView(this).apply {
+                text = "CFG"
+                textSize = 10f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.ps2_accent_glow))
+                setBackgroundResource(R.drawable.bg_pill_accent)
+                setPadding(dp(7), dp(3), dp(7), dp(3))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = dp(4)
+                }
+                setOnClickListener { openRiptoplForServer(serverKey) }
+            }
+            hintBar.addView(riptoplChip)
+        }
+        hintBar.addView(copyHintBtn)
+        inner.addView(hintBar)
+
+        // Collapsible Server Settings Accordion
+        val isExpanded = expandedServerSettings.contains(serverKey)
+        val settingsHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_collapsible_header)
+            isClickable = true
+            isFocusable = true
+            minimumHeight = dp(38)
+            setPadding(dp(10), dp(6), dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8)
+            }
+        }
+        val settingsTitle = TextView(this).apply {
+            text = "Server Settings"
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.ps2_text))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val settingsChevron = ImageView(this).apply {
+            setImageResource(R.drawable.ic_chevron_down)
+            ImageViewCompat.setImageTintList(
+                this,
+                ColorStateList.valueOf(ContextCompat.getColor(context, R.color.ps2_muted))
+            )
+            contentDescription = "Toggle server settings"
+            layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
+        }
+        settingsHeader.addView(settingsTitle)
+        settingsHeader.addView(settingsChevron)
+        inner.addView(settingsHeader)
+
+        val settingsBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(2))
+        }
+        populateSettingsControls(serverKey, cfg, settingsBody)
+        inner.addView(settingsBody)
+
+        bindCollapsible(settingsHeader, settingsChevron, settingsBody, isExpanded) { expanded ->
+            if (expanded) expandedServerSettings.add(serverKey) else expandedServerSettings.remove(serverKey)
+        }
+
+        card.addView(inner)
+        targetContainer.addView(card)
+        cardViews[serverKey] = CardRefs(
+            card = card,
+            switchControl = switchControl,
+            portBadge = portBadge,
+            hintText = hintText,
+            redirectBadge = redirectBadge,
+            settingsChevron = settingsChevron,
+            settingsBody = settingsBody
+        )
+    }
+
+    private fun protocolDrawableFor(serverKey: String): Int = when (serverKey) {
+        "udpfs" -> R.drawable.proto_udpfs
+        "smbv1", "smbv2", "smbv3" -> R.drawable.proto_smb
+        "udpbd" -> R.drawable.proto_udpbd
+        "http" -> R.drawable.ic_proto_http
+        "nfs" -> R.drawable.ic_proto_nfs
+        else -> R.drawable.proto_smb
+    }
+
+    private fun protocolSubtitleFor(serverKey: String): String = when (serverKey) {
+        "udpfs" -> "Broadcast file & image protocol (RiptOPL / Neutrino)"
+        "smbv1" -> "Classic OPL, RiptOPL & POPStarter SMB share"
+        "smbv2" -> "Modern SMB 2.0/2.1 share"
+        "smbv3" -> "Encrypted SMB 3.0.2 (Neutrino / Android / PC)"
+        "http" -> "Stateless HTTP Range catalog & ISO streaming"
+        "nfs" -> "NFSv4 TCP backing store (Neutrino)"
+        "udpbd" -> "UDP block device / Virtual exFAT folder"
+        else -> "PS2 network server"
     }
 
     private fun populateSettingsControls(
@@ -484,6 +1052,9 @@ class MainActivity : AppCompatActivity() {
         fun addCheckBox(label: String, settingKey: String, defaultVal: Boolean) {
             val cb = CheckBox(this).apply {
                 text = label
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(context, R.color.ps2_text))
+                buttonTintList = ContextCompat.getColorStateList(context, R.color.ps2_accent_glow)
                 isChecked = LauncherConfig.asBool(settings[settingKey], defaultVal)
                 setOnCheckedChangeListener { _, checked ->
                     if (!updatingUi) {
@@ -571,8 +1142,11 @@ class MainActivity : AppCompatActivity() {
                         coordinator.updateTopLevel("android_udpbd_mode", chosen)
                     }
                 )
-                val pickImgBtn = Button(this).apply {
+                val pickImgBtn = MaterialButton(this).apply {
                     text = "Pick Raw Image (SAF)"
+                    isAllCaps = false
+                    setBackgroundColor(ContextCompat.getColor(context, R.color.ps2_panel_active))
+                    setTextColor(ContextCompat.getColor(context, R.color.ps2_accent_glow))
                     setOnClickListener {
                         udpbdImagePicker.launch(arrayOf("*/*"))
                     }
@@ -583,6 +1157,7 @@ class MainActivity : AppCompatActivity() {
                     val uriLabel = TextView(this).apply {
                         text = "SAF Image URI: $currentUri"
                         textSize = 11f
+                        setTextColor(ContextCompat.getColor(context, R.color.ps2_muted))
                     }
                     container.addView(uriLabel)
                 }
@@ -601,14 +1176,25 @@ class MainActivity : AppCompatActivity() {
     ): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
         }
         val tv = TextView(this).apply {
             text = label
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            textSize = 12.5f
+            setTextColor(ContextCompat.getColor(context, R.color.ps2_muted))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
         }
         val et = EditText(this).apply {
             setText(initial)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.ps2_text))
+            setHintTextColor(ContextCompat.getColor(context, R.color.ps2_muted))
+            setBackgroundResource(R.drawable.bg_entry_field)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            isSingleLine = true
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
             addTextChangedListener(SimpleAfterTextWatcher { text ->
@@ -628,13 +1214,21 @@ class MainActivity : AppCompatActivity() {
     ): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(4), 0, dp(4))
+            setPadding(0, dp(4), 0, dp(6))
         }
-        val tv = TextView(this).apply { text = label }
-        val spinner = Spinner(this)
+        val tv = TextView(this).apply {
+            text = label
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(context, R.color.ps2_muted))
+            setPadding(0, 0, 0, dp(4))
+        }
+        val spinner = Spinner(this).apply {
+            setBackgroundResource(R.drawable.bg_entry_field)
+            minimumHeight = dp(40)
+        }
         val labels = choices.map { it.second }
-        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, labels)
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        val adapter = ArrayAdapter(this, R.layout.item_ps2_spinner, labels)
+        adapter.setDropDownViewResource(R.layout.item_ps2_spinner_dropdown)
         spinner.adapter = adapter
         val idx = choices.indexOfFirst { it.first == currentValue }.coerceAtLeast(0)
         spinner.setSelection(idx)
@@ -779,10 +1373,15 @@ class MainActivity : AppCompatActivity() {
         if (natCellIfaceInput.text.toString() != savedCellIface) {
             natCellIfaceInput.setText(savedCellIface)
         }
-        rootSummaryText.text = coordinator.describeActiveRoot()
+        val rootDesc = coordinator.describeActiveRoot()
+        rootSummaryText.text = rootDesc
+        serversStorageQuickText.text = rootDesc
 
         updateMobileInternetCard(cfg)
         updateCardStatuses(cfg, statuses)
+        if (currentPage == Page.GUIDE) {
+            refreshRiptoplPreview()
+        }
         updatingUi = false
     }
 
@@ -791,6 +1390,9 @@ class MainActivity : AppCompatActivity() {
         val statuses = coordinator.statuses().associateBy { it.key }
         updatingUi = true
         updateCardStatuses(cfg, statuses)
+        if (currentPage == Page.GUIDE) {
+            refreshRiptoplPreview()
+        }
         updatingUi = false
     }
 
@@ -800,24 +1402,50 @@ class MainActivity : AppCompatActivity() {
     ) {
         val displayIp = currentDisplayIp(cfg)
         val running = statuses.values.filter { it.running }
-        activeIpBanner.text = if (running.isEmpty()) {
-            "Device IP: $displayIp · Stopped"
-        } else {
-            val list = running.joinToString("  |  ") { s ->
-                val p = if (s.redirect445Active) "445->${s.boundPort}" else "${s.boundPort ?: "?"}"
-                "${s.displayName}:$p"
+        val natActive = coordinator.natStatus().active
+        val anyBgWork = running.isNotEmpty() || natActive
+
+        globalStatusDot.setBackgroundResource(if (anyBgWork) R.drawable.bg_dot_ok else R.drawable.bg_dot_idle)
+        chipDeviceIpText.text = "IP $displayIp"
+        btnQuickStopAll.visibility = if (anyBgWork) View.VISIBLE else View.GONE
+
+        activeIpBanner.text = when {
+            running.isNotEmpty() -> {
+                val list = running.joinToString(", ") { s ->
+                    val p = if (s.redirect445Active) "445->${s.boundPort}" else "${s.boundPort ?: "?"}"
+                    "${s.displayName}:$p"
+                }
+                "${running.size} Active · $list"
             }
-            "Device IP: $displayIp · Active: $list"
+            natActive -> "NAT Bridge Active · Ready to serve"
+            else -> "All Servers Stopped · Ready"
         }
+
+        val recRunning = recommendedKeys.count { statuses[it]?.running == true }
+        val extraRunning = extraKeys.count { statuses[it]?.running == true }
+        recommendedBadge.text = "$recRunning/${recommendedKeys.size} active"
+        extraBadge.text = "$extraRunning/${extraKeys.size} active"
+        recommendedBadge.setTextColor(
+            ContextCompat.getColor(this, if (recRunning > 0) R.color.ps2_ok else R.color.ps2_muted)
+        )
+        extraBadge.setTextColor(
+            ContextCompat.getColor(this, if (extraRunning > 0) R.color.ps2_ok else R.color.ps2_muted)
+        )
 
         for (key in LauncherConfig.SERVER_KEYS) {
             val refs = cardViews[key] ?: continue
             val snap = statuses[key]
+            val isRunning = snap?.running == true
             val settings = cfg[key] as? Map<*, *> ?: emptyMap<Any?, Any?>()
             @Suppress("UNCHECKED_CAST")
             val typedSettings = settings as Map<String, Any?>
 
-            refs.switchControl.isChecked = snap?.running == true
+            refs.switchControl.isChecked = isRunning
+            refs.card.strokeColor = ContextCompat.getColor(
+                this,
+                if (isRunning) R.color.ps2_ok else R.color.ps2_edge
+            )
+
             val defaultPort = when (key) {
                 "udpfs" -> 62966
                 "smbv1" -> 1025
@@ -829,17 +1457,23 @@ class MainActivity : AppCompatActivity() {
             }
             val shownPort = snap?.boundPort ?: LauncherConfig.asInt(typedSettings["port"], defaultPort)
             val proto = if (key == "udpfs" || key == "udpbd") "UDP" else "TCP"
-            refs.portBadge.text = if (snap?.running == true) {
-                "Running on $proto $shownPort"
+            if (isRunning) {
+                refs.portBadge.setBackgroundResource(R.drawable.bg_pill_running)
+                refs.portBadge.setTextColor(ContextCompat.getColor(this, R.color.ps2_ok))
+                refs.portBadge.text = "● $proto $shownPort"
             } else {
-                "Stopped ($proto $shownPort)"
+                refs.portBadge.setBackgroundResource(R.drawable.bg_pill_stopped)
+                refs.portBadge.setTextColor(ContextCompat.getColor(this, R.color.ps2_muted))
+                refs.portBadge.text = "$proto $shownPort"
             }
-            if (snap?.redirectMessage != null && snap.running) {
+
+            if (snap?.redirectMessage != null && isRunning) {
                 refs.redirectBadge.visibility = View.VISIBLE
                 refs.redirectBadge.text = snap.redirectMessage
             } else {
                 refs.redirectBadge.visibility = View.GONE
             }
+
             refs.hintText.text = OplHintFormatter.formatHint(
                 serverKey = key,
                 ip = displayIp,
@@ -851,8 +1485,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun appendLogToView() {
         val lines = coordinator.logsSnapshot()
+        logCountBadge.text = "${lines.size} log lines"
         logTextView.text = if (lines.isEmpty()) "No server activity yet." else lines.joinToString("\n")
-        logScrollView.post { logScrollView.fullScroll(View.FOCUS_DOWN) }
+        if (checkAutoScrollLogs.isChecked) {
+            logScrollView.post { logScrollView.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun copyToClipboard(label: String, content: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText(label, content))
+        Toast.makeText(this, "Copied $label", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openExternalUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(this, "No browser app found to open $url", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

@@ -4,13 +4,30 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Outer blue glow matching docs/assets/favicon.svg -->
     <path
-        android:fillColor="#1E293B"
-        android:pathData="M0,0h108v108h-108z" />
+        android:fillColor="#00000000"
+        android:pathData="M29,67V37h17c10,0 15,4.8 15,12.5c0,8.5 -5.8,13 -15.5,13H38.5V67H29ZM38.5,54.5h7.2c3.8,0 5.8,-1.7 5.8,-5s-2,-5 -5.8,-5H38.5v10Z"
+        android:strokeColor="#157FFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.2" />
     <path
-        android:fillColor="#3B82F6"
-        android:pathData="M24,34h60v40h-60z" />
+        android:fillColor="#00000000"
+        android:pathData="M56,67c0,-7.5 17,-8.5 17,-15.5c0,-3.2 -2.5,-5.2 -7,-5.2c-4.2,0 -7.6,1.6 -10.5,4.5l-4,-6.5c4,-4.5 9.5,-6.5 16,-6.5c9,0 15,4.6 15,12.5c0,10.5 -16,12 -17,16.2H82V72H56V67Z"
+        android:strokeColor="#157FFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.2" />
+    <!-- Crisp cyan-white core stroke -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,46h12v16h-12zM52,46h22v6h-22zM52,56h16v6h-16z" />
+        android:fillColor="#00000000"
+        android:pathData="M29,67V37h17c10,0 15,4.8 15,12.5c0,8.5 -5.8,13 -15.5,13H38.5V67H29ZM38.5,54.5h7.2c3.8,0 5.8,-1.7 5.8,-5s-2,-5 -5.8,-5H38.5v10Z"
+        android:strokeColor="#66F8FF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.4" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M56,67c0,-7.5 17,-8.5 17,-15.5c0,-3.2 -2.5,-5.2 -7,-5.2c-4.2,0 -7.6,1.6 -10.5,4.5l-4,-6.5c4,-4.5 9.5,-6.5 16,-6.5c9,0 15,4.6 15,12.5c0,10.5 -16,12 -17,16.2H82V72H56V67Z"
+        android:strokeColor="#66F8FF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.4" />
 </vector>

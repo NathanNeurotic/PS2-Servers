@@ -303,7 +303,8 @@ class Ps2ServerService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+            .setSmallIcon(R.drawable.ic_stat_ps2_server)
+            .setColor(0xFF1D4ED8.toInt())
             .setContentTitle(getString(R.string.app_name))
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
