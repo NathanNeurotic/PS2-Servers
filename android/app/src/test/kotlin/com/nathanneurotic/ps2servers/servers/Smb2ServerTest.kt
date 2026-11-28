@@ -411,6 +411,25 @@ class Smb2ServerTest {
                 assertEquals(0, headerStatus(logoffResp))
                 assertTrue(Smb2Crypto.verifySignature(signKey, dialect, logoffResp))
             }
+
+            // Sending an oversized 0x00ffffff NetBIOS header must disconnect immediately without allocating ~16 MiB.
+            Socket("127.0.0.1", server.actualPort).use { badSock ->
+                badSock.soTimeout = 3000
+                badSock.getOutputStream().apply {
+                    write(byteArrayOf(0x00, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
+                    flush()
+                }
+                assertEquals(-1, badSock.getInputStream().read())
+            }
+
+            // Server still accepts and negotiates healthy connections afterward.
+            Socket("127.0.0.1", server.actualPort).use { okSock ->
+                val negBody = ByteBuffer.allocate(36 + 2).order(ByteOrder.LITTLE_ENDIAN)
+                    .putShort(36).putShort(1).putShort(1).putShort(0).putInt(0x04)
+                    .put(ByteArray(16) { 0x61 }).putLong(0L).putShort(Smb2ServerEngine.DIALECT_302.toShort()).array()
+                val negResp = sendSmb2(okSock.getOutputStream(), okSock.getInputStream(), Smb2ServerEngine.CMD_NEGOTIATE, 0L, 0, 0L, negBody, null, Smb2ServerEngine.DIALECT_302)
+                assertEquals(0, headerStatus(negResp))
+            }
         } finally {
             server.stop()
         }

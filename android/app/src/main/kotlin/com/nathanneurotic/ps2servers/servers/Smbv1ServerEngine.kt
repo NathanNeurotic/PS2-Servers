@@ -7,6 +7,7 @@ import com.nathanneurotic.ps2servers.vfs.VfsPathException
 import com.nathanneurotic.ps2servers.vfs.VfsRandomAccess
 import com.nathanneurotic.ps2servers.vfs.VfsRoot
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.IOException
 import java.io.OutputStream
@@ -113,6 +114,9 @@ class Smbv1ServerEngine(
         const val SMB_QUERY_FILE_BASIC_INFO = 0x0101
         const val SMB_QUERY_FILE_STANDARD_INFO = 0x0102
         const val FIND_BATCH_MAX = 2048
+        const val MAX_CONNECTIONS = 32
+        const val MAX_FRAME_SIZE = 262_144
+        const val FRAME_BODY_TIMEOUT_MS = 30_000
 
         private val PRE_LOGON_COMMANDS = setOf(
             SMB_COM_NEGOTIATE,
@@ -306,7 +310,21 @@ class Smbv1ServerEngine(
         while (running.get()) {
             try {
                 val client = ss.accept()
-                synchronized(activeSockets) { activeSockets.add(client) }
+                val admitted = synchronized(activeSockets) {
+                    if (activeSockets.size >= MAX_CONNECTIONS) {
+                        false
+                    } else {
+                        activeSockets.add(client)
+                        true
+                    }
+                }
+                if (!admitted) {
+                    try {
+                        client.close()
+                    } catch (_: Exception) {
+                    }
+                    continue
+                }
                 try {
                     val pool = workerPool
                     if (pool == null) {
@@ -337,7 +355,7 @@ class Smbv1ServerEngine(
             val inp = BufferedInputStream(sock.getInputStream(), 16384)
             val out = sock.getOutputStream()
             while (running.get()) {
-                val msg = readNetbiosMessage(inp) ?: break
+                val msg = readNetbiosMessage(sock, inp) ?: break
                 if (msg.isEmpty()) continue
                 if (msg.size < 33 || !msg.copyOfRange(0, 4).contentEquals(SMB_MAGIC)) continue
                 val r = ParsedReq(msg)
@@ -361,17 +379,44 @@ class Smbv1ServerEngine(
         }
     }
 
-    private fun readNetbiosMessage(inp: BufferedInputStream): ByteArray? {
-        val hdr = readExact(inp, 4) ?: return null
-        val len = ((hdr[1].toInt() and 0xFF) shl 16) or
-            ((hdr[2].toInt() and 0xFF) shl 8) or
-            (hdr[3].toInt() and 0xFF)
-        if (hdr[0].toInt() != 0x00) {
-            if (len > 0) readExact(inp, len) ?: return null
-            return ByteArray(0)
+    private fun readNetbiosMessage(sock: Socket, inp: BufferedInputStream): ByteArray? {
+        val first = inp.read()
+        if (first < 0) return null
+        sock.soTimeout = FRAME_BODY_TIMEOUT_MS
+        try {
+            val rest = readExact(inp, 3) ?: return null
+            val hdr = byteArrayOf(first.toByte(), rest[0], rest[1], rest[2])
+            val len = ((hdr[1].toInt() and 0xFF) shl 16) or
+                ((hdr[2].toInt() and 0xFF) shl 8) or
+                (hdr[3].toInt() and 0xFF)
+            if (hdr[0].toInt() != 0x00) {
+                if (len > 4096) throw IOException("Oversized NetBIOS control frame: $len")
+                if (len > 0) readBoundedPayload(inp, len) ?: return null
+                return ByteArray(0)
+            }
+            if (len == 0) return ByteArray(0)
+            if (len > MAX_FRAME_SIZE) throw IOException("SMBv1 frame exceeds MAX_FRAME_SIZE: $len")
+            return readBoundedPayload(inp, len)
+        } finally {
+            try {
+                sock.soTimeout = 0
+            } catch (_: Exception) {
+            }
         }
-        if (len == 0) return ByteArray(0)
-        return readExact(inp, len)
+    }
+
+    private fun readBoundedPayload(inp: BufferedInputStream, len: Int): ByteArray? {
+        if (len <= 8192) return readExact(inp, len)
+        val out = ByteArrayOutputStream(8192)
+        val chunk = ByteArray(8192)
+        var remaining = len
+        while (remaining > 0) {
+            val k = inp.read(chunk, 0, minOf(chunk.size, remaining))
+            if (k < 0) return null
+            out.write(chunk, 0, k)
+            remaining -= k
+        }
+        return out.toByteArray()
     }
 
     private fun readExact(inp: BufferedInputStream, n: Int): ByteArray? {

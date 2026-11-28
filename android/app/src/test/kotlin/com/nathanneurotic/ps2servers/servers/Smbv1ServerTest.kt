@@ -147,6 +147,21 @@ class Smbv1ServerTest {
                 assertEquals(0, statusOf(sendCmd(out, inp, Smbv1ServerEngine.SMB_COM_DELETE, tid, uid, ByteArray(2), delData)))
                 assertFalse(File(shareDir, "REN.CFG").exists())
             }
+
+            // Oversized NetBIOS length (0x00ffffff) must close without allocating ~16 MiB.
+            Socket("127.0.0.1", server.actualPort).use { badSock ->
+                badSock.soTimeout = 3000
+                badSock.getOutputStream().apply {
+                    write(byteArrayOf(0x00, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
+                    flush()
+                }
+                assertEquals(-1, badSock.getInputStream().read())
+            }
+
+            Socket("127.0.0.1", server.actualPort).use { okSock ->
+                val neg = sendCmd(okSock.getOutputStream(), okSock.getInputStream(), Smbv1ServerEngine.SMB_COM_NEGOTIATE, 0, 0, ByteArray(0), "\u0002NT LM 0.12\u0000".toByteArray())
+                assertEquals(0, statusOf(neg))
+            }
         } finally {
             server.stop()
         }
