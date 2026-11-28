@@ -140,11 +140,19 @@ class FileVfsRoot(
 
     override fun rename(oldRelPath: String, newRelPath: String, replaceIfExists: Boolean): Boolean {
         if (isReadOnly) throw VfsPathException("STATUS_MEDIA_WRITE_PROTECTED", "Share is read-only")
+        val oldNorm = PathGuard.normalizeRelative(oldRelPath, strictWindowsNames)
+        val newNorm = PathGuard.normalizeRelative(newRelPath, strictWindowsNames)
         val src = resolveFile(oldRelPath)
         val dst = resolveFile(newRelPath)
         if (src == canonicalRoot || dst == canonicalRoot || !src.exists()) return false
+        if (src.isDirectory && oldNorm.isNotEmpty() && newNorm.startsWith("$oldNorm/")) return false
         if (dst.exists() && src.canonicalPath != dst.canonicalPath) {
-            if (!replaceIfExists) return false
+            val allowed = SafVfsRoot.canReplaceDestination(
+                replaceIfExists = replaceIfExists,
+                srcIsDir = src.isDirectory,
+                dstIsDir = dst.isDirectory
+            ) { !dst.list().isNullOrEmpty() }
+            if (!allowed) return false
             if (!dst.delete()) return false
         }
         return src.renameTo(dst)

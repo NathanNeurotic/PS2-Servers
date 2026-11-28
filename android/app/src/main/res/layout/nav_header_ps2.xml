@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/navHeaderRoot"
     android:layout_width="match_parent"
     android:layout_height="182dp"
     android:background="@color/ps2_bg">
@@ -17,6 +18,7 @@
         android:background="@drawable/bg_banner_scrim" />
 
     <LinearLayout
+        android:id="@+id/navHeaderContent"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="bottom"

@@ -62,6 +62,31 @@ class VfsAndCompressionTest {
     }
 
     @Test
+    fun replaceRenameGuardsEnforceTypeAndNonEmptyDirectoryChecks() {
+        assertFalse(SafVfsRoot.canReplaceDestination(false, srcIsDir = false, dstIsDir = false) { false })
+        assertFalse(SafVfsRoot.canReplaceDestination(true, srcIsDir = false, dstIsDir = true) { false })
+        assertFalse(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = false) { false })
+        assertFalse(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = true) { true })
+        assertTrue(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = true) { false })
+        assertTrue(SafVfsRoot.canReplaceDestination(true, srcIsDir = false, dstIsDir = false) { false })
+
+        val root = FileVfsRoot(tmp.root, isReadOnly = false)
+        assertTrue(root.mkdir("SRC_DIR"))
+        assertTrue(root.mkdir("NONEMPTY_DIR"))
+        assertTrue(root.mkdir("EMPTY_DIR"))
+        root.openWrite("SRC_FILE.ISO", create = true, truncate = true).close()
+        root.openWrite("NONEMPTY_DIR/CHILD.ISO", create = true, truncate = true).close()
+
+        assertFalse(root.rename("SRC_FILE.ISO", "EMPTY_DIR", replaceIfExists = true))
+        assertFalse(root.rename("SRC_DIR", "NONEMPTY_DIR", replaceIfExists = true))
+        assertFalse(root.rename("SRC_DIR", "SRC_DIR/SUB", replaceIfExists = true))
+        assertTrue(File(tmp.root, "NONEMPTY_DIR/CHILD.ISO").isFile)
+        assertTrue(root.rename("SRC_DIR", "EMPTY_DIR", replaceIfExists = true))
+        assertNull(root.stat("SRC_DIR"))
+        assertNotNull(root.stat("EMPTY_DIR"))
+    }
+
+    @Test
     fun csoAndZsoDecompressExactBytesAcrossBlockBoundaries() {
         val blockSize = 2048
         val raw = ByteArray(blockSize * 3) { i -> ((i * 31 + 7) and 0xFF).toByte() }

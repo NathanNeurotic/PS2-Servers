@@ -416,7 +416,7 @@ class Smb2ServerEngine(
             }
             var flags = if (i > 0 && (part.hdr.flags and 0x04) != 0) 0x04 else 0
             val shouldSign = conn.signingKey != null &&
-                part.status != STATUS_MORE_PROCESSING_REQUIRED &&
+                (part.status != STATUS_MORE_PROCESSING_REQUIRED || (part.hdr.flags and 0x08) != 0) &&
                 (conn.signingRequired || (part.hdr.flags and 0x08) != 0)
             if (shouldSign) flags = flags or 0x08
             val sid = if (conn.sessionId != 0L) conn.sessionId else part.hdr.sessionId
@@ -466,7 +466,8 @@ class Smb2ServerEngine(
         if (signed) {
             return if (Smb2Crypto.verifySignature(key, conn.dialect, message)) null else STATUS_ACCESS_DENIED
         }
-        val unsignedAllowed = hdr.command == CMD_NEGOTIATE || hdr.command == CMD_SESSION_SETUP || hdr.command == CMD_CANCEL
+        val unsignedAllowed = hdr.command == CMD_CANCEL ||
+            (!conn.authenticated && (hdr.command == CMD_NEGOTIATE || hdr.command == CMD_SESSION_SETUP))
         return if (conn.signingRequired && !unsignedAllowed) STATUS_ACCESS_DENIED else null
     }
 
@@ -486,7 +487,15 @@ class Smb2ServerEngine(
                 CMD_NEGOTIATE -> hNegotiate(conn, body)
                 CMD_SESSION_SETUP -> hSessionSetup(conn, body)
                 CMD_LOGOFF -> {
-                    conn.closeAll(); conn.authenticated = false; conn.trees.clear()
+                    conn.closeAll()
+                    conn.authenticated = false
+                    conn.trees.clear()
+                    conn.sessionId = 0L
+                    conn.challenge = null
+                    conn.ntlmNeg = null
+                    conn.ntlmChal = null
+                    conn.signingKey = null
+                    conn.signingRequired = false
                     Triple(STATUS_SUCCESS, byteArrayOf(4, 0, 0, 0), null)
                 }
                 CMD_TREE_CONNECT -> hTreeConnect(conn, body)
@@ -530,6 +539,10 @@ class Smb2ServerEngine(
     }
 
     private fun hNegotiate(conn: ConnState, body: ByteArray): Triple<Int?, ByteArray, Int?> {
+        if (conn.dialect != 0) {
+            conn.terminate = true
+            throw Smb2Err(STATUS_INVALID_PARAMETER)
+        }
         if (body.size < 36) throw Smb2Err(STATUS_INVALID_PARAMETER)
         val bb = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN)
         val count = bb.getShort(2).toInt() and 0xFFFF
@@ -581,8 +594,6 @@ class Smb2ServerEngine(
             val chalMsg = Smb2Auth.buildChallenge(chal, "WORKGROUP", "PS2SERVERS", compact = raw, clientFlags = clientFlags)
             conn.ntlmNeg = Smb2Auth.trimNtlm(token)
             conn.ntlmChal = chalMsg
-            conn.signingKey = null
-            conn.signingRequired = false
             val outTok = if (raw) chalMsg else Smb2Auth.negTokenResp(1, chalMsg, withMech = true)
             if (conn.sessionId == 0L) conn.sessionId = 0x100000001L
             val bOut = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
@@ -603,13 +614,16 @@ class Smb2ServerEngine(
         if (sessionKey != null && !Smb2Auth.verifyMic(sessionKey, conn.ntlmNeg, conn.ntlmChal, creds)) {
             throw Smb2Err(0xC000006D.toInt())
         }
+        if (conn.signingRequired && sessionKey == null) {
+            throw Smb2Err(STATUS_ACCESS_DENIED)
+        }
         conn.authenticated = true
         conn.challenge = null
         conn.ntlmNeg = null
         conn.ntlmChal = null
         if (sessionKey != null) {
             conn.signingKey = Smb2Crypto.signingKey(sessionKey, conn.dialect)
-            conn.signingRequired = (secMode and 0x02) != 0
+            conn.signingRequired = conn.signingRequired || ((secMode and 0x02) != 0)
         }
         if (conn.sessionId == 0L) conn.sessionId = 0x100000001L
         val outTok = if (raw) ByteArray(0) else Smb2Auth.negTokenResp(0, null, withMech = false)
@@ -1059,9 +1073,13 @@ class Smb2ServerEngine(
                 if (20 + nLen > payload.size) throw Smb2Err(STATUS_INVALID_PARAMETER)
                 val rawTarget = String(payload, 20, nLen, Charsets.UTF_16LE)
                 val destRel = PathGuard.normalizeRelative(rawTarget, strictWindowsNames = true)
-                val existsDest = vfs.stat(destRel) != null
-                if (existsDest && !destRel.equals(h.relPath, ignoreCase = true) && !replace) {
-                    throw Smb2Err(STATUS_OBJECT_NAME_COLLISION)
+                val destEntry = vfs.stat(destRel)
+                if (destEntry != null && !destRel.equals(h.relPath, ignoreCase = true)) {
+                    if (!replace) throw Smb2Err(STATUS_OBJECT_NAME_COLLISION)
+                    if (h.isDir != destEntry.isDirectory) throw Smb2Err(STATUS_ACCESS_DENIED)
+                    if (destEntry.isDirectory && vfs.list(destRel).isNotEmpty()) {
+                        throw Smb2Err(STATUS_DIRECTORY_NOT_EMPTY)
+                    }
                 }
                 val oldRel = h.relPath
                 h.close()

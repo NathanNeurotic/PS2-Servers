@@ -115,6 +115,35 @@ class Nfs4ServerTest {
                 val resp = callRpc(out, inp, xid = 10, proc = 1, body = comp)
                 assertEquals(Nfs4ServerEngine.NFS4_OK, u32(resp, 24))
                 assertArrayEquals("ps2save".toByteArray(), File(rootDir, "save.bin").readBytes())
+
+                // Self-rename of an empty directory must succeed as a no-op without deleting it.
+                val emptyDir = File(rootDir, "EMPTY_DIR")
+                assertTrue(emptyDir.mkdirs())
+                val selfRenComp = compoundBody(
+                    "selfren",
+                    listOf(
+                        p32(Nfs4ServerEngine.OP_PUTROOTFH),
+                        p32(Nfs4ServerEngine.OP_SAVEFH),
+                        p32(Nfs4ServerEngine.OP_RENAME) + opaque("EMPTY_DIR".toByteArray()) + opaque("EMPTY_DIR".toByteArray())
+                    )
+                )
+                val selfRenResp = callRpc(out, inp, xid = 11, proc = 1, body = selfRenComp)
+                assertEquals(Nfs4ServerEngine.NFS4_OK, u32(selfRenResp, 24))
+                assertTrue(emptyDir.isDirectory)
+            }
+
+            // Sending an overflowing 0xFFFFFFFF RPC fragment marker must not trigger OutOfMemoryError.
+            Socket("127.0.0.1", server.actualPort).use { badSock ->
+                val badOut = badSock.getOutputStream()
+                badOut.write(p32(0xFFFFFFFF.toInt()))
+                badOut.flush()
+                assertEquals(-1, badSock.getInputStream().read())
+            }
+
+            // Server continues serving subsequent valid RPC clients cleanly.
+            Socket("127.0.0.1", server.actualPort).use { healthySock ->
+                val nullResp = callRpc(healthySock.getOutputStream(), healthySock.getInputStream(), xid = 12, proc = 0, body = ByteArray(0))
+                assertEquals(0, u32(nullResp, 20))
             }
         } finally {
             server.stop()

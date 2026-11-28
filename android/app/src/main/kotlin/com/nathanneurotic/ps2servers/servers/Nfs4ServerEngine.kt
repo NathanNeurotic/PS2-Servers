@@ -352,7 +352,7 @@ class Nfs4ServerEngine(
 
     private fun readRecord(inp: BufferedInputStream): ByteArray? {
         val parts = ByteArrayOutputStream()
-        var total = 0
+        var total = 0L
         while (true) {
             val markBytes = ByteArray(4)
             var off = 0
@@ -363,8 +363,11 @@ class Nfs4ServerEngine(
             }
             val mark = ByteBuffer.wrap(markBytes).order(ByteOrder.BIG_ENDIAN).int
             val fragLen = mark and 0x7FFFFFFF
-            total += 4 + fragLen
-            if (total > MAX_RECORD) throw IOException("RPC record exceeds MAX_RECORD")
+            val nextTotal = total + 4L + fragLen.toLong()
+            if (fragLen > MAX_RECORD || nextTotal > MAX_RECORD.toLong()) {
+                throw IOException("RPC record exceeds MAX_RECORD")
+            }
+            total = nextTotal
             val chunk = ByteArray(fragLen)
             var cOff = 0
             while (cOff < fragLen) {
@@ -869,36 +872,43 @@ class Nfs4ServerEngine(
         val oldRel = oldComps.joinToString("/")
         val newRel = newComps.joinToString("/")
         val srcEntry = vfs.stat(oldRel) ?: throw Nfs4Err(NFS4ERR_NOENT)
+        val cinfo1 = p32(0) + p64(srcParent.lastModifiedMs) + p64(srcParent.lastModifiedMs + 1L)
+        val cinfo2 = p32(0) + p64(dstParent.lastModifiedMs) + p64(dstParent.lastModifiedMs + 1L)
+        if (oldComps == newComps) {
+            return cinfo1 + cinfo2
+        }
+        if (srcEntry.isDirectory && newComps.size > oldComps.size && newComps.subList(0, oldComps.size) == oldComps) {
+            throw Nfs4Err(NFS4ERR_INVAL)
+        }
         val dstEntry = vfs.stat(newRel)
-        if (dstEntry != null) {
+        val isCaseAliasOfSource = srcDir == dstDir &&
+            oldName.equals(newName, ignoreCase = true) &&
+            vfs.list(dstDir.joinToString("/")).none { it.name == newName }
+        if (dstEntry != null && !isCaseAliasOfSource) {
             if (srcEntry.isDirectory != dstEntry.isDirectory) throw Nfs4Err(NFS4ERR_EXIST)
             if (dstEntry.isDirectory && vfs.list(newRel).isNotEmpty()) throw Nfs4Err(NFS4ERR_EXIST)
-            if (dstEntry.isDirectory) vfs.deleteDirectory(newRel)
+            if (dstEntry.isDirectory && !vfs.deleteDirectory(newRel)) throw Nfs4Err(NFS4ERR_IO)
         }
         if (!vfs.rename(oldRel, newRel, replaceIfExists = true)) throw Nfs4Err(NFS4ERR_IO)
-        if (oldComps != newComps) {
-            synchronized(handleLock) {
-                val moved = ArrayList<Pair<Long, List<String>>>()
-                val it = pathByNum.entries.iterator()
-                while (it.hasNext()) {
-                    val (num, p) = it.next()
-                    if (p.size >= newComps.size && p.subList(0, newComps.size) == newComps) {
-                        numByPath.remove(p.joinToString("/"))
-                        it.remove()
-                    } else if (p.size >= oldComps.size && p.subList(0, oldComps.size) == oldComps) {
-                        numByPath.remove(p.joinToString("/"))
-                        moved.add(num to (newComps + p.subList(oldComps.size, p.size)))
-                    }
+        synchronized(handleLock) {
+            val moved = ArrayList<Pair<Long, List<String>>>()
+            val it = pathByNum.entries.iterator()
+            while (it.hasNext()) {
+                val (num, p) = it.next()
+                if (p.size >= newComps.size && p.subList(0, newComps.size) == newComps) {
+                    numByPath.remove(p.joinToString("/"))
+                    it.remove()
+                } else if (p.size >= oldComps.size && p.subList(0, oldComps.size) == oldComps) {
+                    numByPath.remove(p.joinToString("/"))
+                    moved.add(num to (newComps + p.subList(oldComps.size, p.size)))
                 }
-                for ((num, np) in moved) {
-                    pathByNum[num] = np
-                    numByPath[np.joinToString("/")] = num
-                }
+            }
+            for ((num, np) in moved) {
+                pathByNum[num] = np
+                numByPath[np.joinToString("/")] = num
             }
         }
         synchronized(stateLock) { generation++ }
-        val cinfo1 = p32(0) + p64(srcParent.lastModifiedMs) + p64(srcParent.lastModifiedMs + 1L)
-        val cinfo2 = p32(0) + p64(dstParent.lastModifiedMs) + p64(dstParent.lastModifiedMs + 1L)
         return cinfo1 + cinfo2
     }
 }

@@ -189,4 +189,66 @@ class ServerCoordinatorTest {
         coordinator.stopServer("udpfs")
         assertFalse(coordinator.isAnyRunning())
     }
+
+    @Test
+    fun pendingNatCleanupOwnershipIsPreservedAcrossBlockedRestartAndClearedOnRecovery() {
+        val configFile = File(tempFolder.root, "launcher.json")
+        var failDeletes = true
+        val installedRules = linkedSetOf<String>()
+        val natRunner = object : ShellRunner {
+            override fun run(command: List<String>): ShellResult {
+                val joined = command.joinToString(" ")
+                return when {
+                    joined.contains("id -u") -> ShellResult(0, "0\n", "")
+                    joined.contains("sysctl -w net.ipv4.ip_forward=1") -> ShellResult(0, "", "")
+                    joined.contains("ip rule show") -> ShellResult(0, "", "")
+                    joined.contains("ip rule add") || joined.contains("ip rule del") -> ShellResult(0, "", "")
+                    joined.contains("iptables -t nat -C POSTROUTING") ->
+                        if ("MASQUERADE" in installedRules) ShellResult(0, "", "") else ShellResult(1, "", "")
+                    joined.contains("iptables -t nat -A POSTROUTING") -> {
+                        installedRules.add("MASQUERADE")
+                        ShellResult(0, "", "")
+                    }
+                    joined.contains("iptables -t nat -D POSTROUTING") -> {
+                        if (failDeletes) {
+                            ShellResult(1, "", "transient delete failure")
+                        } else {
+                            installedRules.remove("MASQUERADE")
+                            ShellResult(0, "", "")
+                        }
+                    }
+                    else -> ShellResult(0, "", "")
+                }
+            }
+        }
+        val coordinator = ServerCoordinator(
+            configFile = configFile,
+            safBridge = null,
+            natController = MobileDataNatController(natRunner)
+        )
+
+        val started = coordinator.startMobileNat("eth0", "rmnet0", "")
+        assertTrue(started.active)
+        assertTrue("MASQUERADE" in installedRules)
+
+        coordinator.stopMobileNat()
+        val afterFailedStop = coordinator.natStatus()
+        assertFalse(afterFailedStop.active)
+        assertTrue(afterFailedStop.cleanupPending)
+        assertTrue(afterFailedStop.ownedRules.isNotEmpty())
+
+        val blockedRestart = coordinator.startMobileNat("eth0", "rmnet0", "")
+        assertFalse(blockedRestart.active)
+        assertTrue(blockedRestart.cleanupPending)
+        assertTrue(blockedRestart.ownedRules.isNotEmpty())
+        assertTrue(coordinator.natStatus().cleanupPending)
+
+        failDeletes = false
+        coordinator.stopAll()
+        val recovered = coordinator.natStatus()
+        assertFalse(recovered.active)
+        assertFalse(recovered.cleanupPending)
+        assertTrue(recovered.ownedRules.isEmpty())
+        assertFalse("MASQUERADE" in installedRules)
+    }
 }

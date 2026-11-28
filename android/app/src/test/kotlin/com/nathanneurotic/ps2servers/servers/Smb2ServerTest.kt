@@ -249,6 +249,158 @@ class Smb2ServerTest {
         }
     }
 
+    @Test
+    fun signedSessionRejectsUnsignedReauthAndNonEmptyDirectoryReplaceRename() {
+        val shareDir = tmp.newFolder("games_sec")
+        val dvd = File(shareDir, "DVD")
+        val nonEmpty = File(shareDir, "KEEPDIR")
+        val emptyDir = File(shareDir, "EMPTYDIR")
+        assertTrue(dvd.mkdirs())
+        assertTrue(nonEmpty.mkdirs())
+        assertTrue(emptyDir.mkdirs())
+        File(dvd, "TEST.ISO").writeBytes(ByteArray(256) { 0x2A })
+        File(nonEmpty, "INNER.ISO").writeBytes(ByteArray(128) { 0x11 })
+
+        val server = Smb2ServerEngine(
+            vfs = FileVfsRoot(shareDir, isReadOnly = false),
+            key = "smbv3",
+            ceiling = Smb2ServerEngine.DIALECT_302,
+            shareName = "games",
+            port = 0,
+            bindIp = "127.0.0.1",
+            username = "ps2",
+            password = "secret",
+            openShare = false
+        )
+        server.start()
+        try {
+            Socket("127.0.0.1", server.actualPort).use { sock ->
+                val out = sock.getOutputStream()
+                val inp = sock.getInputStream()
+                var msgId = 0L
+                val dialect = Smb2ServerEngine.DIALECT_302
+
+                val negBody = ByteBuffer.allocate(36 + 2).order(ByteOrder.LITTLE_ENDIAN)
+                    .putShort(36).putShort(1).putShort(1).putShort(0).putInt(0x04)
+                    .put(ByteArray(16) { 0x51 }).putLong(0L).putShort(dialect.toShort()).array()
+                val negResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_NEGOTIATE, msgId++, 0, 0L, negBody, null, dialect)
+                assertEquals(0, headerStatus(negResp))
+
+                val ntlmType1 = "NTLMSSP\u0000".toByteArray(Charsets.US_ASCII) +
+                    ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+                        .putInt(1).putInt(0x60088205.toInt()).putInt(0).putInt(0).putInt(0).putInt(0).array()
+                val ss1Body = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+                    .putShort(25).put(0).put(0x03).putInt(0).putInt(0).putShort(88).putShort(ntlmType1.size.toShort()).putLong(0L).array() + ntlmType1
+                val ss1Resp = sendSmb2(out, inp, Smb2ServerEngine.CMD_SESSION_SETUP, msgId++, 0, 0L, ss1Body, null, dialect)
+                assertEquals(Smb2ServerEngine.STATUS_MORE_PROCESSING_REQUIRED, headerStatus(ss1Resp))
+                val sid = ByteBuffer.wrap(ss1Resp, 40, 8).order(ByteOrder.LITTLE_ENDIAN).long
+                val cBufOff = ByteBuffer.wrap(ss1Resp, 64 + 4, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+                val cBufLen = ByteBuffer.wrap(ss1Resp, 64 + 6, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+                val chalMsg = ss1Resp.copyOfRange(cBufOff, cBufOff + cBufLen)
+                val serverChal = chalMsg.copyOfRange(24, 32)
+                val tiLen = ByteBuffer.wrap(chalMsg, 40, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+                val tiOff = ByteBuffer.wrap(chalMsg, 44, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                val targetInfo = chalMsg.copyOfRange(tiOff, tiOff + tiLen)
+
+                val clientChal = ByteArray(8) { 0x33 }
+                val blob = byteArrayOf(1, 1, 0, 0, 0, 0, 0, 0) + ByteArray(8) + clientChal + ByteArray(4) + targetInfo + ByteArray(4)
+                val ntowf = Smb2Crypto.ntowfv2("secret", "ps2", "")
+                val proof = Smb2Crypto.hmacMd5(ntowf, serverChal + blob)
+                val ntResp = proof + blob
+                val sessionKey = Smb2Crypto.hmacMd5(ntowf, proof)
+                val userUtf16 = "ps2".toByteArray(Charsets.UTF_16LE)
+                val payStart = 64
+                val ntOff = payStart + userUtf16.size
+                val ntlmType3 = ByteBuffer.allocate(64 + userUtf16.size + ntResp.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    put("NTLMSSP\u0000".toByteArray(Charsets.US_ASCII))
+                    putInt(3)
+                    putShort(0); putShort(0); putInt(payStart)
+                    putShort(ntResp.size.toShort()); putShort(ntResp.size.toShort()); putInt(ntOff)
+                    putShort(0); putShort(0); putInt(payStart)
+                    putShort(userUtf16.size.toShort()); putShort(userUtf16.size.toShort()); putInt(payStart)
+                    putShort(0); putShort(0); putInt(payStart)
+                    putShort(0); putShort(0); putInt(payStart)
+                    putInt(0x00080201)
+                    put(userUtf16)
+                    put(ntResp)
+                }.array()
+                val ss2Body = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+                    .putShort(25).put(0).put(0x03).putInt(0).putInt(0).putShort(88).putShort(ntlmType3.size.toShort()).putLong(0L).array() + ntlmType3
+                val ss2Resp = sendSmb2(out, inp, Smb2ServerEngine.CMD_SESSION_SETUP, msgId++, 0, sid, ss2Body, null, dialect)
+                assertEquals(0, headerStatus(ss2Resp))
+                val signKey = Smb2Crypto.signingKey(sessionKey, dialect)
+
+                val gPath = "\\\\127.0.0.1\\games".toByteArray(Charsets.UTF_16LE)
+                val tcG = ByteBuffer.allocate(8 + gPath.size).order(ByteOrder.LITTLE_ENDIAN)
+                    .putShort(9).putShort(0).putShort(72).putShort(gPath.size.toShort()).put(gPath).array()
+                val gResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_TREE_CONNECT, msgId++, 0, sid, tcG, signKey, dialect)
+                assertEquals(0, headerStatus(gResp))
+                val tid = ByteBuffer.wrap(gResp, 36, 4).order(ByteOrder.LITTLE_ENDIAN).int
+
+                val testUtf16 = "DVD\\TEST.ISO".toByteArray(Charsets.UTF_16LE)
+                val openFileReq = ByteBuffer.allocate(56 + testUtf16.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 57); putInt(24, 0x0013019F); putInt(36, 1)
+                    putShort(44, (64 + 56).toShort()); putShort(46, testUtf16.size.toShort())
+                    position(56); put(testUtf16)
+                }.array()
+                val openResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_CREATE, msgId++, tid, sid, openFileReq, signKey, dialect)
+                assertEquals(0, headerStatus(openResp))
+                val fileFid = openResp.copyOfRange(64 + 64, 64 + 80)
+
+                // Attack attempt: unsigned NTLM_NEGOTIATE must be rejected and must not clear signing.
+                val unsignedReauthResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_SESSION_SETUP, msgId++, 0, sid, ss1Body, null, dialect)
+                assertEquals(Smb2ServerEngine.STATUS_ACCESS_DENIED, headerStatus(unsignedReauthResp))
+
+                val readReq = ByteBuffer.allocate(48 + 1).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 49); putInt(4, 16); putLong(8, 0L); position(16); put(fileFid)
+                }.array()
+                val unsignedReadResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_READ, msgId++, tid, sid, readReq, null, dialect)
+                assertEquals(Smb2ServerEngine.STATUS_ACCESS_DENIED, headerStatus(unsignedReadResp))
+
+                val signedReadResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_READ, msgId++, tid, sid, readReq, signKey, dialect)
+                assertEquals(0, headerStatus(signedReadResp))
+
+                // Renaming a file onto an existing directory with replace=1 must fail with STATUS_ACCESS_DENIED.
+                val emptyTarget = "EMPTYDIR".toByteArray(Charsets.UTF_16LE)
+                val fileOverDirPayload = ByteBuffer.allocate(20 + emptyTarget.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    put(0, 1); putInt(16, emptyTarget.size); position(20); put(emptyTarget)
+                }.array()
+                val fileOverDirReq = ByteBuffer.allocate(32 + fileOverDirPayload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 33); put(2, 1); put(3, 0x0A); putInt(4, fileOverDirPayload.size); putShort(8, (64 + 32).toShort())
+                    position(16); put(fileFid); position(32); put(fileOverDirPayload)
+                }.array()
+                val fileOverDirResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_SET_INFO, msgId++, tid, sid, fileOverDirReq, signKey, dialect)
+                assertEquals(Smb2ServerEngine.STATUS_ACCESS_DENIED, headerStatus(fileOverDirResp))
+                assertTrue(emptyDir.isDirectory)
+
+                // Renaming a directory onto a non-empty directory with replace=1 must fail and preserve INNER.ISO.
+                val dvdUtf16 = "DVD".toByteArray(Charsets.UTF_16LE)
+                val openDirReq = ByteBuffer.allocate(56 + dvdUtf16.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 57); putInt(24, 0x0013019F); putInt(36, 1)
+                    putShort(44, (64 + 56).toShort()); putShort(46, dvdUtf16.size.toShort())
+                    position(56); put(dvdUtf16)
+                }.array()
+                val openDirResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_CREATE, msgId++, tid, sid, openDirReq, signKey, dialect)
+                assertEquals(0, headerStatus(openDirResp))
+                val dirFid = openDirResp.copyOfRange(64 + 64, 64 + 80)
+
+                val keepTarget = "KEEPDIR".toByteArray(Charsets.UTF_16LE)
+                val dirOverNonEmptyPayload = ByteBuffer.allocate(20 + keepTarget.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    put(0, 1); putInt(16, keepTarget.size); position(20); put(keepTarget)
+                }.array()
+                val dirOverNonEmptyReq = ByteBuffer.allocate(32 + dirOverNonEmptyPayload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 33); put(2, 1); put(3, 0x0A); putInt(4, dirOverNonEmptyPayload.size); putShort(8, (64 + 32).toShort())
+                    position(16); put(dirFid); position(32); put(dirOverNonEmptyPayload)
+                }.array()
+                val dirOverNonEmptyResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_SET_INFO, msgId++, tid, sid, dirOverNonEmptyReq, signKey, dialect)
+                assertEquals(Smb2ServerEngine.STATUS_DIRECTORY_NOT_EMPTY, headerStatus(dirOverNonEmptyResp))
+                assertTrue(File(nonEmpty, "INNER.ISO").isFile)
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
     private fun packSmb2Hdr(cmd: Int, mid: Long, tid: Int, sid: Long, flags: Int, nextCmd: Int): ByteArray {
         val h = ByteArray(64)
         h[0] = 0xFE.toByte(); h[1] = 'S'.code.toByte(); h[2] = 'M'.code.toByte(); h[3] = 'B'.code.toByte()

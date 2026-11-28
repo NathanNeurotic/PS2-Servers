@@ -282,14 +282,43 @@ class ServerCoordinator(
     fun startMobileNat(lanIface: String, cellIface: String, dnsOverride: String = ""): NatShareStatus {
         val (prev, startAllGen, startNatGen) = synchronized(lock) {
             val existing = activeNatStatus
-            activeNatStatus = NatShareStatus(active = false)
+            activeNatStatus = if (existing.active || existing.cleanupPending) {
+                existing.copy(active = false)
+            } else {
+                NatShareStatus(active = false)
+            }
             Triple(existing, stopAllGen, natStopGen)
         }
         if (prev.active || prev.cleanupPending) {
             val disabledPrev = natController.disableNat(prev)
             if (disabledPrev.cleanupPending) {
-                appendLog("[Mobile Data] ${disabledPrev.message}")
+                val blocked = disabledPrev.copy(
+                    active = false,
+                    message = "Cannot start Mobile Data NAT until previous cleanup succeeds (${disabledPrev.message})"
+                )
+                synchronized(lock) {
+                    if (!activeNatStatus.active) {
+                        activeNatStatus = blocked
+                    }
+                }
+                appendLog("[Mobile Data] ${blocked.message}")
+                notifyStateChanged()
+                return blocked
             }
+            synchronized(lock) {
+                if (stopAllGen == startAllGen && natStopGen == startNatGen && !activeNatStatus.active) {
+                    activeNatStatus = NatShareStatus(active = false)
+                }
+            }
+        }
+        val cancelledBeforeEnable = synchronized(lock) {
+            stopAllGen != startAllGen || natStopGen != startNatGen
+        }
+        if (cancelledBeforeEnable) {
+            val cancelled = NatShareStatus(active = false, message = "Mobile Data NAT start cancelled by concurrent Stop")
+            appendLog("[Mobile Data] ${cancelled.message}")
+            notifyStateChanged()
+            return cancelled
         }
         val status = natController.enableNat(lanIface, cellIface, dnsOverride)
         val superseded = synchronized(lock) {

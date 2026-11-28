@@ -37,6 +37,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.appbar.MaterialToolbar
@@ -217,6 +220,7 @@ class MainActivity : AppCompatActivity() {
         localCoordinator.addListener(serviceListener)
 
         bindViews()
+        setupWindowInsets()
         setupNavigation()
         setupCollapsibles()
         bindHeaderControls()
@@ -627,6 +631,40 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnOpenRiptopl).setOnClickListener {
             openExternalUrl("https://github.com/NathanNeurotic/RiptOPL")
         }
+    }
+
+    private fun setupWindowInsets() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        val mainContentRoot = findViewById<View>(R.id.mainContentRoot)
+        val topToolbarContainer = findViewById<View>(R.id.topToolbarContainer)
+        val navHeaderRoot = navigationView.getHeaderView(0)
+        val navHeaderContent = navHeaderRoot?.findViewById<View>(R.id.navHeaderContent)
+        val baseHeaderHeightPx = (182 * resources.displayMetrics.density).toInt()
+        val baseHeaderPadPx = (16 * resources.displayMetrics.density).toInt()
+
+        ViewCompat.setOnApplyWindowInsetsListener(drawerLayout) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            mainContentRoot.setPadding(bars.left, 0, bars.right, 0)
+            topToolbarContainer.setPadding(0, bars.top, 0, 0)
+            if (navHeaderRoot != null) {
+                navHeaderRoot.layoutParams = navHeaderRoot.layoutParams?.apply {
+                    height = baseHeaderHeightPx + bars.top
+                }
+                navHeaderContent?.setPadding(
+                    baseHeaderPadPx + bars.left,
+                    baseHeaderPadPx + bars.top,
+                    baseHeaderPadPx,
+                    baseHeaderPadPx
+                )
+            }
+            insets
+        }
+        ViewCompat.requestApplyInsets(drawerLayout)
     }
 
     private fun setupRiptoplGenerator() {

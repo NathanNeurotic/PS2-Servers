@@ -278,10 +278,12 @@ class SafVfsRoot(
         val oldNorm = PathGuard.normalizeRelative(oldRelPath, strictWindowsNames)
         val newNorm = PathGuard.normalizeRelative(newRelPath, strictWindowsNames)
         if (oldNorm.isEmpty() || newNorm.isEmpty()) return false
+        val srcNode = resolveNode(oldNorm) ?: return false
+        if (oldNorm == newNorm) return true
+        if (srcNode.entry.isDirectory && newNorm.startsWith("$oldNorm/")) return false
         val oldParent = oldNorm.substringBeforeLast('/', "")
         val newParent = newNorm.substringBeforeLast('/', "")
         val newName = newNorm.substringAfterLast('/')
-        val srcNode = resolveNode(oldNorm) ?: return false
         var srcParentNode: SafNode? = null
         var dstParentNode: SafNode? = null
         if (oldParent != newParent) {
@@ -290,10 +292,19 @@ class SafVfsRoot(
             }
             srcParentNode = resolveNode(oldParent) ?: return false
             dstParentNode = resolveNode(newParent) ?: return false
+            if (!dstParentNode.entry.isDirectory) return false
         }
         val existingDst = resolveNode(newNorm)
         if (existingDst != null && existingDst.documentId != srcNode.documentId) {
-            if (!replaceIfExists) return false
+            val allowed = canReplaceDestination(
+                replaceIfExists = replaceIfExists,
+                srcIsDir = srcNode.entry.isDirectory,
+                dstIsDir = existingDst.entry.isDirectory
+            ) {
+                invalidateCache(newNorm)
+                queryChildren(existingDst.documentId, newNorm).isNotEmpty()
+            }
+            if (!allowed) return false
             try {
                 DocumentsContract.deleteDocument(resolver, existingDst.uri)
             } catch (_: Exception) {
@@ -320,6 +331,18 @@ class SafVfsRoot(
         }
         invalidateCache()
         return renamedUri != null
+    }
+
+    companion object {
+        internal fun canReplaceDestination(
+            replaceIfExists: Boolean,
+            srcIsDir: Boolean,
+            dstIsDir: Boolean,
+            dstHasChildren: () -> Boolean
+        ): Boolean {
+            if (!replaceIfExists || srcIsDir != dstIsDir) return false
+            return !dstIsDir || !dstHasChildren()
+        }
     }
 
     override fun statFs(): VfsFsStats {
