@@ -81,8 +81,9 @@ All seven protocol servers, Storage Access Framework adapters, and NAT/redirect 
 
 <h2 id="install">1. Download &amp; Install</h2>
 <p>Download <b><code>PS2Servers-android.apk</code></b> from the <a href="releases.html#android-downloads">Downloads &amp; Releases page</a>. It is a pure-Kotlin universal APK supporting ARM64, ARMv7, x86, and x86_64 phones and tablets running Android 5.0 or newer, with zero telemetry.</p>
-<pre><code># Verify SHA-256 and GitHub build provenance before installing
-sha256sum -c SHA256SUMS.txt --ignore-missing
+<pre><code># Verify SHA-256 (tagged releases vs rolling main pre-releases) and build provenance:
+sha256sum -c PS2Servers-android.apk.sha256.txt        # tagged releases
+sha256sum -c SHA256SUMS.txt --ignore-missing        # rolling main pre-releases
 gh attestation verify PS2Servers-android.apk -R NathanNeurotic/PS2-Servers</code></pre>
 <p>Tap the APK on your phone (allowing unknown apps when prompted) or install over USB debugging with <code>adb install -r PS2Servers-android.apk</code>.</p>
 

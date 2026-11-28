@@ -143,6 +143,9 @@ class ServerCoordinator(
     private val runningEngines = LinkedHashMap<String, ServerEngine>()
     private val activeRedirects = LinkedHashMap<String, RedirectStatus>()
     private var activeNatStatus: NatShareStatus = NatShareStatus(active = false)
+    private var stopAllGen = 0L
+    private var natStopGen = 0L
+    private val serverStopGen = HashMap<String, Long>()
     private val logs = ArrayDeque<String>()
     private val listeners = LinkedHashSet<Listener>()
 
@@ -277,11 +280,32 @@ class ServerCoordinator(
     }
 
     fun startMobileNat(lanIface: String, cellIface: String, dnsOverride: String = ""): NatShareStatus {
-        val prev = synchronized(lock) { activeNatStatus }
-        if (prev.active) {
-            natController.disableNat(prev.lanIface, prev.cellularIface, prev.dnsOverride)
+        val (prev, startAllGen, startNatGen) = synchronized(lock) {
+            val existing = activeNatStatus
+            activeNatStatus = NatShareStatus(active = false)
+            Triple(existing, stopAllGen, natStopGen)
+        }
+        if (prev.active || prev.cleanupPending) {
+            val disabledPrev = natController.disableNat(prev)
+            if (disabledPrev.cleanupPending) {
+                appendLog("[Mobile Data] ${disabledPrev.message}")
+            }
         }
         val status = natController.enableNat(lanIface, cellIface, dnsOverride)
+        val superseded = synchronized(lock) {
+            stopAllGen != startAllGen || natStopGen != startNatGen
+        }
+        if (superseded && (status.active || status.cleanupPending)) {
+            val cleaned = natController.disableNat(status)
+            synchronized(lock) {
+                if (cleaned.cleanupPending) {
+                    activeNatStatus = cleaned
+                }
+            }
+            appendLog("[Mobile Data] Start cancelled by concurrent Stop (${cleaned.message})")
+            notifyStateChanged()
+            return cleaned
+        }
         synchronized(lock) {
             activeNatStatus = status
         }
@@ -291,13 +315,23 @@ class ServerCoordinator(
     }
 
     fun stopMobileNat() {
-        val current = synchronized(lock) {
+        val (current, genAtStop) = synchronized(lock) {
             val prev = activeNatStatus
-            activeNatStatus = NatShareStatus(active = false)
-            prev
+            natStopGen++
+            if (prev.active || prev.cleanupPending) {
+                activeNatStatus = prev.copy(active = false)
+            } else {
+                activeNatStatus = NatShareStatus(active = false)
+            }
+            prev to natStopGen
         }
-        if (current.active) {
-            val res = natController.disableNat(current.lanIface, current.cellularIface, current.dnsOverride)
+        if (current.active || current.cleanupPending) {
+            val res = natController.disableNat(current)
+            synchronized(lock) {
+                if (natStopGen == genAtStop && !activeNatStatus.active) {
+                    activeNatStatus = if (res.cleanupPending) res else NatShareStatus(active = false)
+                }
+            }
             appendLog("[Mobile Data] ${res.message}")
             notifyStateChanged()
         }
@@ -383,12 +417,14 @@ class ServerCoordinator(
         require(serverKey in LauncherConfig.SERVER_KEYS) { "Unknown server key: $serverKey" }
         stopServer(serverKey)
 
-        val pair = synchronized(lock) {
-            copyConfigMap(LauncherConfig.serverMap(config, serverKey)) to
-                copyConfigMap(config)
+        val (settings, topCfg, startAllGen, startServerGen) = synchronized(lock) {
+            Tuple4(
+                copyConfigMap(LauncherConfig.serverMap(config, serverKey)),
+                copyConfigMap(config),
+                stopAllGen,
+                serverStopGen[serverKey] ?: 0L
+            )
         }
-        val settings = pair.first
-        val topCfg = pair.second
 
         val engine = buildEngine(serverKey, settings, topCfg)
         var redirectStatus: RedirectStatus? = null
@@ -408,15 +444,41 @@ class ServerCoordinator(
             throw t
         }
 
-        synchronized(lock) {
-            runningEngines[serverKey] = engine
-            if (redirectStatus != null) {
-                activeRedirects[serverKey] = redirectStatus
+        val cancelled = synchronized(lock) {
+            if (stopAllGen != startAllGen || (serverStopGen[serverKey] ?: 0L) != startServerGen) {
+                true
             } else {
-                activeRedirects.remove(serverKey)
+                runningEngines[serverKey] = engine
+                if (redirectStatus != null) {
+                    activeRedirects[serverKey] = redirectStatus
+                } else {
+                    activeRedirects.remove(serverKey)
+                }
+                config["last_active_servers"] = runningEngines.keys.toList()
+                try {
+                    LauncherConfig.save(configFile, config)
+                } catch (e: Exception) {
+                    appendLog("[${displayNameFor(serverKey)}] Config save warning: ${e.message}")
+                }
+                false
             }
-            config["last_active_servers"] = runningEngines.keys.toList()
-            LauncherConfig.save(configFile, config)
+        }
+        if (cancelled) {
+            if (redirectStatus != null && redirectStatus.active) {
+                redirectHelper.removeRedirect(redirectStatus.targetPort)
+            }
+            try {
+                engine.stop()
+            } catch (_: Exception) {
+            }
+            appendLog("[${displayNameFor(serverKey)}] Start cancelled by concurrent Stop")
+            notifyStateChanged()
+            return ServerStatusSnapshot(
+                key = serverKey,
+                displayName = displayNameFor(serverKey),
+                running = false,
+                boundPort = null
+            )
         }
         appendLog("[${displayNameFor(serverKey)}] Started on port ${engine.boundPort}")
         notifyStateChanged()
@@ -430,13 +492,20 @@ class ServerCoordinator(
         )
     }
 
+    private data class Tuple4<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
     fun stopServer(serverKey: String) {
         val (engine, redirect) = synchronized(lock) {
+            serverStopGen[serverKey] = (serverStopGen[serverKey] ?: 0L) + 1L
             val e = runningEngines.remove(serverKey)
             val r = activeRedirects.remove(serverKey)
             if (e != null) {
                 config["last_active_servers"] = runningEngines.keys.toList()
-                LauncherConfig.save(configFile, config)
+                try {
+                    LauncherConfig.save(configFile, config)
+                } catch (err: Exception) {
+                    appendLog("[${displayNameFor(serverKey)}] Config save warning: ${err.message}")
+                }
             }
             e to r
         }
@@ -456,7 +525,14 @@ class ServerCoordinator(
     }
 
     fun stopAll() {
-        val keys = synchronized(lock) { runningEngines.keys.toList() }
+        val keys = synchronized(lock) {
+            stopAllGen++
+            natStopGen++
+            for (k in LauncherConfig.SERVER_KEYS) {
+                serverStopGen[k] = (serverStopGen[k] ?: 0L) + 1L
+            }
+            runningEngines.keys.toList()
+        }
         for (key in keys) {
             stopServer(key)
         }
@@ -524,7 +600,6 @@ class ServerCoordinator(
                 val readOnly = LauncherConfig.asBool(settings["read_only"], false)
                 val port = LauncherConfig.asInt(settings["port"], UdpfsServerEngine.DEFAULT_PORT)
                 requireBindablePort(serverKey, port, false)
-                val vfs = resolveVfsRoot("udpfs", readOnly = readOnly, strictWindowsNames = false)
                 val blockPath = LauncherConfig.asString(settings["block_device"]).trim()
                 val blockFactory: (() -> VfsRandomAccess)? = if (blockPath.isNotEmpty()) {
                     val file = File(blockPath)
@@ -535,6 +610,16 @@ class ServerCoordinator(
                 } else {
                     null
                 }
+                val vfs = try {
+                    resolveVfsRoot("udpfs", readOnly = readOnly, strictWindowsNames = false)
+                } catch (e: IOException) {
+                    if (blockFactory != null) null else throw e
+                }
+                val protocolMode = if (LauncherConfig.asBool(settings["enforce_modulo"], false)) {
+                    "Legacy / Modulo only"
+                } else {
+                    LauncherConfig.asString(settings["protocol_mode"], "Auto (recommended)")
+                }
                 val fallbackSec = asDouble(settings["fallback_interval"], 0.25)
                 val txDelayMs = asDouble(settings["tx_delay_ms"] ?: settings["tx_delay"], 0.0)
                 val peerTimeoutSec = asDouble(settings["peer_timeout"], 3600.0)
@@ -544,7 +629,7 @@ class ServerCoordinator(
                     port = port,
                     dataPort = LauncherConfig.asInt(settings["data_port"], 0),
                     bindIp = bindIp,
-                    protocolModeSetting = LauncherConfig.asString(settings["protocol_mode"], "Auto (recommended)"),
+                    protocolModeSetting = protocolMode,
                     enableCompression = LauncherConfig.asBool(settings["enable_compression"], true),
                     readOnly = readOnly,
                     sectorSize = LauncherConfig.asInt(settings["sector_size"], 512),

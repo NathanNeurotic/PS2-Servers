@@ -46,4 +46,4 @@ From `android/`:
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
 ```
 
-Outputs `android/app/build/outputs/apk/debug/app-debug.apk` and `android/app/build/outputs/apk/release/app-release.apk` (signed with release keystore env vars `ANDROID_KEYSTORE_BASE64` or `ANDROID_KEYSTORE_PATH` when provided, or debug signing otherwise).
+Outputs `android/app/build/outputs/apk/debug/app-debug.apk` and `android/app/build/outputs/apk/release/app-release.apk` (uses release signing only when `ANDROID_KEYSTORE_BASE64` or `ANDROID_KEYSTORE_PATH` is set together with `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`; falls back to debug signing otherwise).

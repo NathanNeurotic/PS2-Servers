@@ -20,7 +20,12 @@ downloads or telemetry.
 Verify integrity against the release's checksums and provenance attestation:
 
 ```sh
+# Tagged releases (for example v0.9.7):
+sha256sum -c PS2Servers-android.apk.sha256.txt
+
+# Rolling main pre-releases:
 sha256sum -c SHA256SUMS.txt --ignore-missing
+
 gh attestation verify PS2Servers-android.apk -R NathanNeurotic/PS2-Servers
 ```
 

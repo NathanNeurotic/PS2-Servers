@@ -145,4 +145,48 @@ class ServerCoordinatorTest {
         assertFalse(coordinator.isAnyBackgroundWorkActive())
         assertTrue(commands.any { it.contains("iptables -t nat -D POSTROUTING -o rmnet0 -j MASQUERADE") })
     }
+
+    @Test
+    fun concurrentStopAllCancelsInFlightMobileNatStartAndUdpfsBlockOnlyStarts() {
+        val rawImage = File(tempFolder.root, "udpfs.img").apply { writeBytes(ByteArray(4096)) }
+        val configFile = File(tempFolder.root, "launcher.json")
+        val commands = mutableListOf<String>()
+        var coordinatorRef: ServerCoordinator? = null
+        val racingRunner = object : ShellRunner {
+            override fun run(command: List<String>): ShellResult {
+                val joined = command.joinToString(" ")
+                commands.add(joined)
+                if (joined.contains("iptables -t nat -A POSTROUTING")) {
+                    // Simulate concurrent Stop All clicking while NAT rules are halfway installed.
+                    coordinatorRef?.stopAll()
+                }
+                return when {
+                    joined.contains("id -u") -> ShellResult(0, "0\n", "")
+                    joined.contains(" -C ") -> ShellResult(1, "", "")
+                    else -> ShellResult(0, "", "")
+                }
+            }
+        }
+        val coordinator = ServerCoordinator(
+            configFile = configFile,
+            safBridge = null,
+            natController = MobileDataNatController(racingRunner)
+        )
+        coordinatorRef = coordinator
+
+        val result = coordinator.startMobileNat("eth0", "rmnet0", "")
+        assertFalse(result.active)
+        assertFalse(coordinator.isMobileNatActive())
+        assertTrue(commands.any { it.contains("iptables -t nat -D POSTROUTING") })
+
+        // Verify UDPFS can start with only a block_device and enforce_modulo = true.
+        coordinator.updateServerSetting("udpfs", "block_device", rawImage.absolutePath)
+        coordinator.updateServerSetting("udpfs", "enforce_modulo", true)
+        coordinator.updateServerSetting("udpfs", "port", 0)
+        val udpfsStatus = coordinator.startServer("udpfs")
+        assertTrue(udpfsStatus.running)
+        assertTrue((udpfsStatus.boundPort ?: 0) > 0)
+        coordinator.stopServer("udpfs")
+        assertFalse(coordinator.isAnyRunning())
+    }
 }

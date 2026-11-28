@@ -527,6 +527,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_REQUIRE_RELEASE_SIGNING: ${{ github.repository == 'NathanNeurotic/PS2-Servers' && startsWith(github.ref, 'refs/tags/') && 'true' || 'false' }}
         run: |
           chmod +x gradlew
           ./gradlew testDebugUnitTest lintDebug assembleRelease --no-daemon --stacktrace
@@ -542,7 +543,14 @@ jobs:
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)"
           "$AAPT2" dump badging out/PS2Servers-android.apk | grep -qE "(minSdk|sdk)Version:'21'"
           "$AAPT2" dump badging out/PS2Servers-android.apk | grep -q "targetSdkVersion:'35'"
-          "$APKSIGNER" verify --verbose out/PS2Servers-android.apk
+          CERT_OUT="$("$APKSIGNER" verify --verbose --print-certs out/PS2Servers-android.apk)"
+          printf '%s\n' "$CERT_OUT"
+          if [ "${GITHUB_REPOSITORY:-}" = "NathanNeurotic/PS2-Servers" ] && [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+            if printf '%s\n' "$CERT_OUT" | grep -q "CN=Android Debug"; then
+              echo "::error::Upstream tagged release APK must not be debug-signed"
+              exit 1
+            fi
+          fi
           sha256sum out/PS2Servers-android.apk | sed 's|out/||' > out/PS2Servers-android.apk.sha256.txt
 
       - name: Attest Android APK provenance

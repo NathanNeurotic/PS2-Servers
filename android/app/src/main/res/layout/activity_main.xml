@@ -1324,7 +1324,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:padding="10dp"
-                                android:text="• UDPFS (UDP 62966): Recommended for RiptOPL &amp; Neutrino; zero SMB credentials, auto-discovers by broadcast.\n• SMBv1 (TCP 1025): Classic OPL / RiptOPL / POPStarter support with VMCs and write support.\n• SMBv2 / SMBv3 (TCP 1445): Modern Neutrino usmb2, encrypted SMB3, or phone/PC file access.\n• HTTP (TCP 1100): Stateless range streaming for RiptOPL / OPL-HTTP (read-only).\n• NFSv4 (TCP 2049): Neutrino unfs4 backing store.\n• UDPBD (UDP 48573): Virtual exFAT or raw .img block serving."
+                                android:text="• UDPFS (UDP 62966): Recommended for RiptOPL &amp; Neutrino; zero SMB credentials, auto-discovers by broadcast.\n• SMBv1 (TCP 1025): Classic OPL / RiptOPL / POPStarter support with VMCs and write support.\n• SMBv2 / SMBv3 (TCP 1445): Modern Neutrino usmb2, signed SMB 3.0.2, or phone/PC file access.\n• HTTP (TCP 1100): Stateless range streaming for RiptOPL / OPL-HTTP (read-only).\n• NFSv4 (TCP 2049): Neutrino unfs4 backing store.\n• UDPBD (UDP 48573): Virtual exFAT or raw .img block serving."
                                 android:textColor="@color/ps2_text"
                                 android:textSize="12sp"
                                 android:visibility="gone" />
@@ -1488,7 +1488,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
-                                android:text="• Zero telemetry, zero analytics, and zero background cloud endpoints.\n• Foreground service acquires partial WakeLock, high-perf/low-latency WiFiLock, and MulticastLock only while servers are running.\n• Licensed under Academic Free License v3.0 (AFL-3.0)."
+                                android:text="• Zero telemetry, zero analytics, and zero background cloud endpoints.\n• Foreground service holds partial WakeLock and low-latency/high-perf WiFiLock only while servers or Mobile Data NAT are active, and MulticastLock when UDPFS or UDPBD is running.\n• Licensed under Academic Free License v3.0 (AFL-3.0)."
                                 android:textColor="@color/ps2_text"
                                 android:textSize="12sp" />
                         </LinearLayout>

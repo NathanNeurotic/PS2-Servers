@@ -123,6 +123,7 @@ class MainActivity : AppCompatActivity() {
     private var detectedCandidates: List<NetworkAddressCandidate> = emptyList()
     private val expandedServerSettings = HashSet<String>()
     private val cardViews = LinkedHashMap<String, CardRefs>()
+    private val pendingServiceActions = ArrayList<(Ps2ServerService) -> Unit>()
     private var updatingUi = false
     private var selectedRiptoplKey = "smbv1"
 
@@ -160,6 +161,11 @@ class MainActivity : AppCompatActivity() {
             serverService = binder.service
             serviceBound = true
             binder.service.coordinator.addListener(serviceListener)
+            val queued = pendingServiceActions.toList()
+            pendingServiceActions.clear()
+            for (action in queued) {
+                bgExecutor.execute { action(binder.service) }
+            }
             refreshUi()
             appendLogToView()
         }
@@ -667,22 +673,46 @@ class MainActivity : AppCompatActivity() {
         switchPage(Page.GUIDE)
     }
 
+    private fun dispatchToService(promoteFirst: Boolean, work: (Ps2ServerService) -> Unit) {
+        if (promoteFirst) {
+            ensureNotificationPermission()
+            val intent = Intent(this, Ps2ServerService::class.java).apply {
+                action = Ps2ServerService.ACTION_ENSURE_FOREGROUND
+            }
+            ContextCompat.startForegroundService(this, intent)
+        }
+        val svc = serverService
+        if (svc != null) {
+            bgExecutor.execute { work(svc) }
+        } else {
+            pendingServiceActions.add(work)
+            if (!serviceBound) {
+                bindService(Intent(this, Ps2ServerService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
+            }
+        }
+    }
+
     private fun refreshRiptoplPreview() {
         val cfg = coordinator.snapshotConfig()
-        val typedSettings = LauncherConfig.readServerSettings(cfg, selectedRiptoplKey)
+        val snap = coordinator.statuses().firstOrNull { it.key == selectedRiptoplKey }
+        val baseSettings = LauncherConfig.readServerSettings(cfg, selectedRiptoplKey)
+        val effectiveSettings = if (snap?.running == true && snap.boundPort != null) {
+            baseSettings.toMutableMap().apply { put("port", snap.boundPort) }
+        } else {
+            baseSettings
+        }
         val ip = currentDisplayIp(cfg)
         riptoplPreviewText.text = RiptOplProfileFormatter.formatForServer(
             serverKey = selectedRiptoplKey,
-            settings = typedSettings,
+            settings = effectiveSettings,
             topCfg = cfg,
             deviceIp = ip
         )
     }
 
     private fun stopAllServers() {
-        bgExecutor.execute {
-            val svc = serverService
-            if (svc != null) svc.stopAll() else coordinator.stopAll()
+        dispatchToService(promoteFirst = false) { svc ->
+            svc.stopAll()
         }
     }
 
@@ -691,8 +721,8 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Reset Settings")
             .setMessage("Stop active servers and restore desktop-aligned defaults?")
             .setPositiveButton("Reset") { _, _ ->
-                bgExecutor.execute {
-                    coordinator.resetConfig()
+                dispatchToService(promoteFirst = false) { svc ->
+                    svc.resetConfig()
                     runOnUiThread {
                         rebuildServerCards()
                         refreshNetworkChoices()
@@ -1006,7 +1036,7 @@ class MainActivity : AppCompatActivity() {
         "udpfs" -> "Broadcast file & image protocol (RiptOPL / Neutrino)"
         "smbv1" -> "Classic OPL, RiptOPL & POPStarter SMB share"
         "smbv2" -> "Modern SMB 2.0/2.1 share"
-        "smbv3" -> "Encrypted SMB 3.0.2 (Neutrino / Android / PC)"
+        "smbv3" -> "Signed SMB 3.0.2 (Neutrino / Android / PC)"
         "http" -> "Stateless HTTP Range catalog & ISO streaming"
         "nfs" -> "NFSv4 TCP backing store (Neutrino)"
         "udpbd" -> "UDP block device / Virtual exFAT folder"
@@ -1245,22 +1275,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleServer(serverKey: String, turnOn: Boolean) {
-        if (turnOn) {
-            ensureNotificationPermission()
-            val intent = Intent(this, Ps2ServerService::class.java)
-            ContextCompat.startForegroundService(this, intent)
-        }
-        bgExecutor.execute {
+        dispatchToService(promoteFirst = turnOn) { svc ->
             try {
-                val svc = serverService
                 if (turnOn) {
-                    if (svc != null) svc.startServer(serverKey) else coordinator.startServer(serverKey)
+                    svc.startServer(serverKey)
                 } else {
-                    if (svc != null) svc.stopServer(serverKey) else coordinator.stopServer(serverKey)
+                    svc.stopServer(serverKey)
                 }
             } catch (e: Exception) {
                 val msg = "${ServerCoordinator.displayNameFor(serverKey)}: ${e.message ?: e::class.java.simpleName}"
-                coordinator.appendLog("Start error -> $msg")
+                svc.coordinator.appendLog("Start error -> $msg")
                 runOnUiThread {
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                     refreshUi()
@@ -1293,33 +1317,48 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleMobileNat(turnOn: Boolean) {
-        if (turnOn) {
-            ensureNotificationPermission()
-            ContextCompat.startForegroundService(this, Intent(this, Ps2ServerService::class.java))
+        if (!turnOn) {
+            dispatchToService(promoteFirst = false) { svc ->
+                try {
+                    svc.stopMobileNat()
+                } catch (e: Exception) {
+                    val msg = e.message ?: e::class.java.simpleName
+                    svc.coordinator.appendLog("[Mobile Data] $msg")
+                    runOnUiThread {
+                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                        refreshUi()
+                    }
+                }
+            }
+            return
         }
-        bgExecutor.execute {
+
+        val cfg = coordinator.snapshotConfig()
+        val preDns = LauncherConfig.asString(cfg["android_ps2_dns"]).trim()
+        if (preDns.isNotEmpty() && !MobileInternetHelper.isValidIpv4(preDns)) {
+            val msg = "Custom PS2 DNS must be a valid IPv4 address"
+            coordinator.appendLog("[Mobile Data] $msg")
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            refreshUi()
+            return
+        }
+
+        dispatchToService(promoteFirst = true) { svc ->
             try {
-                val cfg = coordinator.snapshotConfig()
-                val dns = LauncherConfig.asString(cfg["android_ps2_dns"]).trim()
+                val latestCfg = svc.coordinator.snapshotConfig()
+                val dns = LauncherConfig.asString(latestCfg["android_ps2_dns"]).trim()
                 if (dns.isNotEmpty() && !MobileInternetHelper.isValidIpv4(dns)) {
                     throw IllegalArgumentException("Custom PS2 DNS must be a valid IPv4 address")
                 }
                 val tether = MobileInternetHelper.detectTetherSubnets().firstOrNull()
                 val cell = MobileInternetHelper.detectCellularUpstream(this)
-                val lanIface = LauncherConfig.asString(cfg["android_nat_lan_iface"]).trim()
+                val lanIface = LauncherConfig.asString(latestCfg["android_nat_lan_iface"]).trim()
                     .ifEmpty { tether?.interfaceName ?: "eth0" }
-                val cellIface = LauncherConfig.asString(cfg["android_nat_cell_iface"]).trim()
+                val cellIface = LauncherConfig.asString(latestCfg["android_nat_cell_iface"]).trim()
                     .ifEmpty { cell.interfaceName ?: "rmnet0" }
 
-                val svc = serverService
-                val result = if (turnOn) {
-                    if (svc != null) svc.startMobileNat(lanIface, cellIface, dns)
-                    else coordinator.startMobileNat(lanIface, cellIface, dns)
-                } else {
-                    if (svc != null) svc.stopMobileNat() else coordinator.stopMobileNat()
-                    null
-                }
-                if (turnOn && result != null && !result.active) {
+                val result = svc.startMobileNat(lanIface, cellIface, dns)
+                if (!result.active) {
                     runOnUiThread {
                         Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
                         refreshUi()
@@ -1327,7 +1366,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 val msg = e.message ?: e::class.java.simpleName
-                coordinator.appendLog("[Mobile Data] $msg")
+                svc.coordinator.appendLog("[Mobile Data] $msg")
                 runOnUiThread {
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                     refreshUi()

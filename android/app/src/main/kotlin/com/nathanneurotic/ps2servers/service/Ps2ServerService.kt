@@ -73,6 +73,15 @@ class Ps2ServerService : Service() {
                 promoteForeground()
                 coordinator.restoreLastActive()
                 syncLocksAndNotification()
+                if (!coordinator.isAnyBackgroundWorkActive()) {
+                    teardownForegroundAndLocks()
+                    stopSelf()
+                }
+                return START_STICKY
+            }
+            ACTION_ENSURE_FOREGROUND -> {
+                promoteForeground()
+                syncLocksAndNotification()
                 return START_STICKY
             }
             else -> {
@@ -87,9 +96,15 @@ class Ps2ServerService : Service() {
 
     fun startServer(key: String): ServerStatusSnapshot {
         promoteForeground()
-        val status = coordinator.startServer(key)
-        syncLocksAndNotification()
-        return status
+        try {
+            return coordinator.startServer(key)
+        } finally {
+            syncLocksAndNotification()
+            if (!coordinator.isAnyBackgroundWorkActive()) {
+                teardownForegroundAndLocks()
+                stopSelf()
+            }
+        }
     }
 
     fun stopServer(key: String) {
@@ -103,13 +118,25 @@ class Ps2ServerService : Service() {
 
     fun startMobileNat(lanIface: String, cellIface: String, dnsOverride: String = ""): com.nathanneurotic.ps2servers.net.NatShareStatus {
         promoteForeground()
-        val status = coordinator.startMobileNat(lanIface, cellIface, dnsOverride)
+        try {
+            return coordinator.startMobileNat(lanIface, cellIface, dnsOverride)
+        } finally {
+            syncLocksAndNotification()
+            if (!coordinator.isAnyBackgroundWorkActive()) {
+                teardownForegroundAndLocks()
+                stopSelf()
+            }
+        }
+    }
+
+    fun resetConfig(): LinkedHashMap<String, Any?> {
+        val fresh = coordinator.resetConfig()
         syncLocksAndNotification()
         if (!coordinator.isAnyBackgroundWorkActive()) {
             teardownForegroundAndLocks()
             stopSelf()
         }
-        return status
+        return fresh
     }
 
     fun stopMobileNat() {
@@ -320,5 +347,6 @@ class Ps2ServerService : Service() {
         const val NOTIFICATION_ID = 33901
         const val ACTION_STOP_ALL = "com.nathanneurotic.ps2servers.action.STOP_ALL"
         const val ACTION_RESTORE = "com.nathanneurotic.ps2servers.action.RESTORE"
+        const val ACTION_ENSURE_FOREGROUND = "com.nathanneurotic.ps2servers.action.ENSURE_FOREGROUND"
     }
 }

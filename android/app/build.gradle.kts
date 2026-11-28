@@ -42,27 +42,43 @@ android {
         versionName = appVersionName
     }
 
+    val keystoreB64 = System.getenv("ANDROID_KEYSTORE_BASE64")?.trim().orEmpty()
+    val keystorePathEnv = System.getenv("ANDROID_KEYSTORE_PATH")?.trim().orEmpty()
+    val storePasswordEnv = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS")
+    val keyPasswordEnv = System.getenv("ANDROID_KEY_PASSWORD")
+    val requireReleaseSigning = System.getenv("ANDROID_REQUIRE_RELEASE_SIGNING")
+        ?.trim()?.lowercase() in setOf("1", "true", "yes")
+    val decodedKeystoreFile = layout.buildDirectory.file("signing/release.keystore")
+    val hasReleaseCredentials = (keystoreB64.isNotEmpty() || (keystorePathEnv.isNotEmpty() && file(keystorePathEnv).isFile)) &&
+        !storePasswordEnv.isNullOrEmpty() &&
+        !keyAliasEnv.isNullOrEmpty() &&
+        !keyPasswordEnv.isNullOrEmpty()
+
+    val prepareReleaseKeystore by tasks.registering {
+        val outProvider = decodedKeystoreFile
+        val b64 = keystoreB64
+        mustRunAfter(tasks.matching { it.name == "clean" })
+        onlyIf { b64.isNotEmpty() }
+        outputs.file(outProvider)
+        doLast {
+            val outFile = outProvider.get().asFile
+            outFile.parentFile.mkdirs()
+            outFile.writeBytes(Base64.getDecoder().decode(b64))
+        }
+    }
+
     signingConfigs {
         getByName("debug") {
             enableV1Signing = true
             enableV2Signing = true
         }
-        val keystoreB64 = System.getenv("ANDROID_KEYSTORE_BASE64")?.trim().orEmpty()
-        val keystorePathEnv = System.getenv("ANDROID_KEYSTORE_PATH")?.trim().orEmpty()
-        val storePasswordEnv = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-        val keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS")
-        val keyPasswordEnv = System.getenv("ANDROID_KEY_PASSWORD")
         val resolvedStore = when {
-            keystoreB64.isNotEmpty() -> {
-                val outFile = layout.buildDirectory.file("signing/release.keystore").get().asFile
-                outFile.parentFile.mkdirs()
-                outFile.writeBytes(Base64.getDecoder().decode(keystoreB64))
-                outFile
-            }
+            keystoreB64.isNotEmpty() -> decodedKeystoreFile.get().asFile
             keystorePathEnv.isNotEmpty() -> file(keystorePathEnv)
             else -> null
         }
-        if (resolvedStore != null && resolvedStore.isFile &&
+        if (resolvedStore != null &&
             !storePasswordEnv.isNullOrEmpty() &&
             !keyAliasEnv.isNullOrEmpty() &&
             !keyPasswordEnv.isNullOrEmpty()
@@ -86,6 +102,17 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+    }
+
+    tasks.matching { it.name == "validateSigningRelease" || it.name == "packageRelease" }.configureEach {
+        dependsOn(prepareReleaseKeystore)
+        doFirst {
+            if (requireReleaseSigning && !hasReleaseCredentials) {
+                throw GradleException(
+                    "ANDROID_REQUIRE_RELEASE_SIGNING is enabled, but ANDROID_KEYSTORE_* credentials are incomplete."
+                )
+            }
         }
     }
 

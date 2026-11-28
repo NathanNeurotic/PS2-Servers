@@ -24,12 +24,20 @@ data class CellularUpstreamInfo(
     val interfaceName: String?
 )
 
+data class OwnedNatRule(
+    val checkCmd: String,
+    val deleteCmd: String
+)
+
 data class NatShareStatus(
     val active: Boolean,
     val lanIface: String = "",
     val cellularIface: String = "",
     val dnsOverride: String = "",
-    val message: String = "Mobile Data NAT bridge idle"
+    val message: String = "Mobile Data NAT bridge idle",
+    val ownedRules: List<OwnedNatRule> = emptyList(),
+    val addedIpRule: Boolean = false,
+    val cleanupPending: Boolean = false
 )
 
 /**
@@ -71,8 +79,13 @@ object MobileInternetHelper {
         if (parts.size != 4) return "192.168.1.50"
         val octets = parts.map { it.toIntOrNull() ?: return "192.168.1.50" }
         if (octets.any { it !in 0..255 }) return "192.168.1.50"
-        val hostMask = if (prefixLength in 1..30) (1 shl (32 - prefixLength)) - 1 else 0xFF
+        if (prefixLength == 32) return ""
         val ipInt = (octets[0] shl 24) or (octets[1] shl 16) or (octets[2] shl 8) or octets[3]
+        if (prefixLength == 31) {
+            val chosen = ipInt xor 1
+            return "${(chosen ushr 24) and 0xFF}.${(chosen ushr 16) and 0xFF}.${(chosen ushr 8) and 0xFF}.${chosen and 0xFF}"
+        }
+        val hostMask = if (prefixLength in 1..30) (1 shl (32 - prefixLength)) - 1 else 0xFF
         val netInt = ipInt and hostMask.inv()
         val broadcastInt = netInt or hostMask
         val candidateA = netInt + 50
@@ -197,10 +210,14 @@ object MobileInternetHelper {
             sb.append("\nPS2 NETCNF Auto: IP Auto (DHCP) · DNS ").append(
                 if (customDns.trim().isNotEmpty()) "Manual ${customDns.trim()}" else "Auto (${tether.phoneIp})"
             )
-            sb.append("\nPS2 NETCNF Static: IP ").append(tether.suggestedPs2Ip)
-                .append(" · Mask ").append(tether.subnetMask)
-                .append(" · Gateway ").append(tether.phoneIp)
-                .append(" · Primary DNS ").append(dnsLine)
+            if (tether.prefixLength == 32 || tether.suggestedPs2Ip.isEmpty()) {
+                sb.append("\nPS2 NETCNF Static: Unavailable (/32 interface has no distinct on-link host; use Auto DHCP)")
+            } else {
+                sb.append("\nPS2 NETCNF Static: IP ").append(tether.suggestedPs2Ip)
+                    .append(" · Mask ").append(tether.subnetMask)
+                    .append(" · Gateway ").append(tether.phoneIp)
+                    .append(" · Primary DNS ").append(dnsLine)
+            }
         } else {
             sb.append("\nNo USB-Ethernet or Hotspot interface active.")
             sb.append("\nConnect USB-Ethernet and enable Ethernet Tethering (Android 11+), ")
@@ -216,6 +233,57 @@ class MobileDataNatController(
     fun hasRootAccess(): Boolean {
         val res = runner.run(listOf("su", "-c", "id -u"))
         return res.exitCode == 0 && res.stdout.trim() == "0"
+    }
+
+    private data class NatRuleSpec(
+        val checkCmd: String,
+        val addCmd: String,
+        val deleteCmd: String
+    )
+
+    private fun ruleSpecs(lanIface: String, cellIface: String, dnsOverride: String): List<NatRuleSpec> {
+        val specs = mutableListOf(
+            NatRuleSpec(
+                checkCmd = "iptables -t nat -C POSTROUTING -o $cellIface -j MASQUERADE",
+                addCmd = "iptables -t nat -A POSTROUTING -o $cellIface -j MASQUERADE",
+                deleteCmd = "iptables -t nat -D POSTROUTING -o $cellIface -j MASQUERADE"
+            ),
+            NatRuleSpec(
+                checkCmd = "iptables -C FORWARD -i $lanIface -o $cellIface -j ACCEPT",
+                addCmd = "iptables -I FORWARD 1 -i $lanIface -o $cellIface -j ACCEPT",
+                deleteCmd = "iptables -D FORWARD -i $lanIface -o $cellIface -j ACCEPT"
+            ),
+            NatRuleSpec(
+                checkCmd = "iptables -C FORWARD -i $cellIface -o $lanIface -m state --state RELATED,ESTABLISHED -j ACCEPT",
+                addCmd = "iptables -I FORWARD 1 -i $cellIface -o $lanIface -m state --state RELATED,ESTABLISHED -j ACCEPT",
+                deleteCmd = "iptables -D FORWARD -i $cellIface -o $lanIface -m state --state RELATED,ESTABLISHED -j ACCEPT"
+            )
+        )
+        if (dnsOverride.isNotEmpty() && MobileInternetHelper.isValidIpv4(dnsOverride)) {
+            specs.add(
+                NatRuleSpec(
+                    checkCmd = "iptables -t nat -C PREROUTING -i $lanIface -p udp --dport 53 -j DNAT --to-destination $dnsOverride:53",
+                    addCmd = "iptables -t nat -A PREROUTING -i $lanIface -p udp --dport 53 -j DNAT --to-destination $dnsOverride:53",
+                    deleteCmd = "iptables -t nat -D PREROUTING -i $lanIface -p udp --dport 53 -j DNAT --to-destination $dnsOverride:53"
+                )
+            )
+            specs.add(
+                NatRuleSpec(
+                    checkCmd = "iptables -t nat -C PREROUTING -i $lanIface -p tcp --dport 53 -j DNAT --to-destination $dnsOverride:53",
+                    addCmd = "iptables -t nat -A PREROUTING -i $lanIface -p tcp --dport 53 -j DNAT --to-destination $dnsOverride:53",
+                    deleteCmd = "iptables -t nat -D PREROUTING -i $lanIface -p tcp --dport 53 -j DNAT --to-destination $dnsOverride:53"
+                )
+            )
+        }
+        return specs
+    }
+
+    private fun hasPolicyRule(lanIface: String, cellIface: String): Boolean? {
+        val res = runner.run(listOf("su", "-c", "ip rule show"))
+        if (res.exitCode != 0) return null
+        return res.stdout.lineSequence().any { line ->
+            line.contains("17500:") && line.contains("iif $lanIface") && line.contains("lookup $cellIface")
+        }
     }
 
     fun enableNat(lanIface: String, cellIface: String, dnsOverride: String = ""): NatShareStatus {
@@ -249,61 +317,39 @@ class MobileDataNatController(
             return NatShareStatus(false, cleanLan, cleanCell, cleanDns, "Failed to enable ip_forward: $detail")
         }
 
-        val natRules = mutableListOf(
-            Pair(
-                "iptables -t nat -C POSTROUTING -o $cleanCell -j MASQUERADE",
-                "iptables -t nat -A POSTROUTING -o $cleanCell -j MASQUERADE"
-            ),
-            Pair(
-                "iptables -C FORWARD -i $cleanLan -o $cleanCell -j ACCEPT",
-                "iptables -I FORWARD 1 -i $cleanLan -o $cleanCell -j ACCEPT"
-            ),
-            Pair(
-                "iptables -C FORWARD -i $cleanCell -o $cleanLan -m state --state RELATED,ESTABLISHED -j ACCEPT",
-                "iptables -I FORWARD 1 -i $cleanCell -o $cleanLan -m state --state RELATED,ESTABLISHED -j ACCEPT"
-            )
-        )
-        if (cleanDns.isNotEmpty()) {
-            natRules.add(
-                Pair(
-                    "iptables -t nat -C PREROUTING -i $cleanLan -p udp --dport 53 -j DNAT --to-destination $cleanDns:53",
-                    "iptables -t nat -A PREROUTING -i $cleanLan -p udp --dport 53 -j DNAT --to-destination $cleanDns:53"
-                )
-            )
-            natRules.add(
-                Pair(
-                    "iptables -t nat -C PREROUTING -i $cleanLan -p tcp --dport 53 -j DNAT --to-destination $cleanDns:53",
-                    "iptables -t nat -A PREROUTING -i $cleanLan -p tcp --dport 53 -j DNAT --to-destination $cleanDns:53"
-                )
-            )
-        }
-
-        for ((checkCmd, addCmd) in natRules) {
-            val check = runner.run(listOf("su", "-c", checkCmd))
+        val addedRules = ArrayList<OwnedNatRule>()
+        for (spec in ruleSpecs(cleanLan, cleanCell, cleanDns)) {
+            val check = runner.run(listOf("su", "-c", spec.checkCmd))
             if (check.exitCode != 0) {
-                val add = runner.run(listOf("su", "-c", addCmd))
+                val add = runner.run(listOf("su", "-c", spec.addCmd))
                 if (add.exitCode != 0) {
                     val detail = add.stderr.ifBlank { add.stdout }.ifBlank { "exit ${add.exitCode}" }
+                    val rollback = removeOwnedRules(addedRules)
+                    val pendingNote = if (rollback.isNotEmpty()) " (cleanup pending for ${rollback.size} rule(s))" else ""
                     return NatShareStatus(
                         active = false,
                         lanIface = cleanLan,
                         cellularIface = cleanCell,
                         dnsOverride = cleanDns,
-                        message = "Failed to add NAT rule: $detail"
+                        ownedRules = rollback,
+                        cleanupPending = rollback.isNotEmpty(),
+                        message = "Failed to add NAT rule: $detail$pendingNote"
                     )
                 }
+                addedRules.add(OwnedNatRule(spec.checkCmd, spec.deleteCmd))
             }
         }
 
-        // Best-effort policy routing rule for Android netd secondary cellular tables.
-        runner.run(
-            listOf(
-                "su",
-                "-c",
-                "ip rule del iif $cleanLan lookup $cleanCell pref 17500 2>/dev/null || true; " +
-                    "ip rule add iif $cleanLan lookup $cleanCell pref 17500 2>/dev/null || true"
+        var addedIpRule = false
+        val ruleAlreadyPresent = hasPolicyRule(cleanLan, cleanCell) == true
+        if (!ruleAlreadyPresent) {
+            val ipRes = runner.run(
+                listOf("su", "-c", "ip rule add iif $cleanLan lookup $cleanCell pref 17500 2>/dev/null")
             )
-        )
+            if (ipRes.exitCode == 0) {
+                addedIpRule = true
+            }
+        }
 
         val dnsNote = if (cleanDns.isNotEmpty()) " (DNS -> $cleanDns)" else ""
         return NatShareStatus(
@@ -311,7 +357,70 @@ class MobileDataNatController(
             lanIface = cleanLan,
             cellularIface = cleanCell,
             dnsOverride = cleanDns,
+            ownedRules = addedRules,
+            addedIpRule = addedIpRule,
+            cleanupPending = false,
             message = "Mobile Data NAT active: $cleanLan -> $cleanCell$dnsNote"
+        )
+    }
+
+    private fun removeOwnedRules(rules: List<OwnedNatRule>): List<OwnedNatRule> {
+        val remaining = ArrayList<OwnedNatRule>()
+        for (rule in rules.asReversed()) {
+            val del = runner.run(listOf("su", "-c", rule.deleteCmd))
+            if (del.exitCode != 0) {
+                val stillPresent = runner.run(listOf("su", "-c", rule.checkCmd)).exitCode == 0
+                if (stillPresent) {
+                    remaining.add(rule)
+                }
+            }
+        }
+        return remaining.asReversed()
+    }
+
+    fun disableNat(status: NatShareStatus): NatShareStatus {
+        val cleanLan = status.lanIface.trim()
+        val cleanCell = status.cellularIface.trim()
+        if (status.ownedRules.isEmpty() && !status.addedIpRule) {
+            return NatShareStatus(active = false, message = "Mobile Data NAT idle")
+        }
+        if (!MobileInternetHelper.isValidInterfaceName(cleanLan) ||
+            !MobileInternetHelper.isValidInterfaceName(cleanCell)
+        ) {
+            return NatShareStatus(active = false, message = "Mobile Data NAT idle")
+        }
+        if (!hasRootAccess()) {
+            return status.copy(
+                active = false,
+                cleanupPending = true,
+                message = "Root unavailable; NAT cleanup pending retry"
+            )
+        }
+        val remainingRules = removeOwnedRules(status.ownedRules)
+        var remainingIpRule = false
+        if (status.addedIpRule) {
+            val delIp = runner.run(
+                listOf("su", "-c", "ip rule del iif $cleanLan lookup $cleanCell pref 17500 2>/dev/null")
+            )
+            if (delIp.exitCode != 0) {
+                remainingIpRule = hasPolicyRule(cleanLan, cleanCell) == true
+            }
+        }
+        val pending = remainingRules.isNotEmpty() || remainingIpRule
+        val msg = if (pending) {
+            "Mobile Data NAT cleanup incomplete ($cleanLan -> $cleanCell); retry Stop All"
+        } else {
+            "Mobile Data NAT stopped ($cleanLan -> $cleanCell)"
+        }
+        return NatShareStatus(
+            active = false,
+            lanIface = cleanLan,
+            cellularIface = cleanCell,
+            dnsOverride = status.dnsOverride,
+            ownedRules = remainingRules,
+            addedIpRule = remainingIpRule,
+            cleanupPending = pending,
+            message = msg
         )
     }
 
@@ -322,24 +431,18 @@ class MobileDataNatController(
         if (!MobileInternetHelper.isValidInterfaceName(cleanLan) ||
             !MobileInternetHelper.isValidInterfaceName(cleanCell)
         ) {
-            return NatShareStatus(false, message = "Mobile Data NAT idle")
+            return NatShareStatus(active = false, message = "Mobile Data NAT idle")
         }
-        if (!hasRootAccess()) {
-            return NatShareStatus(false, message = "Root unavailable; skipping NAT cleanup")
-        }
-        val deletions = mutableListOf(
-            "iptables -t nat -D POSTROUTING -o $cleanCell -j MASQUERADE",
-            "iptables -D FORWARD -i $cleanLan -o $cleanCell -j ACCEPT",
-            "iptables -D FORWARD -i $cleanCell -o $cleanLan -m state --state RELATED,ESTABLISHED -j ACCEPT"
+        val rules = ruleSpecs(cleanLan, cleanCell, cleanDns).map { OwnedNatRule(it.checkCmd, it.deleteCmd) }
+        return disableNat(
+            NatShareStatus(
+                active = false,
+                lanIface = cleanLan,
+                cellularIface = cleanCell,
+                dnsOverride = cleanDns,
+                ownedRules = rules,
+                addedIpRule = true
+            )
         )
-        if (cleanDns.isNotEmpty() && MobileInternetHelper.isValidIpv4(cleanDns)) {
-            deletions.add("iptables -t nat -D PREROUTING -i $cleanLan -p udp --dport 53 -j DNAT --to-destination $cleanDns:53")
-            deletions.add("iptables -t nat -D PREROUTING -i $cleanLan -p tcp --dport 53 -j DNAT --to-destination $cleanDns:53")
-        }
-        for (delCmd in deletions) {
-            runner.run(listOf("su", "-c", delCmd))
-        }
-        runner.run(listOf("su", "-c", "ip rule del iif $cleanLan lookup $cleanCell pref 17500 2>/dev/null || true"))
-        return NatShareStatus(false, message = "Mobile Data NAT stopped ($cleanLan -> $cleanCell)")
     }
 }
