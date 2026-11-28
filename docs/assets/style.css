@@ -1621,6 +1621,14 @@ details.deep[open] summary::before { content: "▾ "; }
   text-overflow: ellipsis;
   font-family: var(--mono);
 }
+.gallery.gallery-phone {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+.gallery.gallery-phone img {
+  aspect-ratio: auto;
+  object-fit: contain;
+  background: #05080f;
+}
 
 /* ---- Misc & Footer ---- */
 .prov-inline { color: var(--ink3); font-size: 12px; }

@@ -90,6 +90,14 @@ outputs 8-bit indexed PNGs without forcing Caduceus's fixed cover dimensions.
 Game catalogues and covers can live in the same root used by server cards, but
 the library does not need a server to be running.
 
+## Android app (Android 5.0+)
+
+`PS2Servers-android.apk` runs all seven protocol modes (`UDPFS`, `SMBv1`, `SMBv2`, `SMBv3`, `HTTP`, `NFSv4`, and `UDPBD`) on Android 5.0+ devices with Storage Access Framework folder access, a built-in RiptOPL config generator, and Mobile Data internet sharing for PS2 online play. See the [Android guide](docs/ANDROID.md) for setup, port 445 options, and tethering steps.
+
+| Game Servers | Network &amp; Mobile Data | Storage &amp; Images | RiptOPL Generator |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/assets/android/android-servers.png" width="180" alt="Android Game Servers tab"> | <img src="docs/assets/android/android-network.png" width="180" alt="Android Network and Mobile Data tab"> | <img src="docs/assets/android/android-storage.png" width="180" alt="Android Storage and Images tab"> | <img src="docs/assets/android/android-riptopl.png" width="180" alt="Android Setup Guide and RiptOPL generator"> |
+
 ## Quick start
 
 1. Download from [GitHub Releases](https://github.com/NathanNeurotic/PS2-Servers/releases).

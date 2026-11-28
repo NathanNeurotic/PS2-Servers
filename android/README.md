@@ -2,6 +2,12 @@
 
 Native Kotlin Android implementation (Android 5.0 / API 21+) of the network servers from [PS2-Servers](../README.md), letting a PlayStation 2 load games from a phone or tablet over Wi-Fi or USB-Ethernet tethering.
 
+## Screenshots
+
+| Game Servers (Active) | Network &amp; Mobile Data | Storage &amp; Images | Setup Guide &amp; RiptOPL |
+| :---: | :---: | :---: | :---: |
+| <img src="../docs/assets/android/android-servers.png" width="200" alt="Game Servers tab running UDPFS and SMBv1"> | <img src="../docs/assets/android/android-network.png" width="200" alt="Network and Mobile Data tab"> | <img src="../docs/assets/android/android-storage.png" width="200" alt="Storage and Images tab"> | <img src="../docs/assets/android/android-riptopl.png" width="200" alt="Setup Guide and RiptOPL Config Generator"> |
+
 ## Implemented Servers & Default Ports
 
 | Server | Protocol | Default Port | Notes |

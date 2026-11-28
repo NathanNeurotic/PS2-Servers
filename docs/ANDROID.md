@@ -6,8 +6,17 @@ games from your device over home Wi-Fi, a phone Wi-Fi Hotspot, or USB-Ethernet
 tethering, and can share the phone's Mobile Data connection for PS2 online play.
 
 > **Validation scope:** All seven protocol engines, storage providers, and NAT
-> helper commands are unit-tested on a JVM host and lint-checked for API 21+.
-> Real Android hardware and physical PlayStation 2 testing have not run yet.
+> helper commands pass host JVM unit tests and Android Lint (`API 21+`), and the
+> signed release APK is verified on a Samsung Galaxy S25 running Android 17 (UI,
+> foreground service locks, folder selection, and live Wi-Fi serving on SMBv1
+> TCP `1025` and UDPFS UDP `62966`). Physical PlayStation 2 console streaming
+> has not run yet.
+
+## Screenshots
+
+| Game Servers (Active) | Network &amp; Mobile Data | Storage &amp; Images | Setup Guide &amp; RiptOPL |
+| :---: | :---: | :---: | :---: |
+| <img src="assets/android/android-servers.png" width="200" alt="Game Servers tab running UDPFS and SMBv1"> | <img src="assets/android/android-network.png" width="200" alt="Network and Mobile Data tab"> | <img src="assets/android/android-storage.png" width="200" alt="Storage and Images tab"> | <img src="assets/android/android-riptopl.png" width="200" alt="Setup Guide and RiptOPL Config Generator"> |
 
 ## Download & verify
 
