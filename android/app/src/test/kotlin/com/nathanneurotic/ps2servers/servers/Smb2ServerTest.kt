@@ -189,6 +189,60 @@ class Smb2ServerTest {
                 )
                 msgId += 3
                 assertTrue(String(compResp, Charsets.UTF_16LE).contains("TEST.ISO"))
+
+                // 5. CREATE writable handle -> READ -> WRITE (upgrades access mode) -> RENAME -> READ renamed handle -> CLOSE
+                val testUtf16 = "DVD\\TEST.ISO".toByteArray(Charsets.UTF_16LE)
+                val openFileReq = ByteBuffer.allocate(56 + testUtf16.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 57); putInt(24, 0x0013019F); putInt(36, 1) // OPEN_IF read/write
+                    putShort(44, (64 + 56).toShort()); putShort(46, testUtf16.size.toShort())
+                    position(56); put(testUtf16)
+                }.array()
+                val openResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_CREATE, msgId++, tid, sid, openFileReq, signKey, dialect)
+                assertEquals(0, headerStatus(openResp))
+                val fid = openResp.copyOfRange(64 + 64, 64 + 80)
+
+                val readReq = ByteBuffer.allocate(48 + 1).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 49); putInt(4, 16); putLong(8, 0L); position(16); put(fid)
+                }.array()
+                val rResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_READ, msgId++, tid, sid, readReq, signKey, dialect)
+                assertEquals(0, headerStatus(rResp))
+
+                val patch = "PATCHED!".toByteArray(Charsets.US_ASCII)
+                val writeReq = ByteBuffer.allocate(48 + patch.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 49); putShort(2, (64 + 48).toShort()); putInt(4, patch.size); putLong(8, 0L)
+                    position(16); put(fid); position(48); put(patch)
+                }.array()
+                val wResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_WRITE, msgId++, tid, sid, writeReq, signKey, dialect)
+                assertEquals(0, headerStatus(wResp))
+
+                val renamedTarget = "DVD\\RENAMED.ISO".toByteArray(Charsets.UTF_16LE)
+                val renamePayload = ByteBuffer.allocate(20 + renamedTarget.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    put(0, 1)
+                    putInt(16, renamedTarget.size)
+                    position(20); put(renamedTarget)
+                }.array()
+                val renameReq = ByteBuffer.allocate(32 + renamePayload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 33); put(2, 1); put(3, 0x0A); putInt(4, renamePayload.size); putShort(8, (64 + 32).toShort())
+                    position(16); put(fid); position(32); put(renamePayload)
+                }.array()
+                val renResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_SET_INFO, msgId++, tid, sid, renameReq, signKey, dialect)
+                assertEquals(0, headerStatus(renResp))
+
+                val rAfterRename = sendSmb2(out, inp, Smb2ServerEngine.CMD_READ, msgId++, tid, sid, readReq, signKey, dialect)
+                assertEquals(0, headerStatus(rAfterRename))
+                val rDataLen = ByteBuffer.wrap(rAfterRename, 64 + 4, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                assertEquals(16, rDataLen)
+                assertArrayEquals(patch, rAfterRename.copyOfRange(64 + 16, 64 + 16 + patch.size))
+
+                val closeReq = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 24); position(8); put(fid)
+                }.array()
+                val clResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_CLOSE, msgId++, tid, sid, closeReq, signKey, dialect)
+                assertEquals(0, headerStatus(clResp))
+
+                // Verify stop() closes still-connected client sockets so reads see EOF.
+                server.stop()
+                assertEquals(-1, inp.read())
             }
         } finally {
             server.stop()

@@ -282,6 +282,15 @@ class SafVfsRoot(
         val newParent = newNorm.substringBeforeLast('/', "")
         val newName = newNorm.substringAfterLast('/')
         val srcNode = resolveNode(oldNorm) ?: return false
+        var srcParentNode: SafNode? = null
+        var dstParentNode: SafNode? = null
+        if (oldParent != newParent) {
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) {
+                return false
+            }
+            srcParentNode = resolveNode(oldParent) ?: return false
+            dstParentNode = resolveNode(newParent) ?: return false
+        }
         val existingDst = resolveNode(newNorm)
         if (existingDst != null && existingDst.documentId != srcNode.documentId) {
             if (!replaceIfExists) return false
@@ -295,10 +304,8 @@ class SafVfsRoot(
             if (oldParent == newParent) {
                 DocumentsContract.renameDocument(resolver, srcNode.uri, newName)
             } else {
-                val srcParentNode = resolveNode(oldParent) ?: return false
-                val dstParentNode = resolveNode(newParent) ?: return false
                 val moved = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-                    DocumentsContract.moveDocument(resolver, srcNode.uri, srcParentNode.uri, dstParentNode.uri)
+                    DocumentsContract.moveDocument(resolver, srcNode.uri, srcParentNode!!.uri, dstParentNode!!.uri)
                 } else {
                     null
                 }

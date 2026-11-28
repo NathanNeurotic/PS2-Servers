@@ -109,6 +109,7 @@ class Smb2ServerEngine(
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var workerPool: ExecutorService? = null
+    private val activeSockets = HashSet<Socket>()
 
     @Volatile
     var actualPort: Int = 0
@@ -123,10 +124,11 @@ class Smb2ServerEngine(
     private class HandleState(
         val fileId: Long,
         val isIpc: Boolean,
-        val relPath: String,
+        var relPath: String,
         val isDir: Boolean
     ) {
         var ra: VfsRandomAccess? = null
+        var raWritable: Boolean = false
         var canWrite: Boolean = false
         var deleteOnClose: Boolean = false
         var pipe: SrvsvcPipe? = null
@@ -139,6 +141,7 @@ class Smb2ServerEngine(
             } catch (_: Exception) {
             }
             ra = null
+            raWritable = false
         }
     }
 
@@ -241,6 +244,17 @@ class Smb2ServerEngine(
             serverSocket?.close()
         } catch (_: Exception) {
         }
+        val toClose = synchronized(activeSockets) {
+            val copy = activeSockets.toList()
+            activeSockets.clear()
+            copy
+        }
+        for (sock in toClose) {
+            try {
+                sock.close()
+            } catch (_: Exception) {
+            }
+        }
         workerPool?.shutdownNow()
         try {
             acceptThread?.join(1500L)
@@ -260,7 +274,22 @@ class Smb2ServerEngine(
         while (running.get()) {
             try {
                 val client = ss.accept()
-                workerPool?.submit { serveClient(client) } ?: client.close()
+                synchronized(activeSockets) { activeSockets.add(client) }
+                try {
+                    val pool = workerPool
+                    if (pool == null) {
+                        synchronized(activeSockets) { activeSockets.remove(client) }
+                        client.close()
+                    } else {
+                        pool.submit { serveClient(client) }
+                    }
+                } catch (_: Exception) {
+                    synchronized(activeSockets) { activeSockets.remove(client) }
+                    try {
+                        client.close()
+                    } catch (_: Exception) {
+                    }
+                }
             } catch (_: SocketException) {
                 break
             } catch (e: IOException) {
@@ -285,6 +314,7 @@ class Smb2ServerEngine(
         } catch (e: Exception) {
             if (running.get() && verbose) log("$displayName client error: ${e.message}")
         } finally {
+            synchronized(activeSockets) { activeSockets.remove(sock) }
             conn.closeAll()
             try {
                 sock.close()
@@ -729,11 +759,13 @@ class Smb2ServerEngine(
     }
 
     private fun ensureOpenFile(h: HandleState, writable: Boolean): VfsRandomAccess {
+        if (writable && effectiveReadOnly) throw Smb2Err(STATUS_MEDIA_WRITE_PROTECTED)
         val existing = h.ra
-        if (existing != null && (!writable || !effectiveReadOnly)) return existing
-        existing?.close()
+        if (existing != null && (!writable || h.raWritable)) return existing
+        h.close()
         val ra = if (writable) vfs.openWrite(h.relPath, create = false, truncate = false) else vfs.openRead(h.relPath)
         h.ra = ra
+        h.raWritable = writable
         return ra
     }
 
@@ -1031,9 +1063,19 @@ class Smb2ServerEngine(
                 if (existsDest && !destRel.equals(h.relPath, ignoreCase = true) && !replace) {
                     throw Smb2Err(STATUS_OBJECT_NAME_COLLISION)
                 }
+                val oldRel = h.relPath
                 h.close()
-                if (!vfs.rename(h.relPath, destRel, replaceIfExists = replace)) {
+                if (!vfs.rename(oldRel, destRel, replaceIfExists = replace)) {
                     throw Smb2Err(STATUS_ACCESS_DENIED)
+                }
+                h.relPath = destRel
+                for (other in conn.handles.values) {
+                    if (other === h) continue
+                    if (other.relPath.equals(oldRel, ignoreCase = true)) {
+                        other.relPath = destRel
+                    } else if (oldRel.isNotEmpty() && other.relPath.startsWith("$oldRel/", ignoreCase = true)) {
+                        other.relPath = destRel + other.relPath.substring(oldRel.length)
+                    }
                 }
                 return Triple(STATUS_SUCCESS, byteArrayOf(2, 0), null)
             }

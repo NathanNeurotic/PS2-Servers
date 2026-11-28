@@ -106,6 +106,36 @@ class HttpServerTest {
         }
     }
 
+    @Test
+    fun preservesLiteralPlusSignsInIsoPaths() {
+        val shareDir = tmp.newFolder("games_plus")
+        val dvd = File(shareDir, "DVD")
+        assertTrue(dvd.mkdirs())
+        val isoBytes = ByteArray(1024) { i -> (i and 0xFF).toByte() }
+        File(dvd, "SLUS_200.01.A+B.iso").writeBytes(isoBytes)
+
+        val server = HttpServerEngine(
+            vfs = FileVfsRoot(shareDir, isReadOnly = true),
+            port = 0,
+            bindIp = "127.0.0.1"
+        )
+        server.start()
+        try {
+            Socket("127.0.0.1", server.actualPort).use { sock ->
+                val out = sock.getOutputStream()
+                val inp = sock.getInputStream()
+                val req = "GET /SLUS_200.01.A+B.iso HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: bytes=0-31\r\nConnection: close\r\n\r\n"
+                out.write(req.toByteArray())
+                out.flush()
+                val (hdr, body) = readHttpResponse(inp)
+                assertTrue(hdr.startsWith("HTTP/1.1 206 Partial Content"))
+                assertArrayEquals(isoBytes.copyOfRange(0, 32), body)
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
     private fun readHttpResponse(inp: InputStream): Pair<String, ByteArray> {
         val hdrBuf = ByteArrayOutputStream()
         var state = 0

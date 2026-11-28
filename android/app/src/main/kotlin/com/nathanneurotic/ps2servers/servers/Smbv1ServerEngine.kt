@@ -139,6 +139,7 @@ class Smbv1ServerEngine(
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var workerPool: ExecutorService? = null
+    private val activeSockets = HashSet<Socket>()
     private val mutateLock = Any()
 
     @Volatile
@@ -275,6 +276,17 @@ class Smbv1ServerEngine(
             serverSocket?.close()
         } catch (_: Exception) {
         }
+        val toClose = synchronized(activeSockets) {
+            val copy = activeSockets.toList()
+            activeSockets.clear()
+            copy
+        }
+        for (sock in toClose) {
+            try {
+                sock.close()
+            } catch (_: Exception) {
+            }
+        }
         workerPool?.shutdownNow()
         try {
             acceptThread?.join(1500L)
@@ -294,7 +306,22 @@ class Smbv1ServerEngine(
         while (running.get()) {
             try {
                 val client = ss.accept()
-                workerPool?.submit { serveClient(client) } ?: client.close()
+                synchronized(activeSockets) { activeSockets.add(client) }
+                try {
+                    val pool = workerPool
+                    if (pool == null) {
+                        synchronized(activeSockets) { activeSockets.remove(client) }
+                        client.close()
+                    } else {
+                        pool.submit { serveClient(client) }
+                    }
+                } catch (_: Exception) {
+                    synchronized(activeSockets) { activeSockets.remove(client) }
+                    try {
+                        client.close()
+                    } catch (_: Exception) {
+                    }
+                }
             } catch (_: SocketException) {
                 break
             } catch (e: IOException) {
@@ -325,6 +352,7 @@ class Smbv1ServerEngine(
         } catch (e: Exception) {
             if (running.get() && verbose) log("SMBv1 client error: ${e.message}")
         } finally {
+            synchronized(activeSockets) { activeSockets.remove(sock) }
             conn.closeAll()
             try {
                 sock.close()

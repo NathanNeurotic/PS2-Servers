@@ -432,13 +432,31 @@ class HttpServerEngine(
         return start to end
     }
 
+    private fun percentDecodeUtf8(raw: String): String? {
+        val bytes = ByteArrayOutputStream(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            if (ch == '%') {
+                if (i + 2 >= raw.length) return null
+                val hi = Character.digit(raw[i + 1], 16)
+                val lo = Character.digit(raw[i + 2], 16)
+                if (hi < 0 || lo < 0) return null
+                bytes.write((hi shl 4) or lo)
+                i += 3
+            } else {
+                val segStart = i
+                while (i < raw.length && raw[i] != '%') i++
+                val utf8 = raw.substring(segStart, i).toByteArray(Charsets.UTF_8)
+                bytes.write(utf8, 0, utf8.size)
+            }
+        }
+        return bytes.toString("UTF-8")
+    }
+
     private fun normalizeRequestPath(target: String): String? {
         val raw = target.substringBefore('?').substringBefore('#')
-        val decoded = try {
-            URLDecoder.decode(raw, "UTF-8")
-        } catch (_: Exception) {
-            return null
-        }
+        val decoded = percentDecodeUtf8(raw) ?: return null
         if (decoded.indexOf('\u0000') >= 0) return null
         val stack = ArrayList<String>()
         for (seg in decoded.split('/')) {
