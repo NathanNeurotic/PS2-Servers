@@ -1,5 +1,8 @@
 package com.nathanneurotic.ps2servers.config
 
+import com.nathanneurotic.ps2servers.net.OplHintFormatter
+import com.nathanneurotic.ps2servers.net.RiptOplProfileFormatter
+import com.nathanneurotic.ps2servers.service.ServerCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -88,5 +91,29 @@ class LauncherConfigTest {
         val reloadedUdpfs = LauncherConfig.serverMap(reloaded, "udpfs")
         assertFalse(LauncherConfig.asBool(reloadedUdpfs["verbose"], true))
         assertEquals("/srv/ps2", reloaded["game_library_folder"])
+    }
+
+    @Test
+    fun readServerSettingsReadsNestedServersMapAndPreservesDefaults() {
+        val defaults = LauncherConfig.readServerSettings(emptyMap(), "smbv1")
+        assertEquals("games", defaults["share_name"])
+        assertEquals(1025, LauncherConfig.asInt(defaults["port"], 0))
+
+        val coordinator = ServerCoordinator(File(tmp.root, "launcher.json"))
+        coordinator.updateServerSetting("smbv1", "share_name", "PS2SHARE")
+        coordinator.updateServerSetting("smbv1", "port", 2445)
+
+        val snap = coordinator.snapshotConfig()
+        val smbv1 = LauncherConfig.readServerSettings(snap, "smbv1")
+        assertEquals("PS2SHARE", smbv1["share_name"])
+        assertEquals(2445, LauncherConfig.asInt(smbv1["port"], 0))
+
+        val hint = OplHintFormatter.formatHint("smbv1", "192.168.1.40", smbv1, boundPort = null)
+        assertTrue(hint.contains("2445"))
+        assertTrue(hint.contains("PS2SHARE"))
+
+        val profile = RiptOplProfileFormatter.formatForServer("smbv1", smbv1, snap, "192.168.1.40")
+        assertTrue(profile.contains("smb_share=PS2SHARE"))
+        assertTrue(profile.contains("smb_port=2445"))
     }
 }

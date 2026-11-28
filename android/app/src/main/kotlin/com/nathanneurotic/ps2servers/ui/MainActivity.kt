@@ -669,9 +669,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshRiptoplPreview() {
         val cfg = coordinator.snapshotConfig()
-        val settings = cfg[selectedRiptoplKey] as? Map<*, *> ?: emptyMap<Any?, Any?>()
-        @Suppress("UNCHECKED_CAST")
-        val typedSettings = settings as Map<String, Any?>
+        val typedSettings = LauncherConfig.readServerSettings(cfg, selectedRiptoplKey)
         val ip = currentDisplayIp(cfg)
         riptoplPreviewText.text = RiptOplProfileFormatter.formatForServer(
             serverKey = selectedRiptoplKey,
@@ -1020,7 +1018,7 @@ class MainActivity : AppCompatActivity() {
         cfg: Map<String, Any?>,
         container: LinearLayout
     ) {
-        val settings = cfg[serverKey] as? Map<*, *> ?: emptyMap<Any?, Any?>()
+        val settings = LauncherConfig.readServerSettings(cfg, serverKey)
 
         fun addIntField(label: String, settingKey: String, defaultVal: Int) {
             val row = labeledEditRow(
@@ -1436,9 +1434,7 @@ class MainActivity : AppCompatActivity() {
             val refs = cardViews[key] ?: continue
             val snap = statuses[key]
             val isRunning = snap?.running == true
-            val settings = cfg[key] as? Map<*, *> ?: emptyMap<Any?, Any?>()
-            @Suppress("UNCHECKED_CAST")
-            val typedSettings = settings as Map<String, Any?>
+            val typedSettings = LauncherConfig.readServerSettings(cfg, key)
 
             refs.switchControl.isChecked = isRunning
             refs.card.strokeColor = ContextCompat.getColor(

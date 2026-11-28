@@ -273,6 +273,16 @@ object LauncherConfig {
         return defaultServerSettings(serverKey).also { servers[serverKey] = it }
     }
 
+    fun readServerSettings(config: Map<String, Any?>, serverKey: String): Map<String, Any?> {
+        val merged = defaultServerSettings(serverKey)
+        val servers = config["servers"] as? Map<*, *> ?: return merged
+        val entry = servers[serverKey] as? Map<*, *> ?: return merged
+        for ((k, v) in entry) {
+            if (k != null) merged[k.toString()] = v
+        }
+        return merged
+    }
+
     fun asBool(value: Any?, default: Boolean = false): Boolean = when (value) {
         is Boolean -> value
         is Number -> value.toInt() != 0
