@@ -117,6 +117,47 @@ class VfsAndCompressionTest {
             fail("Expected truncated ZSO offset table rejection")
         } catch (_: java.io.IOException) {
         }
+
+        // Valid 32-byte header+table claiming a 1 GiB block span must throw IOException on read, not OOM.
+        val bogusBlockCso = File(tmp.root, "BOGUS_BLK.CSO")
+        bogusBlockCso.writeBytes(
+            ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("CISO".toByteArray(Charsets.US_ASCII))
+                putInt(24)
+                putLong(2048L)
+                putInt(2048)
+                put(1.toByte()); put(0.toByte()); putShort(0)
+                putInt(32)
+                putInt(0x40000020)
+            }.array()
+        )
+        CompressedIso.open("BOGUS_BLK.CSO", root.openRead("BOGUS_BLK.CSO")).use { ra ->
+            try {
+                ra.readAt(0L, ByteArray(2048), 0, 2048)
+                fail("Expected corrupt CSO block length rejection")
+            } catch (_: java.io.IOException) {
+            }
+        }
+
+        val bogusBlockZso = File(tmp.root, "BOGUS_BLK.ZSO")
+        bogusBlockZso.writeBytes(
+            ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("ZISO".toByteArray(Charsets.US_ASCII))
+                putInt(24)
+                putLong(2048L)
+                putInt(2048)
+                put(1.toByte()); put(0.toByte()); putShort(0)
+                putInt(32)
+                putInt(0x40000020)
+            }.array()
+        )
+        CompressedIso.open("BOGUS_BLK.ZSO", root.openRead("BOGUS_BLK.ZSO")).use { ra ->
+            try {
+                ra.readAt(0L, ByteArray(2048), 0, 2048)
+                fail("Expected corrupt ZSO block length rejection")
+            } catch (_: java.io.IOException) {
+            }
+        }
     }
 
     @Test

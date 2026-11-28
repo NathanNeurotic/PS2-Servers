@@ -23,9 +23,13 @@ object CompressedIso {
         tableOffset: Long,
         uncompressedSize: Long,
         blockSize: Int,
+        align: Int = 0,
         includeEndEntry: Boolean,
         formatName: String
     ): IntArray {
+        if (align !in 0..30) {
+            throw IOException("Invalid $formatName align shift: $align")
+        }
         if (blockSize < 512 || blockSize > MAX_BLOCK_SIZE || uncompressedSize <= 0L) {
             throw IOException("Invalid $formatName geometry")
         }
@@ -44,6 +48,36 @@ object CompressedIso {
         }
         val tb = ByteBuffer.wrap(tableBytes).order(ByteOrder.LITTLE_ENDIAN)
         return IntArray(entryCountLong.toInt()) { tb.getInt() }
+    }
+
+    internal fun readBoundedBlock(
+        raw: VfsRandomAccess,
+        rawFileSize: Long,
+        offset: Long,
+        lengthLong: Long,
+        blockSize: Int,
+        blockIndex: Int,
+        formatName: String
+    ): ByteArray {
+        val maxCompressedLen = (blockSize.toLong() * 2L + 65536L).coerceAtMost(MAX_BLOCK_SIZE.toLong() * 2L)
+        if (offset < 0L || lengthLong < 0L || lengthLong > maxCompressedLen) {
+            throw IOException("Corrupt $formatName offset or block size at block $blockIndex")
+        }
+        if (offset > rawFileSize || lengthLong > rawFileSize - offset) {
+            throw IOException("Truncated $formatName block $blockIndex")
+        }
+        val length = lengthLong.toInt()
+        val buf = ByteArray(length)
+        var got = 0
+        while (got < length) {
+            val n = raw.readAt(offset + got, buf, got, length - got)
+            if (n <= 0) break
+            got += n
+        }
+        if (got < length) {
+            throw IOException("Truncated $formatName block $blockIndex")
+        }
+        return buf
     }
 
     fun isCompressedName(name: String): Boolean {
@@ -230,6 +264,7 @@ class CsoRandomAccess(
 ) : BlockCachedRandomAccess(raw, cacheCapacity) {
     private val align: Int
     private val blockOffsets: IntArray
+    private val rawFileSize: Long = raw.size()
 
     init {
         val header = ByteArray(24)
@@ -243,13 +278,13 @@ class CsoRandomAccess(
         uncompressedSize = bb.getLong(8)
         blockSize = bb.getInt(16)
         align = header[21].toInt() and 0xFF
-        val rawFileSize = raw.size()
         blockOffsets = CompressedIso.readBoundedOffsetTable(
             raw = raw,
             rawFileSize = rawFileSize,
             tableOffset = 24L,
             uncompressedSize = uncompressedSize,
             blockSize = blockSize,
+            align = align,
             includeEndEntry = true,
             formatName = "CSO"
         )
@@ -261,17 +296,21 @@ class CsoRandomAccess(
         val nextRawOff = blockOffsets[blockIndex + 1].toLong() and 0xFFFFFFFFL
         val isUncompressed = (rawOff and 0x80000000L) != 0L
         val offset = (rawOff and 0x7FFFFFFFL) shl align
-        val readSize = if (isUncompressed) {
-            blockSize
+        val readSizeLong = if (isUncompressed) {
+            blockSize.toLong()
         } else {
             val nextOffset = (nextRawOff and 0x7FFFFFFFL) shl align
-            (nextOffset - offset).toInt()
+            nextOffset - offset
         }
-        if (readSize < 0) throw IOException("Corrupt CSO offset at block $blockIndex")
-        val compressed = ByteArray(readSize)
-        if (raw.readAt(offset, compressed, 0, readSize) < readSize) {
-            throw IOException("Truncated CSO block $blockIndex")
-        }
+        val compressed = CompressedIso.readBoundedBlock(
+            raw = raw,
+            rawFileSize = rawFileSize,
+            offset = offset,
+            lengthLong = readSizeLong,
+            blockSize = blockSize,
+            blockIndex = blockIndex,
+            formatName = "CSO"
+        )
         if (isUncompressed) return compressed
 
         val out = tryInflate(compressed, nowrap = true) ?: tryInflate(compressed, nowrap = false)
@@ -335,6 +374,7 @@ class ZsoRandomAccess(
             tableOffset = headerSize,
             uncompressedSize = uncompressedSize,
             blockSize = blockSize,
+            align = align,
             includeEndEntry = isZiso,
             formatName = "ZSO"
         )
@@ -345,12 +385,12 @@ class ZsoRandomAccess(
         val rawOff = blockOffsets[blockIndex].toLong() and 0xFFFFFFFFL
         val isUncompressed = (rawOff and 0x80000000L) != 0L
         val offset: Long
-        val compressedSize: Int
+        val compressedSizeLong: Long
         if (isZiso) {
             val nextRawOff = blockOffsets[blockIndex + 1].toLong() and 0xFFFFFFFFL
             offset = (rawOff and 0x7FFFFFFFL) shl align
             val nextOffset = (nextRawOff and 0x7FFFFFFFL) shl align
-            compressedSize = (nextOffset - offset).toInt()
+            compressedSizeLong = nextOffset - offset
         } else {
             offset = rawOff and 0x7FFFFFFFL
             val nextOffset = if (blockIndex + 1 < numBlocks) {
@@ -358,13 +398,17 @@ class ZsoRandomAccess(
             } else {
                 rawFileSize
             }
-            compressedSize = (nextOffset - offset).toInt()
+            compressedSizeLong = nextOffset - offset
         }
-        if (compressedSize < 0) throw IOException("Corrupt ZSO offset at block $blockIndex")
-        val compressed = ByteArray(compressedSize)
-        if (raw.readAt(offset, compressed, 0, compressedSize) < compressedSize) {
-            throw IOException("Truncated ZSO block $blockIndex")
-        }
+        val compressed = CompressedIso.readBoundedBlock(
+            raw = raw,
+            rawFileSize = rawFileSize,
+            offset = offset,
+            lengthLong = compressedSizeLong,
+            blockSize = blockSize,
+            blockIndex = blockIndex,
+            formatName = "ZSO"
+        )
         if (isUncompressed) {
             return if (compressed.size == blockSize) compressed else compressed.copyOf(blockSize)
         }
