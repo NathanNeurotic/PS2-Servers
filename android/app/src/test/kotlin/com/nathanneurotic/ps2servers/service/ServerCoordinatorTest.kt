@@ -251,4 +251,41 @@ class ServerCoordinatorTest {
         assertTrue(recovered.ownedRules.isEmpty())
         assertFalse("MASQUERADE" in installedRules)
     }
+
+    @Test
+    fun stopAllDuringServerRestartCancelsReplacementEngine() {
+        val gamesDir = tempFolder.newFolder("games-restart-race")
+        val configFile = File(tempFolder.root, "launcher.json")
+        var coordinatorRef: ServerCoordinator? = null
+        var triggerStopAllOnDelete = false
+        val coordinator = ServerCoordinator(
+            configFile = configFile,
+            safBridge = null,
+            redirectHelper = Port445RedirectHelper(object : ShellRunner {
+                override fun run(command: List<String>): ShellResult {
+                    val joined = command.joinToString(" ")
+                    if (triggerStopAllOnDelete && joined.contains("iptables -t nat -D")) {
+                        triggerStopAllOnDelete = false
+                        coordinatorRef?.stopAll()
+                    }
+                    return when {
+                        joined.contains("id -u") -> ShellResult(0, "0\n", "")
+                        joined.contains("iptables -t nat -C") -> ShellResult(1, "", "")
+                        else -> ShellResult(0, "", "")
+                    }
+                }
+            })
+        )
+        coordinatorRef = coordinator
+        coordinator.updateTopLevel("android_fallback_path", gamesDir.absolutePath)
+        coordinator.updateServerSetting("smbv3", "open_share", true)
+        coordinator.updateServerSetting("smbv3", "port", 0)
+        coordinator.updateServerSetting("smbv3", "port_445_redirect", true)
+
+        assertTrue(coordinator.startServer("smbv3").running)
+        triggerStopAllOnDelete = true
+        val restarted = coordinator.startServer("smbv3")
+        assertFalse(restarted.running)
+        assertFalse(coordinator.isAnyRunning())
+    }
 }

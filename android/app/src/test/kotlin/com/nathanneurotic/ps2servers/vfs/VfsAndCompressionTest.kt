@@ -63,11 +63,11 @@ class VfsAndCompressionTest {
 
     @Test
     fun replaceRenameGuardsEnforceTypeAndNonEmptyDirectoryChecks() {
-        assertFalse(SafVfsRoot.canReplaceDestination(false, srcIsDir = false, dstIsDir = false) { false })
-        assertFalse(SafVfsRoot.canReplaceDestination(true, srcIsDir = false, dstIsDir = true) { false })
-        assertFalse(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = false) { false })
-        assertFalse(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = true) { true })
-        assertTrue(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = true) { false })
+        assertFalse(SafVfsRoot.canReplaceDestination(false, srcIsDir = false, dstIsDir = false) { true })
+        assertFalse(SafVfsRoot.canReplaceDestination(true, srcIsDir = false, dstIsDir = true) { true })
+        assertFalse(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = false) { true })
+        assertFalse(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = true) { false })
+        assertTrue(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = true) { true })
         assertTrue(SafVfsRoot.canReplaceDestination(true, srcIsDir = false, dstIsDir = false) { false })
 
         val root = FileVfsRoot(tmp.root, isReadOnly = false)
@@ -84,6 +84,39 @@ class VfsAndCompressionTest {
         assertTrue(root.rename("SRC_DIR", "EMPTY_DIR", replaceIfExists = true))
         assertNull(root.stat("SRC_DIR"))
         assertNotNull(root.stat("EMPTY_DIR"))
+
+        // Truncated/oversized CSO and ZSO headers claiming 512 GiB must throw IOException, not OOM.
+        val bogusCso = File(tmp.root, "BOGUS.CSO")
+        bogusCso.writeBytes(
+            ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("CISO".toByteArray(Charsets.US_ASCII))
+                putInt(24)
+                putLong(512L * 1024 * 1024 * 1024)
+                putInt(2048)
+                put(1.toByte()); put(0.toByte()); putShort(0)
+            }.array()
+        )
+        try {
+            CompressedIso.open("BOGUS.CSO", root.openRead("BOGUS.CSO")).close()
+            fail("Expected truncated CSO offset table rejection")
+        } catch (_: java.io.IOException) {
+        }
+
+        val bogusZso = File(tmp.root, "BOGUS.ZSO")
+        bogusZso.writeBytes(
+            ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("ZISO".toByteArray(Charsets.US_ASCII))
+                putInt(24)
+                putLong(512L * 1024 * 1024 * 1024)
+                putInt(2048)
+                put(1.toByte()); put(0.toByte()); putShort(0)
+            }.array()
+        )
+        try {
+            CompressedIso.open("BOGUS.ZSO", root.openRead("BOGUS.ZSO")).close()
+            fail("Expected truncated ZSO offset table rejection")
+        } catch (_: java.io.IOException) {
+        }
     }
 
     @Test

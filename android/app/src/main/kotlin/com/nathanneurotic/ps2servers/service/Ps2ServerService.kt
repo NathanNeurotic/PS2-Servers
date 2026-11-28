@@ -20,6 +20,7 @@ import com.nathanneurotic.ps2servers.R
 import com.nathanneurotic.ps2servers.config.LauncherConfig
 import com.nathanneurotic.ps2servers.net.NetworkAddressHelper
 import com.nathanneurotic.ps2servers.ui.MainActivity
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Foreground service hosting active PS2 game servers so Android does not
@@ -64,6 +65,7 @@ class Ps2ServerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP_ALL -> {
+                pendingStarts.set(0)
                 coordinator.stopAll()
                 teardownForegroundAndLocks()
                 stopSelf()
@@ -72,11 +74,7 @@ class Ps2ServerService : Service() {
             ACTION_RESTORE -> {
                 promoteForeground()
                 coordinator.restoreLastActive()
-                syncLocksAndNotification()
-                if (!coordinator.isAnyBackgroundWorkActive()) {
-                    teardownForegroundAndLocks()
-                    stopSelf()
-                }
+                stopIfIdle()
                 return START_STICKY
             }
             ACTION_ENSURE_FOREGROUND -> {
@@ -94,26 +92,35 @@ class Ps2ServerService : Service() {
         }
     }
 
+    fun releasePendingStart() {
+        while (true) {
+            val cur = pendingStarts.get()
+            if (cur <= 0) break
+            if (pendingStarts.compareAndSet(cur, cur - 1)) break
+        }
+        stopIfIdle()
+    }
+
+    private fun stopIfIdle() {
+        syncLocksAndNotification()
+        if (pendingStarts.get() <= 0 && !coordinator.isAnyBackgroundWorkActive()) {
+            teardownForegroundAndLocks()
+            stopSelf()
+        }
+    }
+
     fun startServer(key: String): ServerStatusSnapshot {
         promoteForeground()
         try {
             return coordinator.startServer(key)
         } finally {
-            syncLocksAndNotification()
-            if (!coordinator.isAnyBackgroundWorkActive()) {
-                teardownForegroundAndLocks()
-                stopSelf()
-            }
+            stopIfIdle()
         }
     }
 
     fun stopServer(key: String) {
         coordinator.stopServer(key)
-        syncLocksAndNotification()
-        if (!coordinator.isAnyBackgroundWorkActive()) {
-            teardownForegroundAndLocks()
-            stopSelf()
-        }
+        stopIfIdle()
     }
 
     fun startMobileNat(lanIface: String, cellIface: String, dnsOverride: String = ""): com.nathanneurotic.ps2servers.net.NatShareStatus {
@@ -121,34 +128,23 @@ class Ps2ServerService : Service() {
         try {
             return coordinator.startMobileNat(lanIface, cellIface, dnsOverride)
         } finally {
-            syncLocksAndNotification()
-            if (!coordinator.isAnyBackgroundWorkActive()) {
-                teardownForegroundAndLocks()
-                stopSelf()
-            }
+            stopIfIdle()
         }
     }
 
     fun resetConfig(): LinkedHashMap<String, Any?> {
         val fresh = coordinator.resetConfig()
-        syncLocksAndNotification()
-        if (!coordinator.isAnyBackgroundWorkActive()) {
-            teardownForegroundAndLocks()
-            stopSelf()
-        }
+        stopIfIdle()
         return fresh
     }
 
     fun stopMobileNat() {
         coordinator.stopMobileNat()
-        syncLocksAndNotification()
-        if (!coordinator.isAnyBackgroundWorkActive()) {
-            teardownForegroundAndLocks()
-            stopSelf()
-        }
+        stopIfIdle()
     }
 
     fun stopAll() {
+        pendingStarts.set(0)
         coordinator.stopAll()
         teardownForegroundAndLocks()
         stopSelf()
@@ -348,5 +344,19 @@ class Ps2ServerService : Service() {
         const val ACTION_STOP_ALL = "com.nathanneurotic.ps2servers.action.STOP_ALL"
         const val ACTION_RESTORE = "com.nathanneurotic.ps2servers.action.RESTORE"
         const val ACTION_ENSURE_FOREGROUND = "com.nathanneurotic.ps2servers.action.ENSURE_FOREGROUND"
+
+        private val pendingStarts = AtomicInteger(0)
+
+        fun acquirePendingStart() {
+            pendingStarts.incrementAndGet()
+        }
+
+        fun discardPendingStart() {
+            while (true) {
+                val cur = pendingStarts.get()
+                if (cur <= 0) break
+                if (pendingStarts.compareAndSet(cur, cur - 1)) break
+            }
+        }
     }
 }

@@ -56,7 +56,10 @@ class SafVfsRoot(
         }
     }
 
-    private fun queryChildren(parentDocId: String, relDir: String): List<SafNode> {
+    private fun queryChildren(parentDocId: String, relDir: String): List<SafNode> =
+        queryChildrenOrNull(parentDocId, relDir) ?: emptyList()
+
+    private fun queryChildrenOrNull(parentDocId: String, relDir: String): List<SafNode>? {
         val now = System.currentTimeMillis()
         synchronized(cacheLock) {
             val cached = dirCache[relDir]
@@ -74,20 +77,22 @@ class SafVfsRoot(
         )
         val out = ArrayList<SafNode>()
         try {
-            resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                while (cursor.moveToNext()) {
-                    val docId = if (idIdx >= 0) cursor.getString(idIdx) else null
-                    val name = if (nameIdx >= 0) cursor.getString(nameIdx) else null
+            val cursor = resolver.query(childrenUri, projection, null, null, null)
+                ?: throw IOException("Null SAF cursor for $parentDocId")
+            cursor.use { c ->
+                val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val modIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                while (c.moveToNext()) {
+                    val docId = if (idIdx >= 0) c.getString(idIdx) else null
+                    val name = if (nameIdx >= 0) c.getString(nameIdx) else null
                     if (docId.isNullOrEmpty() || name.isNullOrEmpty()) continue
-                    val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else ""
+                    val mime = if (mimeIdx >= 0) c.getString(mimeIdx) else ""
                     val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
-                    val size = if (isDir || sizeIdx < 0 || cursor.isNull(sizeIdx)) 0L else cursor.getLong(sizeIdx)
-                    val mod = if (modIdx < 0 || cursor.isNull(modIdx)) 0L else cursor.getLong(modIdx)
+                    val size = if (isDir || sizeIdx < 0 || c.isNull(sizeIdx)) 0L else c.getLong(sizeIdx)
+                    val mod = if (modIdx < 0 || c.isNull(modIdx)) 0L else c.getLong(modIdx)
                     val childRel = if (relDir.isEmpty()) name else "$relDir/$name"
                     val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
                     out.add(
@@ -100,12 +105,12 @@ class SafVfsRoot(
                 }
             }
         } catch (_: Exception) {
-            // Fall back to DocumentFile traversal when a custom provider rejects projection.
-            val parentDoc = DocumentFile.fromTreeUri(
-                appContext,
-                DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
-            )
-            if (parentDoc != null) {
+            // Fall back to DocumentFile traversal when a custom provider rejects projection or returns null.
+            try {
+                val parentDoc = DocumentFile.fromTreeUri(
+                    appContext,
+                    DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+                ) ?: return null
                 for (df in parentDoc.listFiles()) {
                     val name = df.name ?: continue
                     val isDir = df.isDirectory
@@ -119,6 +124,8 @@ class SafVfsRoot(
                         )
                     )
                 }
+            } catch (_: Exception) {
+                return null
             }
         }
         val sorted = out.sortedBy { it.entry.name }
@@ -262,7 +269,9 @@ class SafVfsRoot(
         if (norm.isEmpty()) return false
         val node = resolveNode(norm) ?: return false
         if (!node.entry.isDirectory) return false
-        if (queryChildren(node.documentId, norm).isNotEmpty()) return false
+        invalidateCache(norm)
+        val children = queryChildrenOrNull(node.documentId, norm) ?: return false
+        if (children.isNotEmpty()) return false
         val ok = try {
             DocumentsContract.deleteDocument(resolver, node.uri)
         } catch (_: Exception) {
@@ -302,7 +311,8 @@ class SafVfsRoot(
                 dstIsDir = existingDst.entry.isDirectory
             ) {
                 invalidateCache(newNorm)
-                queryChildren(existingDst.documentId, newNorm).isNotEmpty()
+                val children = queryChildrenOrNull(existingDst.documentId, newNorm)
+                children != null && children.isEmpty()
             }
             if (!allowed) return false
             try {
@@ -338,10 +348,10 @@ class SafVfsRoot(
             replaceIfExists: Boolean,
             srcIsDir: Boolean,
             dstIsDir: Boolean,
-            dstHasChildren: () -> Boolean
+            dstConfirmedEmpty: () -> Boolean
         ): Boolean {
             if (!replaceIfExists || srcIsDir != dstIsDir) return false
-            return !dstIsDir || !dstHasChildren()
+            return !dstIsDir || dstConfirmedEmpty()
         }
     }
 

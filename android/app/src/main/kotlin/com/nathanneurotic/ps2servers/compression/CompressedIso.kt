@@ -13,7 +13,38 @@ import java.util.zip.Inflater
  * udpfs_server/compressed_iso/{base,cso,zso}.py.
  */
 object CompressedIso {
+    private const val MAX_BLOCK_SIZE = 16 * 1024 * 1024
+    private const val MAX_OFFSET_TABLE_ENTRIES = 8_388_608L
     val SUPPORTED_EXTENSIONS = listOf(".zso", ".ziso", ".cso", ".ciso")
+
+    internal fun readBoundedOffsetTable(
+        raw: VfsRandomAccess,
+        rawFileSize: Long,
+        tableOffset: Long,
+        uncompressedSize: Long,
+        blockSize: Int,
+        includeEndEntry: Boolean,
+        formatName: String
+    ): IntArray {
+        if (blockSize < 512 || blockSize > MAX_BLOCK_SIZE || uncompressedSize <= 0L) {
+            throw IOException("Invalid $formatName geometry")
+        }
+        val blockCountLong = ((uncompressedSize - 1L) / blockSize.toLong()) + 1L
+        val entryCountLong = blockCountLong + if (includeEndEntry) 1L else 0L
+        if (entryCountLong <= 0L || entryCountLong > MAX_OFFSET_TABLE_ENTRIES) {
+            throw IOException("Invalid $formatName block count")
+        }
+        val tableBytesLong = entryCountLong * 4L
+        if (tableOffset < 24L || rawFileSize < tableOffset || tableBytesLong > rawFileSize - tableOffset) {
+            throw IOException("Truncated $formatName offset table")
+        }
+        val tableBytes = ByteArray(tableBytesLong.toInt())
+        if (raw.readAt(tableOffset, tableBytes, 0, tableBytes.size) < tableBytes.size) {
+            throw IOException("Truncated $formatName offset table")
+        }
+        val tb = ByteBuffer.wrap(tableBytes).order(ByteOrder.LITTLE_ENDIAN)
+        return IntArray(entryCountLong.toInt()) { tb.getInt() }
+    }
 
     fun isCompressedName(name: String): Boolean {
         val lower = name.lowercase()
@@ -212,16 +243,17 @@ class CsoRandomAccess(
         uncompressedSize = bb.getLong(8)
         blockSize = bb.getInt(16)
         align = header[21].toInt() and 0xFF
-        if (blockSize <= 0 || uncompressedSize <= 0L) {
-            throw IOException("Invalid CSO geometry")
-        }
-        numBlocks = ((uncompressedSize + blockSize - 1) / blockSize).toInt()
-        val tableBytes = ByteArray((numBlocks + 1) * 4)
-        if (raw.readAt(24L, tableBytes, 0, tableBytes.size) < tableBytes.size) {
-            throw IOException("Truncated CSO offset table")
-        }
-        val tb = ByteBuffer.wrap(tableBytes).order(ByteOrder.LITTLE_ENDIAN)
-        blockOffsets = IntArray(numBlocks + 1) { tb.getInt() }
+        val rawFileSize = raw.size()
+        blockOffsets = CompressedIso.readBoundedOffsetTable(
+            raw = raw,
+            rawFileSize = rawFileSize,
+            tableOffset = 24L,
+            uncompressedSize = uncompressedSize,
+            blockSize = blockSize,
+            includeEndEntry = true,
+            formatName = "CSO"
+        )
+        numBlocks = blockOffsets.size - 1
     }
 
     override fun decompressBlock(blockIndex: Int): ByteArray {
@@ -297,17 +329,16 @@ class ZsoRandomAccess(
         uncompressedSize = bb.getLong(8)
         blockSize = bb.getInt(16)
         align = if (isZiso) header[21].toInt() and 0xFF else 0
-        if (blockSize <= 0 || uncompressedSize <= 0L) {
-            throw IOException("Invalid ZSO geometry")
-        }
-        numBlocks = ((uncompressedSize + blockSize - 1) / blockSize).toInt()
-        val entryCount = if (isZiso) numBlocks + 1 else numBlocks
-        val tableBytes = ByteArray(entryCount * 4)
-        if (raw.readAt(headerSize, tableBytes, 0, tableBytes.size) < tableBytes.size) {
-            throw IOException("Truncated ZSO offset table")
-        }
-        val tb = ByteBuffer.wrap(tableBytes).order(ByteOrder.LITTLE_ENDIAN)
-        blockOffsets = IntArray(entryCount) { tb.getInt() }
+        blockOffsets = CompressedIso.readBoundedOffsetTable(
+            raw = raw,
+            rawFileSize = rawFileSize,
+            tableOffset = headerSize,
+            uncompressedSize = uncompressedSize,
+            blockSize = blockSize,
+            includeEndEntry = isZiso,
+            formatName = "ZSO"
+        )
+        numBlocks = if (isZiso) blockOffsets.size - 1 else blockOffsets.size
     }
 
     override fun decompressBlock(blockIndex: Int): ByteArray {

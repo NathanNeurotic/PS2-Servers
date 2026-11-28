@@ -151,7 +151,10 @@ class FileVfsRoot(
                 replaceIfExists = replaceIfExists,
                 srcIsDir = src.isDirectory,
                 dstIsDir = dst.isDirectory
-            ) { !dst.list().isNullOrEmpty() }
+            ) {
+                val children = dst.list()
+                children != null && children.isEmpty()
+            }
             if (!allowed) return false
             if (!dst.delete()) return false
         }

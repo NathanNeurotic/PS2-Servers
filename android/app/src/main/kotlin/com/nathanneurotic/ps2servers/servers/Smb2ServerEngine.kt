@@ -425,6 +425,11 @@ class Smb2ServerEngine(
             if (shouldSign) {
                 piece = Smb2Crypto.applySignature(conn.signingKey!!, conn.dialect, piece)
             }
+            if (part.hdr.command == CMD_LOGOFF && part.status == STATUS_SUCCESS) {
+                conn.signingKey = null
+                conn.signingRequired = false
+                conn.sessionId = 0L
+            }
             out += piece
         }
         if (out.isNotEmpty()) sendNetbios(conn.sock, out)
@@ -490,12 +495,9 @@ class Smb2ServerEngine(
                     conn.closeAll()
                     conn.authenticated = false
                     conn.trees.clear()
-                    conn.sessionId = 0L
                     conn.challenge = null
                     conn.ntlmNeg = null
                     conn.ntlmChal = null
-                    conn.signingKey = null
-                    conn.signingRequired = false
                     Triple(STATUS_SUCCESS, byteArrayOf(4, 0, 0, 0), null)
                 }
                 CMD_TREE_CONNECT -> hTreeConnect(conn, body)
@@ -703,8 +705,19 @@ class Smb2ServerEngine(
         val existing = vfs.stat(rel)
         val wantDir = (options and 0x00000001) != 0
         val wantFile = (options and 0x00000040) != 0
+        if (wantDir && wantFile) throw Smb2Err(STATUS_INVALID_PARAMETER)
+        if (disposition !in 0..5) throw Smb2Err(STATUS_INVALID_PARAMETER)
         if (disposition == 1 && existing == null) throw Smb2Err(STATUS_OBJECT_NAME_NOT_FOUND)
         if (disposition == 2 && existing != null) throw Smb2Err(STATUS_OBJECT_NAME_COLLISION)
+        if (existing != null) {
+            if (existing.isDirectory && wantFile) throw Smb2Err(STATUS_FILE_IS_A_DIRECTORY)
+            if (!existing.isDirectory && wantDir) throw Smb2Err(STATUS_NOT_A_DIRECTORY)
+            if (existing.isDirectory && disposition in intArrayOf(0, 4, 5)) {
+                throw Smb2Err(STATUS_INVALID_PARAMETER)
+            }
+        } else if (wantDir && disposition !in intArrayOf(1, 2, 3)) {
+            throw Smb2Err(STATUS_INVALID_PARAMETER)
+        }
 
         var action = 1
         if (existing == null) {
@@ -1082,6 +1095,17 @@ class Smb2ServerEngine(
                     }
                 }
                 val oldRel = h.relPath
+                val distinctCaseSiblings = HashSet<Long>()
+                if (oldRel.isNotEmpty() && !destRel.equals(oldRel, ignoreCase = true) && hasExactCasePath(oldRel)) {
+                    for (other in conn.handles.values) {
+                        if (other === h || other.relPath == oldRel || other.relPath.startsWith("$oldRel/")) continue
+                        val sameCaseFold = other.relPath.equals(oldRel, ignoreCase = true) ||
+                            other.relPath.startsWith("$oldRel/", ignoreCase = true)
+                        if (sameCaseFold && hasExactCasePath(other.relPath)) {
+                            distinctCaseSiblings.add(other.fileId)
+                        }
+                    }
+                }
                 h.close()
                 if (!vfs.rename(oldRel, destRel, replaceIfExists = replace)) {
                     throw Smb2Err(STATUS_ACCESS_DENIED)
@@ -1089,6 +1113,9 @@ class Smb2ServerEngine(
                 h.relPath = destRel
                 for (other in conn.handles.values) {
                     if (other === h) continue
+                    if (other.fileId in distinctCaseSiblings && !(replace && other.relPath == destRel)) {
+                        continue
+                    }
                     if (other.relPath.equals(oldRel, ignoreCase = true)) {
                         other.relPath = destRel
                     } else if (oldRel.isNotEmpty() && other.relPath.startsWith("$oldRel/", ignoreCase = true)) {
@@ -1151,6 +1178,18 @@ class Smb2ServerEngine(
             .put(body.copyOfRange(8, 24))
             .putInt(outOff).putInt(0).putInt(outOff).putInt(outData.size).putInt(0).putInt(0).array()
         return Triple(status, bHdr + outData, null)
+    }
+
+    private fun hasExactCasePath(relPath: String): Boolean {
+        if (relPath.isEmpty()) return true
+        val parts = relPath.split('/')
+        var cur = ""
+        for (seg in parts) {
+            val entries = vfs.list(cur)
+            if (entries.none { it.name == seg }) return false
+            cur = if (cur.isEmpty()) seg else "$cur/$seg"
+        }
+        return true
     }
 
     private fun attrsFor(entry: VfsEntry): Int {

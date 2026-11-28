@@ -322,7 +322,11 @@ class ServerCoordinator(
         }
         val status = natController.enableNat(lanIface, cellIface, dnsOverride)
         val superseded = synchronized(lock) {
-            stopAllGen != startAllGen || natStopGen != startNatGen
+            val cancelled = stopAllGen != startAllGen || natStopGen != startNatGen
+            if (!cancelled) {
+                activeNatStatus = status
+            }
+            cancelled
         }
         if (superseded && (status.active || status.cleanupPending)) {
             val cleaned = natController.disableNat(status)
@@ -334,9 +338,6 @@ class ServerCoordinator(
             appendLog("[Mobile Data] Start cancelled by concurrent Stop (${cleaned.message})")
             notifyStateChanged()
             return cleaned
-        }
-        synchronized(lock) {
-            activeNatStatus = status
         }
         appendLog("[Mobile Data] ${status.message}")
         notifyStateChanged()
@@ -442,15 +443,36 @@ class ServerCoordinator(
         throw IOException("Select a Games Folder (SAF) or fallback directory first.")
     }
 
+    fun configuredDirectPath(serverKey: String? = null): String? = synchronized(lock) {
+        if (serverKey != null) {
+            val map = LauncherConfig.serverMap(config, serverKey)
+            val overrideDir = LauncherConfig.asString(map[folderKeyFor(serverKey)]).trim()
+            if (overrideDir.isNotEmpty()) return@synchronized overrideDir
+        }
+        if (LauncherConfig.asString(config["android_saf_tree_uri"]).trim().isNotEmpty()) {
+            return@synchronized null
+        }
+        val fallback = LauncherConfig.asString(config["android_fallback_path"]).trim()
+        if (fallback.isNotEmpty()) return@synchronized fallback
+        if (serverKey == "udpbd" &&
+            LauncherConfig.asString(config["android_udpbd_mode"], "virtual_exfat") == "image_file" &&
+            LauncherConfig.asString(config["android_udpbd_image_uri"]).trim().isEmpty()
+        ) {
+            return@synchronized LauncherConfig.asString(config["android_udpbd_image_path"]).trim().ifEmpty { null }
+        }
+        null
+    }
+
     fun startServer(serverKey: String): ServerStatusSnapshot {
         require(serverKey in LauncherConfig.SERVER_KEYS) { "Unknown server key: $serverKey" }
+        val startAllGen = synchronized(lock) { stopAllGen }
         stopServer(serverKey)
 
-        val (settings, topCfg, startAllGen, startServerGen) = synchronized(lock) {
+        val (settings, topCfg, _, startServerGen) = synchronized(lock) {
             Tuple4(
                 copyConfigMap(LauncherConfig.serverMap(config, serverKey)),
                 copyConfigMap(config),
-                stopAllGen,
+                startAllGen,
                 serverStopGen[serverKey] ?: 0L
             )
         }

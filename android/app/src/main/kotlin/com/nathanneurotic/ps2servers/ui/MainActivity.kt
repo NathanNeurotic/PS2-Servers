@@ -123,10 +123,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var riptoplServerSpinner: Spinner
     private lateinit var riptoplPreviewText: TextView
 
+    private data class PendingServiceCommand(
+        val promoteFirst: Boolean,
+        val work: (Ps2ServerService) -> Unit
+    )
+
     private var detectedCandidates: List<NetworkAddressCandidate> = emptyList()
     private val expandedServerSettings = HashSet<String>()
     private val cardViews = LinkedHashMap<String, CardRefs>()
-    private val pendingServiceActions = ArrayList<(Ps2ServerService) -> Unit>()
+    private val pendingServiceActions = ArrayList<PendingServiceCommand>()
+    private var pendingStorageCallback: (() -> Unit)? = null
+    private var pendingStorageDenialCallback: (() -> Unit)? = null
     private var updatingUi = false
     private var selectedRiptoplKey = "smbv1"
 
@@ -166,8 +173,16 @@ class MainActivity : AppCompatActivity() {
             binder.service.coordinator.addListener(serviceListener)
             val queued = pendingServiceActions.toList()
             pendingServiceActions.clear()
-            for (action in queued) {
-                bgExecutor.execute { action(binder.service) }
+            for (cmd in queued) {
+                bgExecutor.execute {
+                    try {
+                        cmd.work(binder.service)
+                    } finally {
+                        if (cmd.promoteFirst) {
+                            binder.service.releasePendingStart()
+                        }
+                    }
+                }
             }
             refreshUi()
             appendLogToView()
@@ -195,6 +210,20 @@ class MainActivity : AppCompatActivity() {
         coordinator.appendLog("Selected UDPBD raw image: $uri")
         rebuildServerCards()
         refreshUi()
+    }
+
+    private val storagePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val ready = pendingStorageCallback
+        val denied = pendingStorageDenialCallback
+        pendingStorageCallback = null
+        pendingStorageDenialCallback = null
+        if (results.values.all { it }) {
+            ready?.invoke()
+        } else {
+            denied?.invoke()
+        }
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -257,11 +286,20 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         localCoordinator.removeListener(serviceListener)
         serverService?.coordinator?.removeListener(serviceListener)
+        val remaining = pendingServiceActions.toList()
+        pendingServiceActions.clear()
+        for (cmd in remaining) {
+            if (cmd.promoteFirst) {
+                Ps2ServerService.discardPendingStart()
+            }
+        }
+        pendingStorageCallback = null
+        pendingStorageDenialCallback = null
         if (serviceBound) {
             unbindService(serviceConnection)
             serviceBound = false
         }
-        bgExecutor.shutdownNow()
+        bgExecutor.shutdown()
         super.onDestroy()
     }
 
@@ -593,10 +631,22 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnCheckFolder).setOnClickListener {
             val path = fallbackPathInput.text.toString().trim()
             coordinator.updateTopLevel("android_fallback_path", path)
-            val status = coordinator.describeActiveRoot()
-            coordinator.appendLog("Folder check -> $status")
-            Toast.makeText(this, status, Toast.LENGTH_SHORT).show()
-            refreshUi()
+            val hasSaf = LauncherConfig.asString(coordinator.snapshotConfig()["android_saf_tree_uri"]).trim().isNotEmpty()
+            val directPath = if (hasSaf || path.isEmpty()) null else path
+            ensureLegacyStoragePermissionsIfNeeded(
+                directPath = directPath,
+                onDenial = {
+                    val deniedMsg = "Storage permission denied for direct path: $path"
+                    coordinator.appendLog("Folder check -> $deniedMsg")
+                    Toast.makeText(this, deniedMsg, Toast.LENGTH_LONG).show()
+                    refreshUi()
+                }
+            ) {
+                val status = coordinator.describeActiveRoot()
+                coordinator.appendLog("Folder check -> $status")
+                Toast.makeText(this, status, Toast.LENGTH_SHORT).show()
+                refreshUi()
+            }
         }
         fallbackPathInput.addTextChangedListener(SimpleAfterTextWatcher { text ->
             if (!updatingUi) {
@@ -713,6 +763,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun dispatchToService(promoteFirst: Boolean, work: (Ps2ServerService) -> Unit) {
         if (promoteFirst) {
+            Ps2ServerService.acquirePendingStart()
             ensureNotificationPermission()
             val intent = Intent(this, Ps2ServerService::class.java).apply {
                 action = Ps2ServerService.ACTION_ENSURE_FOREGROUND
@@ -721,9 +772,17 @@ class MainActivity : AppCompatActivity() {
         }
         val svc = serverService
         if (svc != null) {
-            bgExecutor.execute { work(svc) }
+            bgExecutor.execute {
+                try {
+                    work(svc)
+                } finally {
+                    if (promoteFirst) {
+                        svc.releasePendingStart()
+                    }
+                }
+            }
         } else {
-            pendingServiceActions.add(work)
+            pendingServiceActions.add(PendingServiceCommand(promoteFirst, work))
             if (!serviceBound) {
                 bindService(Intent(this, Ps2ServerService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
             }
@@ -762,9 +821,11 @@ class MainActivity : AppCompatActivity() {
                 dispatchToService(promoteFirst = false) { svc ->
                     svc.resetConfig()
                     runOnUiThread {
-                        rebuildServerCards()
-                        refreshNetworkChoices()
-                        refreshUi()
+                        if (!isFinishing && !isDestroyed) {
+                            rebuildServerCards()
+                            refreshNetworkChoices()
+                            refreshUi()
+                        }
                     }
                 }
             }
@@ -1313,21 +1374,92 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleServer(serverKey: String, turnOn: Boolean) {
-        dispatchToService(promoteFirst = turnOn) { svc ->
-            try {
-                if (turnOn) {
-                    svc.startServer(serverKey)
-                } else {
-                    svc.stopServer(serverKey)
-                }
-            } catch (e: Exception) {
-                val msg = "${ServerCoordinator.displayNameFor(serverKey)}: ${e.message ?: e::class.java.simpleName}"
-                svc.coordinator.appendLog("Start error -> $msg")
-                runOnUiThread {
-                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                    refreshUi()
+        val runDispatch: () -> Unit = {
+            dispatchToService(promoteFirst = turnOn) { svc ->
+                try {
+                    if (turnOn) {
+                        svc.startServer(serverKey)
+                    } else {
+                        svc.stopServer(serverKey)
+                    }
+                } catch (e: Exception) {
+                    val msg = "${ServerCoordinator.displayNameFor(serverKey)}: ${e.message ?: e::class.java.simpleName}"
+                    svc.coordinator.appendLog("Start error -> $msg")
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                            refreshUi()
+                        }
+                    }
                 }
             }
+        }
+        if (!turnOn) {
+            runDispatch()
+            return
+        }
+        val directPath = coordinator.configuredDirectPath(serverKey)
+        ensureLegacyStoragePermissionsIfNeeded(
+            directPath = directPath,
+            onDenial = {
+                val msg = "${ServerCoordinator.displayNameFor(serverKey)}: storage permission denied for $directPath"
+                coordinator.appendLog("Start error -> $msg")
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                refreshUi()
+            },
+            onReady = runDispatch
+        )
+    }
+
+    private fun isAppPrivateStoragePath(path: String): Boolean {
+        val canonicalTarget = try {
+            File(path).canonicalPath
+        } catch (_: Exception) {
+            File(path).absolutePath
+        }
+        val candidates = listOfNotNull(filesDir, getExternalFilesDir(null))
+        return candidates.any { base ->
+            val baseCanonical = try {
+                base.canonicalPath
+            } catch (_: Exception) {
+                base.absolutePath
+            }
+            val prefix = if (baseCanonical.endsWith(File.separator)) baseCanonical else baseCanonical + File.separator
+            canonicalTarget == baseCanonical || canonicalTarget.startsWith(prefix)
+        }
+    }
+
+    private fun ensureLegacyStoragePermissionsIfNeeded(
+        directPath: String?,
+        onDenial: (() -> Unit)? = null,
+        onReady: () -> Unit
+    ) {
+        if (directPath.isNullOrBlank() ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            Build.VERSION.SDK_INT > Build.VERSION_CODES.S_V2 ||
+            isAppPrivateStoragePath(directPath)
+        ) {
+            onReady()
+            return
+        }
+        val needed = ArrayList<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            needed.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            needed.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+        if (needed.isEmpty()) {
+            onReady()
+        } else {
+            pendingStorageCallback = onReady
+            pendingStorageDenialCallback = onDenial
+            storagePermissionLauncher.launch(needed.toTypedArray())
         }
     }
 
@@ -1363,8 +1495,10 @@ class MainActivity : AppCompatActivity() {
                     val msg = e.message ?: e::class.java.simpleName
                     svc.coordinator.appendLog("[Mobile Data] $msg")
                     runOnUiThread {
-                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                        refreshUi()
+                        if (!isFinishing && !isDestroyed) {
+                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                            refreshUi()
+                        }
                     }
                 }
             }
@@ -1398,8 +1532,10 @@ class MainActivity : AppCompatActivity() {
                 val result = svc.startMobileNat(lanIface, cellIface, dns)
                 if (!result.active) {
                     runOnUiThread {
-                        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
-                        refreshUi()
+                        if (!isFinishing && !isDestroyed) {
+                            Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                            refreshUi()
+                        }
                     }
                 }
             } catch (e: Exception) {

@@ -395,6 +395,21 @@ class Smb2ServerTest {
                 val dirOverNonEmptyResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_SET_INFO, msgId++, tid, sid, dirOverNonEmptyReq, signKey, dialect)
                 assertEquals(Smb2ServerEngine.STATUS_DIRECTORY_NOT_EMPTY, headerStatus(dirOverNonEmptyResp))
                 assertTrue(File(nonEmpty, "INNER.ISO").isFile)
+
+                // CREATE with FILE_DIRECTORY_FILE + FILE_OVERWRITE on an existing file must fail BEFORE truncating it.
+                val overwriteAsDirReq = ByteBuffer.allocate(56 + testUtf16.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 57); putInt(24, 0x0013019F); putInt(36, 4); putInt(40, 0x00000001)
+                    putShort(44, (64 + 56).toShort()); putShort(46, testUtf16.size.toShort())
+                    position(56); put(testUtf16)
+                }.array()
+                val overwriteAsDirResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_CREATE, msgId++, tid, sid, overwriteAsDirReq, signKey, dialect)
+                assertEquals(Smb2ServerEngine.STATUS_NOT_A_DIRECTORY, headerStatus(overwriteAsDirResp))
+                assertEquals(256, File(dvd, "TEST.ISO").readBytes().size)
+
+                // Signed LOGOFF must return a validly signed STATUS_SUCCESS response.
+                val logoffResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_LOGOFF, msgId++, 0, sid, byteArrayOf(4, 0, 0, 0), signKey, dialect)
+                assertEquals(0, headerStatus(logoffResp))
+                assertTrue(Smb2Crypto.verifySignature(signKey, dialect, logoffResp))
             }
         } finally {
             server.stop()

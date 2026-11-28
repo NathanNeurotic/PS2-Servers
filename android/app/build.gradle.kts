@@ -61,6 +61,7 @@ android {
         mustRunAfter(tasks.matching { it.name == "clean" })
         onlyIf { b64.isNotEmpty() }
         outputs.file(outProvider)
+        outputs.upToDateWhen { false }
         doLast {
             val outFile = outProvider.get().asFile
             outFile.parentFile.mkdirs()
