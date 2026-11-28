@@ -52,6 +52,24 @@ class WireTests(unittest.TestCase):
         proc.kill.assert_called_once_with()
         self.assertEqual(proc.wait.call_count, 2)
 
+    def test_signal_stop_is_reentrant_when_set_fires_inside_wait(self):
+        idle = achievements.SignalStop()
+        self.assertFalse(idle.wait(0.01))
+        self.assertFalse(idle.is_set())
+
+        stopped = None
+        calls = []
+
+        def fake_sleep(seconds):
+            calls.append(seconds)
+            stopped.set()
+
+        stopped = achievements.SignalStop(sleep_fn=fake_sleep)
+        self.assertTrue(stopped.wait(0.25))
+        self.assertTrue(stopped.is_set())
+        self.assertEqual(len(calls), 1)
+        self.assertLessEqual(calls[0], 0.02)
+
     @unittest.skipUnless(os.name == "nt", "Windows onefile bootstrap lifetime")
     def test_bootstrap_owner_uses_a_held_process_identity(self):
         owner = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])

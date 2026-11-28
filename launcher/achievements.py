@@ -95,6 +95,42 @@ def bootstrap_owner():
             lambda: kernel.CloseHandle(handle) if handle else None)
 
 
+class SignalStop:
+    """Signal-safe stop flag matching threading.Event's wait/set surface.
+
+    SIGINT/SIGTERM handlers run on the main thread; calling threading.Event.set()
+    from a signal handler while the main thread holds Condition._lock inside
+    Event.wait() deadlocks Python's non-reentrant condition lock on POSIX.
+    """
+
+    def __init__(self, sleep_fn=time.sleep, clock_fn=time.monotonic):
+        self._flag = False
+        self._sleep = sleep_fn
+        self._clock = clock_fn
+
+    def is_set(self):
+        return self._flag
+
+    def set(self):
+        self._flag = True
+
+    def wait(self, timeout=None):
+        if self._flag:
+            return True
+        if timeout is not None and timeout <= 0:
+            return self._flag
+        deadline = None if timeout is None else self._clock() + timeout
+        while not self._flag:
+            if deadline is None:
+                self._sleep(0.02)
+            else:
+                remaining = deadline - self._clock()
+                if remaining <= 0:
+                    break
+                self._sleep(min(0.02, remaining))
+        return self._flag
+
+
 def engine_environment(profile, mode):
     """Manage the native client without launching a second desktop window.
 
@@ -391,7 +427,7 @@ def main(argv=None):
         lease = claim_service(profile)
     except OSError:
         parser.error("RetroAchievements is already running for this profile.")
-    stopped = threading.Event()
+    stopped = SignalStop()
     for name in ("SIGINT", "SIGTERM"):
         signal.signal(getattr(signal, name), lambda *_: stopped.set())
     owner_alive, close_owner = bootstrap_owner()
