@@ -143,7 +143,11 @@ let pads = [];
 
 function useRef(init) { return { current: init }; }
 function useState(init) { return [init, () => {}]; }
-function useEffect(fn) { fn(); }
+const cleanups = [];
+function useEffect(fn) {
+  const cleanup = fn();
+  if (typeof cleanup === 'function') cleanups.push(cleanup);
+}
 function html(_s, ...vals) {
   for (let i = 0; i < vals.length; i++) {
     if (vals[i] === PadStick && typeof vals[i + 1] === 'number' && vals[i + 1] < 50)
@@ -156,15 +160,18 @@ const Eyebrow = 'Eyebrow';
 const PAD_ART = '';
 const S = { state: { value: { console: { connected: true, ip: '192.0.2.10' } } } };
 const t = s => s;
+function removeListener(target, ev, fn) {
+  if (target[ev]) target[ev] = target[ev].filter(listener => listener !== fn);
+}
 const window = {
   addEventListener: (ev, fn) => addListener(listeners.win, ev, fn),
-  removeEventListener: () => {},
+  removeEventListener: (ev, fn) => removeListener(listeners.win, ev, fn),
 };
 const document = {
   hidden: false,
   activeElement: { tagName: 'BODY' },
   addEventListener: (ev, fn) => addListener(listeners.doc, ev, fn),
-  removeEventListener: () => {},
+  removeEventListener: (ev, fn) => removeListener(listeners.doc, ev, fn),
 };
 const navigator = { getGamepads: () => pads };
 const requestAnimationFrame = fn => { rafCb = fn; return 1; };
@@ -268,6 +275,27 @@ async function drain() {
   await drain();
   assert.strictEqual(posted.length, 1);
   assert.deepStrictEqual([posted[0].b, posted[0].lx, posted[0].ly, posted[0].rx, posted[0].ry], [0, 0x80, 0x80, 0x80, 0x80]);
+
+  // 4a. Closing PAD discards queued presses and still leaves a final neutral.
+  posted.length = 0;
+  beatCb(); // neutral POST remains in flight
+  fire(listeners.win, 'keydown', { code: 'KeyZ', preventDefault: () => {} });
+  fire(listeners.win, 'keyup', { code: 'KeyZ', preventDefault: () => {} });
+  for (const cleanup of cleanups.slice().reverse()) cleanup();
+  cleanups.length = 0;
+  await drain();
+  assert.deepStrictEqual(posted.map(p => p.b), [0, 0]);
+
+  // 4b. If a press is already in flight, cleanup must queue its release.
+  posted.length = 0;
+  PadTab();
+  PadStick({ x: 0, y: 0, onMove: leftStickMove });
+  fire(listeners.win, 'keydown', { code: 'KeyZ', preventDefault: () => {} });
+  fire(listeners.win, 'keyup', { code: 'KeyZ', preventDefault: () => {} });
+  for (const cleanup of cleanups.slice().reverse()) cleanup();
+  cleanups.length = 0;
+  await drain();
+  assert.deepStrictEqual(posted.map(p => p.b), [PAD_BITS.cross, 0]);
   console.log('ok');
 })().catch(err => { console.error(err); process.exit(1); });
 """
