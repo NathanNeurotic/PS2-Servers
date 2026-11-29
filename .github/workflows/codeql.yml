@@ -99,3 +99,14 @@ jobs:
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}
+          output: sarif-results
+
+      # Keep the SARIF like default setup's "Upload Sarif Artifact" step, so
+      # findings stay readable even when the code scanning upload is refused.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codeql-sarif-${{ matrix.language }}
+          path: sarif-results
+          if-no-files-found: ignore
+          retention-days: 14
