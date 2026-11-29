@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_riptopl_export"
+        android:icon="@drawable/ic_export_cfg"
+        android:title="@string/riptopl_config_generator"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_stop_all"
+        android:icon="@drawable/ic_stop"
+        android:title="@string/stop_all"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_guide"
+        android:title="@string/drawer_guide"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_reset_defaults"
+        android:title="@string/reset_defaults"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_about"
+        android:title="@string/drawer_about"
+        app:showAsAction="never" />
+</menu>

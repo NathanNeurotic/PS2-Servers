@@ -1,0 +1,1675 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/drawerLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/ps2_bg">
+
+    <LinearLayout
+        android:id="@+id/mainContentRoot"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/ps2_bg"
+        android:orientation="vertical">
+
+        <!-- Branded Top AppBar -->
+        <FrameLayout
+            android:id="@+id/topToolbarContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/ps2_panel">
+
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/topToolbar"
+                android:layout_width="match_parent"
+                android:layout_height="?attr/actionBarSize"
+                android:background="@color/ps2_panel"
+                app:contentInsetStartWithNavigation="0dp"
+                app:menu="@menu/menu_main_toolbar"
+                app:navigationContentDescription="@string/nav_menu_desc"
+                app:navigationIcon="@drawable/ic_menu"
+                app:navigationIconTint="@color/ps2_accent_glow">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:contentDescription="@string/app_name"
+                        android:src="@drawable/brand_logo" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:letterSpacing="0.06"
+                            android:text="@string/brand_title_upper"
+                            android:textColor="@color/ps2_text"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/textToolbarSubtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/nav_servers"
+                            android:textColor="@color/ps2_accent_glow"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.appbar.MaterialToolbar>
+        </FrameLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/ps2_edge" />
+
+        <!-- Persistent Status Hero Strip -->
+        <LinearLayout
+            android:id="@+id/statusHeroStrip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/ps2_panel_elevated"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="8dp">
+
+            <View
+                android:id="@+id/viewGlobalStatusDot"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_dot_idle" />
+
+            <TextView
+                android:id="@+id/textActiveIpBanner"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/ps2_text"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/chipDeviceIp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_pill_accent"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="32dp"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="4dp">
+
+                <TextView
+                    android:id="@+id/textChipDeviceIp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/ps2_accent_glow"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:layout_marginStart="5dp"
+                    android:contentDescription="@string/copy"
+                    android:src="@drawable/ic_copy"
+                    app:tint="@color/ps2_accent_glow" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnQuickStopAll"
+                style="@style/Widget.PS2Servers.Button.Danger"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginStart="6dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/stop_all"
+                android:textSize="11sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/ps2_edge" />
+
+        <!-- Page Container -->
+        <FrameLayout
+            android:id="@+id/pageContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <!-- PAGE 1: SERVERS -->
+            <ScrollView
+                android:id="@+id/pageServers"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <!-- Storage Readiness Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="12dp"
+                            android:paddingTop="10dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="10dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:contentDescription="@string/nav_storage"
+                                android:src="@drawable/ic_nav_storage"
+                                app:tint="@color/ps2_accent_glow" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="GAMES ROOT"
+                                    android:textColor="@color/ps2_accent_glow"
+                                    android:textSize="10sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/textServersStorageQuick"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="2"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnJumpToStorage"
+                                style="@style/Widget.PS2Servers.Button.Outlined"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:layout_marginStart="8dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minWidth="0dp"
+                                android:minHeight="0dp"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:text="@string/nav_storage"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Collapsible Recommended Protocols Group -->
+                    <LinearLayout
+                        android:id="@+id/headerRecommendedServers"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:background="@drawable/bg_collapsible_header"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="44dp"
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="10dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:letterSpacing="0.06"
+                            android:text="RECOMMENDED PROTOCOLS"
+                            android:textColor="@color/ps2_accent_glow"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/textRecommendedBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:textColor="@color/ps2_muted"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/chevronRecommendedServers"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="Expand or collapse recommended protocols"
+                            android:src="@drawable/ic_chevron_down"
+                            app:tint="@color/ps2_accent_glow" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/containerRecommendedServers"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <!-- Collapsible Additional Protocols Group -->
+                    <LinearLayout
+                        android:id="@+id/headerExtraServers"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="8dp"
+                        android:background="@drawable/bg_collapsible_header"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="44dp"
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="10dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:letterSpacing="0.06"
+                            android:text="ADDITIONAL &amp; BLOCK PROTOCOLS"
+                            android:textColor="@color/ps2_accent_glow"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/textExtraBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:textColor="@color/ps2_muted"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/chevronExtraServers"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="Expand or collapse additional protocols"
+                            android:src="@drawable/ic_chevron_down"
+                            app:tint="@color/ps2_accent_glow" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/containerExtraServers"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- PAGE 2: NETWORK & MOBILE DATA -->
+            <ScrollView
+                android:id="@+id/pageNetwork"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <!-- LAN Interface Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <ImageView
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="@string/nav_network"
+                                    android:src="@drawable/ic_nav_network"
+                                    app:tint="@color/ps2_accent_glow" />
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_weight="1"
+                                    android:text="@string/device_ip_label"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
+
+                                <ImageButton
+                                    android:id="@+id/btnRefreshIp"
+                                    android:layout_width="40dp"
+                                    android:layout_height="40dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="@string/refresh"
+                                    android:src="@drawable/ic_refresh"
+                                    app:tint="@color/ps2_accent_glow" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="Pick your active Wi-Fi, Hotspot, or USB-Ethernet adapter address for PS2 hints and exports."
+                                android:textColor="@color/ps2_muted"
+                                android:textSize="12sp" />
+
+                            <Spinner
+                                android:id="@+id/spinnerIp"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/bg_entry_field"
+                                android:minHeight="44dp" />
+
+                            <EditText
+                                android:id="@+id/editCustomIp"
+                                style="@style/Widget.PS2Servers.EditText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:hint="@string/custom_ip_hint"
+                                android:inputType="text"
+                                android:visibility="gone" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnCopyIp"
+                                style="@style/Widget.PS2Servers.Button.Outlined"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Copy Device IP"
+                                app:icon="@drawable/ic_copy"
+                                app:iconSize="16dp"
+                                app:iconTint="@color/ps2_accent_glow" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- PS2 Mobile Data Sharing Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/mobile_internet_label"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
+
+                                <ImageButton
+                                    android:id="@+id/btnRefreshInternet"
+                                    android:layout_width="40dp"
+                                    android:layout_height="40dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="@string/refresh"
+                                    android:src="@drawable/ic_refresh"
+                                    app:tint="@color/ps2_accent_glow" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="Turn on Android USB-Ethernet or Wi-Fi Hotspot tethering to share phone mobile data with your PS2, including online DNAS/community DNS."
+                                android:textColor="@color/ps2_muted"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenTetherSettings"
+                                style="@style/Widget.PS2Servers.Button.Primary"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="@string/open_tether_settings" />
+
+                            <EditText
+                                android:id="@+id/editCustomPs2Dns"
+                                style="@style/Widget.PS2Servers.EditText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:hint="@string/custom_ps2_dns_hint"
+                                android:inputType="text" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnDnsPresetCloudflare"
+                                    style="@style/Widget.PS2Servers.Button.Outlined"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:layout_weight="1"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minHeight="0dp"
+                                    android:text="1.1.1.1"
+                                    android:textSize="11sp" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnDnsPresetGoogle"
+                                    style="@style/Widget.PS2Servers.Button.Outlined"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:layout_weight="1"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minHeight="0dp"
+                                    android:text="8.8.8.8"
+                                    android:textSize="11sp" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnDnsPresetClear"
+                                    style="@style/Widget.PS2Servers.Button.Outlined"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="34dp"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minHeight="0dp"
+                                    android:text="Auto"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <!-- Collapsible NETCNF Guide -->
+                            <LinearLayout
+                                android:id="@+id/headerNetcnfGuide"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:background="@drawable/bg_collapsible_header"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="42dp"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/ps2_netcnf_guide_title"
+                                    android:textColor="@color/ps2_accent_glow"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <ImageView
+                                    android:id="@+id/chevronNetcnfGuide"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="@string/ps2_netcnf_guide_title"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/ps2_accent_glow" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/bodyNetcnfGuide"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_console_box"
+                                android:orientation="vertical"
+                                android:padding="10dp">
+
+                                <TextView
+                                    android:id="@+id/textMobileInternetStatus"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="monospace"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="11sp" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnCopyNetcnfGuide"
+                                    style="@style/Widget.PS2Servers.Button.Outlined"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="34dp"
+                                    android:layout_marginTop="8dp"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minHeight="0dp"
+                                    android:text="Copy NETCNF Values"
+                                    android:textSize="11sp"
+                                    app:icon="@drawable/ic_copy"
+                                    app:iconSize="14dp"
+                                    app:iconTint="@color/ps2_accent_glow" />
+                            </LinearLayout>
+
+                            <!-- Collapsible Root NAT Bridge -->
+                            <LinearLayout
+                                android:id="@+id/headerRootNat"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/bg_collapsible_header"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="42dp"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/root_nat_bridge_title"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <ImageView
+                                    android:id="@+id/chevronRootNat"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="@string/root_nat_bridge_title"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/ps2_muted" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/bodyRootNat"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_console_box"
+                                android:orientation="vertical"
+                                android:padding="10dp"
+                                android:visibility="gone">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="Enable Root iptables NAT / DNS Redirect"
+                                        android:textColor="@color/ps2_text"
+                                        android:textSize="13sp" />
+
+                                    <com.google.android.material.switchmaterial.SwitchMaterial
+                                        android:id="@+id/switchMobileNat"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        app:thumbTint="@color/switch_thumb_tint"
+                                        app:trackTint="@color/switch_track_tint" />
+                                </LinearLayout>
+
+                                <EditText
+                                    android:id="@+id/editNatLanIface"
+                                    style="@style/Widget.PS2Servers.EditText"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:hint="@string/nat_lan_iface_hint"
+                                    android:inputType="text" />
+
+                                <EditText
+                                    android:id="@+id/editNatCellIface"
+                                    style="@style/Widget.PS2Servers.EditText"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:hint="@string/nat_cell_iface_hint"
+                                    android:inputType="text" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- PAGE 3: STORAGE & IMAGES -->
+            <ScrollView
+                android:id="@+id/pageStorage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <ImageView
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="@string/games_folder_label"
+                                    android:src="@drawable/ic_nav_storage"
+                                    app:tint="@color/ps2_accent_glow" />
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_weight="1"
+                                    android:text="@string/games_folder_label"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/textRootSummary"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/bg_console_box"
+                                android:fontFamily="monospace"
+                                android:padding="10dp"
+                                android:textColor="@color/ps2_accent_glow"
+                                android:textSize="12sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnPickSafFolder"
+                                    style="@style/Widget.PS2Servers.Button.Primary"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="8dp"
+                                    android:layout_weight="1"
+                                    android:text="@string/choose_saf_folder" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnClearSafFolder"
+                                    style="@style/Widget.PS2Servers.Button.Outlined"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/clear" />
+                            </LinearLayout>
+
+                            <!-- Collapsible Fallback Path -->
+                            <LinearLayout
+                                android:id="@+id/headerFallbackStorage"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/bg_collapsible_header"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="42dp"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/fallback_path_title"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <ImageView
+                                    android:id="@+id/chevronFallbackStorage"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="@string/fallback_path_title"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/ps2_muted" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/bodyFallbackStorage"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:orientation="vertical">
+
+                                <EditText
+                                    android:id="@+id/editFallbackPath"
+                                    style="@style/Widget.PS2Servers.EditText"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:hint="@string/fallback_path_hint"
+                                    android:inputType="text" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnUseAppFolder"
+                                        style="@style/Widget.PS2Servers.Button.Outlined"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginEnd="8dp"
+                                        android:layout_weight="1"
+                                        android:text="@string/app_media_folder" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnCheckFolder"
+                                        style="@style/Widget.PS2Servers.Button.Outlined"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/check" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Collapsible Folder Structure & Format Reference -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+
+                            <LinearLayout
+                                android:id="@+id/headerStorageStructure"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_collapsible_header"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="42dp"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Expected OPL Folder Layout &amp; Formats"
+                                    android:textColor="@color/ps2_accent_glow"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <ImageView
+                                    android:id="@+id/chevronStorageStructure"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="Folder layout reference"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/ps2_accent_glow" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/bodyStorageStructure"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:background="@drawable/bg_console_box"
+                                android:fontFamily="monospace"
+                                android:padding="10dp"
+                                android:text="PS2Games/\n  DVD/    PS2 DVD images (.iso, .cso, .zso)\n  CD/     PS2 CD images (.iso, .cso, .zso)\n  ART/    Cover art &amp; backgrounds\n  CFG/    Per-game config files\n  VMC/    Virtual memory cards (.bin)\n  THM/    OPL themes\n  APPS/   Homebrew ELFs\n  POPS/   POPStarter PS1 VCDs (SMBv1/UDPFS)\n\nFormats:\n- CSO &amp; ZSO decompress on the fly over UDPFS/SMBv1/HTTP.\n- UDPBD Virtual exFAT exposes your SAF/folder tree as a virtual block device without creating an exFAT .img file."
+                                android:textColor="@color/ps2_text"
+                                android:textSize="11sp"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- PAGE 4: ACTIVITY TERMINAL (Dedicated vertical page, no nested ScrollView) -->
+            <LinearLayout
+                android:id="@+id/pageTerminal"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/textLogCountBadge"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="0 log lines"
+                        android:textColor="@color/ps2_accent_glow"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <CheckBox
+                        android:id="@+id/checkAutoScrollLogs"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/ps2_accent_glow"
+                        android:checked="true"
+                        android:text="@string/auto_scroll"
+                        android:textColor="@color/ps2_text"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCopyLogs"
+                        style="@style/Widget.PS2Servers.Button.Outlined"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="6dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/copy"
+                        android:textSize="11sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnClearLogs"
+                        style="@style/Widget.PS2Servers.Button.Outlined"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="6dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/clear"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <ScrollView
+                    android:id="@+id/scrollLogs"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_console_box"
+                    android:fillViewport="true"
+                    android:padding="10dp">
+
+                    <TextView
+                        android:id="@+id/textLogs"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/ps2_text"
+                        android:textIsSelectable="true"
+                        android:textSize="11sp" />
+                </ScrollView>
+            </LinearLayout>
+
+            <!-- PAGE 5: SETUP GUIDE & RIPTOPL CONFIG GENERATOR -->
+            <ScrollView
+                android:id="@+id/pageGuide"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <!-- RiptOPL Config Generator Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <ImageView
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="@string/riptopl_config_generator"
+                                    android:src="@drawable/ic_export_cfg"
+                                    app:tint="@color/ps2_accent_glow" />
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_weight="1"
+                                    android:text="RiptOPL Config Generator"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnCopyRiptoplConfig"
+                                    style="@style/Widget.PS2Servers.Button.Primary"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="34dp"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minWidth="0dp"
+                                    android:minHeight="0dp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:text="@string/copy"
+                                    android:textSize="11sp"
+                                    app:icon="@drawable/ic_copy"
+                                    app:iconSize="14dp" />
+                            </LinearLayout>
+
+                            <Spinner
+                                android:id="@+id/spinnerRiptoplServer"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/bg_entry_field"
+                                android:minHeight="44dp" />
+
+                            <TextView
+                                android:id="@+id/textRiptoplPreview"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/bg_console_box"
+                                android:fontFamily="monospace"
+                                android:padding="10dp"
+                                android:textColor="@color/ps2_accent_glow"
+                                android:textIsSelectable="true"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Setup Accordions -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="8dp"
+                                android:text="Setup Guides &amp; Checklists"
+                                android:textColor="@color/ps2_text"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <!-- Accordion 1: Wi-Fi LAN -->
+                            <LinearLayout
+                                android:id="@+id/headerGuideWifi"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_collapsible_header"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="42dp"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="1. Same Wi-Fi Network as PS2"
+                                    android:textColor="@color/ps2_accent_glow"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <ImageView
+                                    android:id="@+id/chevronGuideWifi"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="Toggle Wi-Fi guide"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/ps2_accent_glow" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/bodyGuideWifi"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:padding="10dp"
+                                android:text="1) Connect your Android phone to the same router (Wi-Fi) as the PS2 Ethernet cable.\n2) Open Storage and select your games folder (containing DVD/, CD/, ART/).\n3) Start UDPFS (fastest broadcast setup) or SMBv1 (port 1025 on unrooted Android).\n4) Enter the Device IP and port shown on the Server card into RiptOPL or OPL."
+                                android:textColor="@color/ps2_text"
+                                android:textSize="12sp" />
+
+                            <!-- Accordion 2: USB-Ethernet -->
+                            <LinearLayout
+                                android:id="@+id/headerGuideUsb"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_collapsible_header"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="42dp"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="2. Direct USB-C Ethernet Adapter + Tether"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <ImageView
+                                    android:id="@+id/chevronGuideUsb"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="Toggle USB-Ethernet guide"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/ps2_muted" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/bodyGuideUsb"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:padding="10dp"
+                                android:text="1) Plug a USB-C Ethernet adapter into the phone and connect Ethernet directly to the PS2.\n2) Open Network -> Open Hotspot &amp; Tethering and enable Ethernet tethering so Android runs DHCP for the PS2.\n3) Select the eth0 / rndis0 address on the Network tab and start UDPFS, SMBv1, or HTTP."
+                                android:textColor="@color/ps2_text"
+                                android:textSize="12sp"
+                                android:visibility="gone" />
+
+                            <!-- Accordion 3: Port 445 -->
+                            <LinearLayout
+                                android:id="@+id/headerGuidePort445"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_collapsible_header"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="42dp"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="3. Why SMB Uses Port 1025 on Unrooted Android"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <ImageView
+                                    android:id="@+id/chevronGuidePort445"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="Toggle Port 445 guide"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/ps2_muted" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/bodyGuidePort445"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:padding="10dp"
+                                android:text="Android blocks unprivileged apps from binding TCP ports below 1024. Unrooted phones listen on TCP 1025 (SMBv1) or 1445 (SMBv2/v3) by default.\n\nIf an older PS2 client is hardcoded to port 445 and cannot change ports, rooted devices can enable 'Redirect TCP 445 -> Port' inside SMB Settings, or use UDPFS / HTTP which avoid SMB ports completely."
+                                android:textColor="@color/ps2_text"
+                                android:textSize="12sp"
+                                android:visibility="gone" />
+
+                            <!-- Accordion 4: Mobile Data Online Play -->
+                            <LinearLayout
+                                android:id="@+id/headerGuideOnline"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_collapsible_header"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="42dp"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="4. PS2 Online Gaming Over Mobile Data"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <ImageView
+                                    android:id="@+id/chevronGuideOnline"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="Toggle mobile data online guide"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/ps2_muted" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/bodyGuideOnline"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:padding="10dp"
+                                android:text="Enable Ethernet tethering (or a Wi-Fi bridge wired to the PS2) while keeping Cellular Data enabled on the phone. Set a PS2 community/DNAS DNS IP in Custom PS2 DNS (or use Auto) and follow the NETCNF values generated on the Network page."
+                                android:textColor="@color/ps2_text"
+                                android:textSize="12sp"
+                                android:visibility="gone" />
+
+                            <!-- Accordion 5: Protocol Comparison -->
+                            <LinearLayout
+                                android:id="@+id/headerGuideProtocols"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_collapsible_header"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="42dp"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="5. Choosing the Right Protocol"
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <ImageView
+                                    android:id="@+id/chevronGuideProtocols"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="Toggle protocol guide"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/ps2_muted" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/bodyGuideProtocols"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:padding="10dp"
+                                android:text="• UDPFS (UDP 62966): Recommended for RiptOPL &amp; Neutrino; zero SMB credentials, auto-discovers by broadcast.\n• SMBv1 (TCP 1025): Classic OPL / RiptOPL / POPStarter support with VMCs and write support.\n• SMBv2 / SMBv3 (TCP 1445): Modern Neutrino usmb2, signed SMB 3.0.2, or phone/PC file access.\n• HTTP (TCP 1100): Stateless range streaming for RiptOPL / OPL-HTTP (read-only).\n• NFSv4 (TCP 2049): Neutrino unfs4 backing store.\n• UDPBD (UDP 48573): Virtual exFAT or raw .img block serving."
+                                android:textColor="@color/ps2_text"
+                                android:textSize="12sp"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- PAGE 6: ABOUT & CREDITS -->
+            <ScrollView
+                android:id="@+id/pageAbout"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <!-- Branded Hero Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <FrameLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="154dp">
+
+                                <ImageView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:contentDescription="@string/brand_banner_desc"
+                                    android:scaleType="centerCrop"
+                                    android:src="@drawable/brand_banner" />
+
+                                <View
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:background="@drawable/bg_banner_scrim" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:gravity="bottom"
+                                    android:orientation="horizontal"
+                                    android:padding="14dp">
+
+                                    <ImageView
+                                        android:layout_width="44dp"
+                                        android:layout_height="44dp"
+                                        android:contentDescription="@string/app_name"
+                                        android:src="@drawable/brand_logo" />
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="10dp"
+                                        android:layout_weight="1"
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:letterSpacing="0.06"
+                                            android:text="@string/brand_title_upper"
+                                            android:textColor="@color/ps2_text"
+                                            android:textSize="17sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:id="@+id/textAboutVersion"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:textColor="@color/ps2_accent_glow"
+                                            android:textSize="12sp" />
+                                    </LinearLayout>
+                                </LinearLayout>
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="14dp">
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Zero-terminal PlayStation 2 network server suite for Android 5.0+ (API 21+). Serves DVD/CD game images, ART, VMC saves, and homebrew over Wi-Fi or USB-Ethernet."
+                                    android:textColor="@color/ps2_text"
+                                    android:textSize="13sp" />
+
+                                <LinearLayout
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:paddingEnd="10dp"
+                                        android:text="△  OPL / RiptOPL"
+                                        android:textColor="@color/ps2_sym_tri"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:paddingEnd="10dp"
+                                        android:text="○  Neutrino"
+                                        android:textColor="@color/ps2_sym_cir"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="×  POPStarter"
+                                        android:textColor="@color/ps2_sym_crs"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Privacy & Service Guarantees -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Privacy, Service &amp; License"
+                                android:textColor="@color/ps2_accent_glow"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="• Zero telemetry, zero analytics, and zero background cloud endpoints.\n• Foreground service holds partial WakeLock and low-latency/high-perf WiFiLock only while servers or Mobile Data NAT are active, and MulticastLock when UDPFS or UDPBD is running.\n• Licensed under Academic Free License v3.0 (AFL-3.0)."
+                                android:textColor="@color/ps2_text"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Links Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="8dp"
+                                android:text="Project Links"
+                                android:textColor="@color/ps2_text"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenGithub"
+                                style="@style/Widget.PS2Servers.Button.Outlined"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="GitHub Repository (NathanNeurotic/PS2-Servers)"
+                                app:icon="@drawable/ic_external_link"
+                                app:iconGravity="end"
+                                app:iconSize="16dp"
+                                app:iconTint="@color/ps2_accent_glow" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenReleases"
+                                style="@style/Widget.PS2Servers.Button.Outlined"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="Releases &amp; APK Downloads"
+                                app:icon="@drawable/ic_external_link"
+                                app:iconGravity="end"
+                                app:iconSize="16dp"
+                                app:iconTint="@color/ps2_accent_glow" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenDocs"
+                                style="@style/Widget.PS2Servers.Button.Outlined"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="Documentation Site (GitHub Pages)"
+                                app:icon="@drawable/ic_external_link"
+                                app:iconGravity="end"
+                                app:iconSize="16dp"
+                                app:iconTint="@color/ps2_accent_glow" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenWiki"
+                                style="@style/Widget.PS2Servers.Button.Outlined"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="GitHub Wiki"
+                                app:icon="@drawable/ic_external_link"
+                                app:iconGravity="end"
+                                app:iconSize="16dp"
+                                app:iconTint="@color/ps2_accent_glow" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenRiptopl"
+                                style="@style/Widget.PS2Servers.Button.Outlined"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="RiptOPL Repository"
+                                app:icon="@drawable/ic_external_link"
+                                app:iconGravity="end"
+                                app:iconSize="16dp"
+                                app:iconTint="@color/ps2_accent_glow" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Collapsible Credits Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+
+                            <LinearLayout
+                                android:id="@+id/headerAboutCredits"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_collapsible_header"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="42dp"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Protocol &amp; Homebrew Credits"
+                                    android:textColor="@color/ps2_accent_glow"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <ImageView
+                                    android:id="@+id/chevronAboutCredits"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="Toggle credits"
+                                    android:src="@drawable/ic_chevron_down"
+                                    app:tint="@color/ps2_accent_glow" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/bodyAboutCredits"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:padding="10dp"
+                                android:text="• Rick Gaiser (rickgaiser): UDPBD, UDPFS protocols &amp; Neutrino.\n• Ronnie Sahlberg (sahlberg): unfs4, usmb2, and libsmb2.\n• pcm720: udpfsd and network-boot documentation.\n• El_isra (israpps): udpbd-server reference; Alex Parrado: Windows port.\n• Open PS2 Loader, RiptOPL, Launchstation, and ps2homebrew teams."
+                                android:textColor="@color/ps2_text"
+                                android:textSize="12sp"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+            </ScrollView>
+        </FrameLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/ps2_edge" />
+
+        <!-- Bottom Navigation Bar -->
+        <com.google.android.material.bottomnavigation.BottomNavigationView
+            android:id="@+id/bottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/ps2_panel"
+            app:itemIconTint="@color/nav_item_tint"
+            app:itemRippleColor="@color/ps2_panel_active"
+            app:itemTextColor="@color/nav_item_tint"
+            app:labelVisibilityMode="labeled"
+            app:menu="@menu/menu_bottom_nav" />
+    </LinearLayout>
+
+    <!-- Slide-out Navigation Drawer -->
+    <com.google.android.material.navigation.NavigationView
+        android:id="@+id/navigationView"
+        android:layout_width="292dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:background="@color/ps2_panel"
+        app:headerLayout="@layout/nav_header_ps2"
+        app:itemIconTint="@color/nav_item_tint"
+        app:itemTextColor="@color/nav_item_tint"
+        app:menu="@menu/menu_drawer" />
+</androidx.drawerlayout.widget.DrawerLayout>

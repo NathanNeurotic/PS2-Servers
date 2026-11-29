@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PS2 Servers</string>
+    <string name="brand_title_upper">PS2 SERVERS</string>
+    <string name="brand_banner_desc">PS2 Servers banner</string>
+    <string name="nav_menu_desc">Open navigation menu</string>
+
+    <string name="nav_servers">Servers</string>
+    <string name="nav_network">Network</string>
+    <string name="nav_storage">Storage</string>
+    <string name="nav_terminal">Terminal</string>
+
+    <string name="drawer_servers">Game Servers</string>
+    <string name="drawer_network">Network &amp; Mobile Data</string>
+    <string name="drawer_storage">Storage &amp; Images</string>
+    <string name="drawer_terminal">Activity Terminal</string>
+    <string name="drawer_guide">Setup Guide &amp; RiptOPL</string>
+    <string name="drawer_about">About &amp; Credits</string>
+    <string name="drawer_section_actions">Quick Actions</string>
+
+    <string name="riptopl_config_generator">RiptOPL Config</string>
+    <string name="device_ip_label">Device IP (Wi-Fi / USB-Ethernet)</string>
+    <string name="refresh">Refresh</string>
+    <string name="copy">Copy</string>
+    <string name="custom_ip_hint">Custom IPv4 address (e.g. 192.168.42.129)</string>
+    <string name="games_folder_label">Shared Games Folder (SAF)</string>
+    <string name="choose_saf_folder">Choose Folder (SAF)</string>
+    <string name="clear">Clear</string>
+    <string name="fallback_path_title">Fallback Path &amp; App Media Folder</string>
+    <string name="fallback_path_hint">Fallback path (optional, e.g. /storage/emulated/0/PS2)</string>
+    <string name="app_media_folder">Use App Folder</string>
+    <string name="check">Check Access</string>
+    <string name="stop_all">Stop All</string>
+    <string name="reset_defaults">Reset Defaults</string>
+    <string name="server_log_label">Activity Terminal</string>
+    <string name="auto_scroll">Auto-scroll</string>
+    <string name="notification_channel_name">PS2 Game Servers</string>
+    <string name="notification_channel_desc">Keeps active PS2 network servers running reliably in the background</string>
+    <string name="special_use_fgs_subtype">Serves local PS2 disc images and homebrew files to a PlayStation 2 console over LAN sockets.</string>
+
+    <string name="mobile_internet_label">PS2 Internet (Mobile Data)</string>
+    <string name="open_tether_settings">Open Hotspot &amp; Tethering</string>
+    <string name="custom_ps2_dns_hint">Custom PS2 DNS (optional, e.g. 45.7.228.197)</string>
+    <string name="ps2_netcnf_guide_title">PS2 NETCNF Console Settings</string>
+    <string name="root_nat_bridge_title">Root NAT Bridge (Android 5–10 / DNS Redirect)</string>
+    <string name="nat_lan_iface_hint">LAN interface override (auto, e.g. eth0 / rndis0)</string>
+    <string name="nat_cell_iface_hint">Mobile interface override (auto, e.g. rmnet_data0)</string>
+</resources>

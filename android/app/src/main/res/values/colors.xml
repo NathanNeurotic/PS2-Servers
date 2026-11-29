@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ps2_bg">#05080F</color>
+    <color name="ps2_panel">#0A0F1C</color>
+    <color name="ps2_panel_elevated">#10182B</color>
+    <color name="ps2_panel_active">#182446</color>
+    <color name="ps2_edge">#223258</color>
+    <color name="ps2_edge_active">#2E5BBA</color>
+    <color name="ps2_entry">#060A12</color>
+    <color name="ps2_text">#E9EEF7</color>
+    <color name="ps2_muted">#8D9DB8</color>
+    <color name="ps2_accent">#1D4ED8</color>
+    <color name="ps2_accent_hover">#1E40AF</color>
+    <color name="ps2_accent_glow">#7CC4FF</color>
+    <color name="ps2_ok">#43D597</color>
+    <color name="ps2_ok_bg">#0D2B22</color>
+    <color name="ps2_warn">#E7B750</color>
+    <color name="ps2_warn_bg">#2A2110</color>
+    <color name="ps2_error">#F16D7F</color>
+    <color name="ps2_error_bg">#2B1219</color>
+    <color name="ps2_sym_tri">#4BAF92</color>
+    <color name="ps2_sym_cir">#C87E87</color>
+    <color name="ps2_sym_crs">#7F9AC8</color>
+    <color name="ps2_sym_sqr">#C386B6</color>
+</resources>
