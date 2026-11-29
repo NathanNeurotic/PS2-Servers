@@ -2418,6 +2418,7 @@ const char ui_page_html[] =
     "      const s = src.current;\n"
     "      s.keys = 0;\n"
     "      s.screen = 0;\n"
+    "      s.stick = [0x80, 0x80, 0x80, 0x80];\n"
     "      if (document.hidden) { s.gp = 0; s.gpAxes = null; }\n"
     "      changed();\n"
     "    };\n"
