@@ -552,7 +552,9 @@ int console_send_reset(void)
    ry>", every field fixed-width hex so the IOP parses it by offset. */
 int console_send_pad(unsigned seq, unsigned buttons, const unsigned char axes[4])
 {
-    char msg[64];
+    /* Room for the padding to XERABORA_REPLY_MIN: the console's menu reads
+       RAJ1 through a receive path that loses short datagrams. */
+    char msg[XERABORA_REPLY_MIN];
     int n;
 
     if (!g_console_known || g_console_sock == SOCK_INVALID)

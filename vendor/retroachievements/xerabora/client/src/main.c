@@ -1063,6 +1063,7 @@ int main(int argc, char **argv)
     if (sock != SOCK_INVALID)
         log_detail("listening on UDP port %d", port);
 
+    time_t last_idle = time(NULL); /* the once-a-second work below last ran */
     while (!g_stop && !webui_quit_requested()) {
         /* Abrupt supervisor termination already discarded its work. Exit now
            so a mode switch does not retain the sockets during retry draining. */
@@ -1134,10 +1135,16 @@ int main(int argc, char **argv)
         if (ready & 2) {
             webui_serve(ui, busy ? NULL : client);
             ui = webui_rebind(ui);
-            if (!(ready & 1))
-                continue;
+            if (!(ready & 1)) {
+                /* A page that keeps asking (the PAD tab sends a state every
+                   250 ms) must not starve the once-a-second work below. */
+                if (time(NULL) - last_idle < 1)
+                    continue;
+                ready = 0;
+            }
         }
         if (ready == 0) {
+            last_idle = time(NULL);
             link_idle((unsigned long)wait_ms);
             if (busy || held)
                 continue;

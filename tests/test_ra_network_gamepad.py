@@ -38,7 +38,7 @@ int main(void)
     socklen_t ml = sizeof(me);
     sock_t rx = socket(AF_INET, SOCK_DGRAM, 0), tx = socket(AF_INET, SOCK_DGRAM, 0);
     struct timeval tv = {2, 0};
-    char buf[128];
+    char buf[256];
     unsigned char axes[4] = {0x80, 0x10, 0xff, 0x80};
     int n;
 
@@ -56,7 +56,7 @@ int main(void)
     /* Buttons above 16 bits are dropped; every field is fixed-width hex. */
     assert(console_send_pad(0x1234, 0x14000, axes) == 1);
     n = (int)recv(rx, buf, sizeof(buf) - 1, 0);
-    assert(n >= 27);
+    assert(n == 128); /* padded for the console's DMA receive (PROTOCOL.md) */
     buf[n] = '\0';
     assert(strncmp(buf, "RAJ1 00001234 4000 8010ff80", 27) == 0);
     puts("ok");
