@@ -1,5 +1,8 @@
 # Upstream RA audit, 2026-10-11
 
+> **Historical evidence.** See the [current RetroAchievements feature register](RETROACHIEVEMENTS-PARITY.md) for the 2026-11-29 source comparison.
+
+
 > Newer investigation: [xeRAbora 2.0.0 migration, 2026-11-15](XERABORA-V2-INVESTIGATION-2026-11-15.md).
 > The historical results below do not establish compatibility with its RAN2 plans.
 

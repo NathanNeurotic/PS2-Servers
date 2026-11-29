@@ -1,5 +1,8 @@
 # RA replacement and OPL compatibility handoff
 
+> **Historical evidence.** See the [current RetroAchievements feature register](RETROACHIEVEMENTS-PARITY.md) for the 2026-11-29 source comparison.
+
+
 ## User-approved objective
 
 PS2-Servers must become an independently owned, complete substitute for the

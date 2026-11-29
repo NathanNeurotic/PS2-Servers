@@ -1,5 +1,8 @@
 # RetroAchievements OPL compatibility matrix
 
+> **Historical evidence.** See the [current RetroAchievements feature register](RETROACHIEVEMENTS-PARITY.md) for the 2026-11-29 source comparison.
+
+
 ## xeRAbora 2 implementation preview, 2026-11-15
 
 Both the bundled managed engine and explicit owned-runtime `opl-v2` profile now
