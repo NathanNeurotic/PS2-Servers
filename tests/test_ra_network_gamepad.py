@@ -1,4 +1,5 @@
 """xeRAbora 2.3.0 network gamepad: the engine's RAM1 and RAJ1 wire, and the PAD tab."""
+import json
 import shutil
 import subprocess
 import sys
@@ -97,9 +98,147 @@ class NetworkGamepadPageTests(unittest.TestCase):
 
     def test_pad_posts_stay_behind_the_loopback_check(self):
         # PS2-Servers keeps every POST, the gamepad included, to this PC.
-        loopback = self.webui.index("if (from.sin_addr.s_addr != htonl(INADDR_LOOPBACK)) {")
-        self.assertNotIn('"POST /pad "', self.webui[loopback - 200:loopback + 200])
-        self.assertIn('strncmp(req, "POST /pad", 9) == 0', self.webui)
+        settings_fn = self.webui[
+            self.webui.index("static int serve_settings("):
+            self.webui.index("static void send_all(")
+        ]
+        self.assertIn('if (strncmp(req, "POST /pad", 9) == 0)', settings_fn)
+        self.assertEqual(self.webui.count("/pad"), 1)
+        self.assertEqual(self.webui.count("serve_settings("), 2)
+
+        serve_fn = self.webui[
+            self.webui.index("void webui_serve("):
+            self.webui.index("void webui_push(")
+        ]
+        post_branch = serve_fn[serve_fn.index('if (strncmp(req, "POST ", 5) == 0) {'):]
+        guard = post_branch.index("if (from.sin_addr.s_addr != htonl(INADDR_LOOPBACK)) {")
+        guard_return = post_branch.index("return;", guard)
+        dispatch = post_branch.index("serve_settings(c, req, body + 4, client)")
+        self.assertLess(guard, guard_return)
+        self.assertLess(guard_return, dispatch)
+
+    @unittest.skipUnless(shutil.which("node"), "Node runtime test")
+    def test_pad_tab_queues_in_flight_taps_and_clears_hidden_gamepad(self):
+        lines = self.page.splitlines()
+        start = next(i for i, line in enumerate(lines) if "27-pad.js" in line)
+        end = next(i for i, line in enumerate(lines) if "90-app.js" in line)
+        pad_js = "".join(json.loads(line.strip()) for line in lines[start:end] if line.strip())
+
+        driver = r"""
+const assert = require('assert');
+const listeners = { win: {}, doc: {} };
+const posted = [];
+const inflight = [];
+let rafCb = null;
+let beatCb = null;
+let leftStickMove = null;
+let pads = [];
+
+function useRef(init) { return { current: init }; }
+function useState(init) { return [init, () => {}]; }
+function useEffect(fn) { fn(); }
+function html(_s, ...vals) {
+  for (let i = 0; i < vals.length; i++) {
+    if (vals[i] === PadStick && typeof vals[i + 1] === 'number' && vals[i + 1] < 50)
+      leftStickMove = vals[i + 3];
+  }
+  return vals;
+}
+const Fragment = 'Fragment';
+const Eyebrow = 'Eyebrow';
+const PAD_ART = '';
+const S = { state: { value: { console: { connected: true, ip: '192.0.2.10' } } } };
+const t = s => s;
+const window = {
+  addEventListener: (ev, fn) => { listeners.win[ev] = fn; },
+  removeEventListener: () => {},
+};
+const document = {
+  hidden: false,
+  activeElement: { tagName: 'BODY' },
+  addEventListener: (ev, fn) => { listeners.doc[ev] = fn; },
+  removeEventListener: () => {},
+};
+const navigator = { getGamepads: () => pads };
+const requestAnimationFrame = fn => { rafCb = fn; return 1; };
+const cancelAnimationFrame = () => {};
+const setInterval = fn => { beatCb = fn; return 1; };
+const clearInterval = () => {};
+function postForm(url, body) {
+  assert.strictEqual(url, '/pad');
+  posted.push({ seq: body.seq, b: body.b, lx: body.lx, ly: body.ly, rx: body.rx, ry: body.ry });
+  return new Promise(resolve => inflight.push(() => resolve({ sent: true })));
+}
+const flush = () => new Promise(r => setImmediate(r));
+async function drain() {
+  while (inflight.length) {
+    inflight.shift()();
+    await flush();
+  }
+}
+
+""" + pad_js + r"""
+(async () => {
+  PadTab();
+  assert(beatCb && rafCb && leftStickMove);
+
+  // 1. A quick press + release during an in-flight POST must deliver both.
+  beatCb();
+  assert.strictEqual(posted.length, 1);
+  assert.strictEqual(posted[0].b, 0);
+  listeners.win.keydown({ code: 'KeyZ', preventDefault: () => {} });
+  listeners.win.keyup({ code: 'KeyZ', preventDefault: () => {} });
+  await drain();
+  assert.deepStrictEqual(
+    posted.map(p => [p.seq, p.b]),
+    [[1, 0], [2, PAD_BITS.cross], [3, 0]]
+  );
+
+  // 2. Stick-only moves during an in-flight POST coalesce into the tail.
+  posted.length = 0;
+  beatCb();
+  assert.strictEqual(posted.length, 1);
+  leftStickMove(0.3, 0);
+  leftStickMove(0.6, 0);
+  leftStickMove(1.0, 0);
+  await drain();
+  assert.deepStrictEqual(posted.map(p => p.lx), [0x80, 255]);
+  leftStickMove(0, 0);
+  await drain();
+
+  // 3. Window blur clears keyboard/screen but keeps visible gamepad; hidden tab clears gamepad too.
+  posted.length = 0;
+  pads = [{ id: 'pad0', buttons: [{ pressed: true }], axes: [1, 0, 0, 0] }];
+  rafCb();
+  listeners.win.keydown({ code: 'KeyA', preventDefault: () => {} });
+  await drain();
+  assert.deepStrictEqual(posted.map(p => [p.b, p.lx]), [
+    [PAD_BITS.cross, 255],
+    [PAD_BITS.cross | PAD_BITS.square, 255],
+  ]);
+
+  posted.length = 0;
+  document.hidden = false;
+  listeners.win.blur();
+  await drain();
+  assert.strictEqual(posted.length, 1);
+  assert.strictEqual(posted[0].b, PAD_BITS.cross);
+  assert.strictEqual(posted[0].lx, 255);
+
+  posted.length = 0;
+  document.hidden = true;
+  listeners.doc.visibilitychange();
+  await drain();
+  assert.strictEqual(posted.length, 1);
+  assert.deepStrictEqual([posted[0].b, posted[0].lx, posted[0].ly, posted[0].rx, posted[0].ry], [0, 0x80, 0x80, 0x80, 0x80]);
+  console.log('ok');
+})().catch(err => { console.error(err); process.exit(1); });
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "pad_test.js"
+            script.write_text(driver, encoding="utf-8")
+            result = subprocess.run(["node", str(script)], check=True, timeout=10, capture_output=True, text=True)
+        self.assertEqual(result.stdout.strip(), "ok")
 
     def test_c_string_pieces_stay_short(self):
         longest = max(len(line) for line in self.page.splitlines())

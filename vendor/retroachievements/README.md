@@ -59,8 +59,10 @@ Local xeRAbora changes:
   identifier, for desktop library compatibility scans.
 - A writable, DMA-sized reset-notice buffer.
 - RAJ1 gamepad states padded to 128 bytes like every other reply (upstream's
-  64-byte buffer sent 27), on-screen sticks that re-centre when the page loses
-  focus, and once-a-second engine upkeep that the PAD heartbeat cannot starve.
+  64-byte buffer sent 27), queued button transitions during in-flight `/pad`
+  posts, on-screen sticks that re-centre on focus loss plus gamepad samples
+  cleared when the tab is hidden, and once-a-second engine upkeep that the PAD
+  heartbeat cannot starve.
 - In Caduceus mode, let the companion send the enriched unlock notice first,
   so the console's duplicate-ID filter does not discard its achievement title.
 
