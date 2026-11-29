@@ -10,6 +10,7 @@ drained on the Tk main thread.
 import os
 import platform
 import queue
+import shutil
 import subprocess
 import sys
 import threading
@@ -30,6 +31,7 @@ def _direct_link_experimental():
     """Non-Windows: the setup path is real but unverified on hardware."""
     return platform.system() in ("Linux", "Darwin")
 
+from . import self_update
 from . import config, directlink, elevate, netinfo, posix_firewall, ra_setup, ra_sounds, servers, status_client, theme, tray, windows_setup
 from .process import STOP_GRACE_SECONDS, ServerProcess
 from .discord_presence import DEFAULT_APPLICATION_ID, DesktopActivity, Presence
@@ -1553,7 +1555,7 @@ class LauncherApp:
         ttk.Button(links, text="GitHub repo",
                    command=lambda: self._open_url(REPO_URL)).pack(side="left", padx=(6, 0), pady=6)
         ttk.Button(links, text="Check for updates",
-                   command=lambda: self._open_url(RELEASES_URL)).pack(side="left", padx=(6, 0), pady=6)
+                   command=self.check_for_updates).pack(side="left", padx=(6, 0), pady=6)
         ttk.Button(links, text="Security notes",
                    command=lambda: self._open_url(SECURITY_URL)).pack(side="left", padx=(6, 0), pady=6)
 
@@ -1705,6 +1707,140 @@ class LauncherApp:
             existing.focus_set()
             return
         self._riptopl_export = RiptoplExport(self.root, values, self.current_ip())
+
+    # -- self update -------------------------------------------------------- #
+    def check_for_updates(self):
+        """About > Check for updates: find, download, verify and install the
+        latest stable release (see self_update for the steps)."""
+        if getattr(self, "_update_busy", False):
+            return
+        install = self_update.detect_install()
+        if install is None:
+            if is_frozen():
+                text = ("This build cannot update itself on this system.\n\n"
+                        "Open the releases page to download the latest version?")
+            else:
+                text = ("You are running PS2 Servers from source. Update it with "
+                        "'git pull' (or a new source download).\n\n"
+                        "Open the releases page?")
+            if messagebox.askyesno("Check for updates", text, parent=self.root):
+                self._open_url(RELEASES_URL)
+            return
+        self._update_busy = True
+        results = queue.Queue()
+
+        def check():
+            try:
+                results.put((self_update.fetch_latest(), None))
+            except self_update.UpdateError as e:
+                results.put((None, str(e)))
+            except Exception as e:  # never leave the button stuck
+                results.put((None, "Update check failed: {}".format(e)))
+
+        def finish():
+            if self._shutting_down:
+                return
+            try:
+                release, error = results.get_nowait()
+            except queue.Empty:
+                self.root.after(150, finish)
+                return
+            if error:
+                self._update_busy = False
+                messagebox.showerror("Check for updates", error, parent=self.root)
+                return
+            if not self_update.is_newer(release["tag"]):
+                self._update_busy = False
+                messagebox.showinfo(
+                    "Check for updates",
+                    "You have the latest version (v{}).".format(DISPLAY_VERSION),
+                    parent=self.root)
+                return
+            if not messagebox.askyesno(
+                    "Update available",
+                    "PS2 Servers {} is available (you have v{}).\n\n"
+                    "Download and install it now? PS2 Servers closes, updates "
+                    "itself and opens again. Your settings are kept.".format(
+                        release["tag"], DISPLAY_VERSION),
+                    parent=self.root):
+                self._update_busy = False
+                return
+            if not self._confirm_app_shutdown("Update PS2 Servers?"):
+                self._update_busy = False
+                return
+            self._download_update(install, release)
+
+        threading.Thread(target=check, daemon=True, name="update-check").start()
+        self.root.after(150, finish)
+
+    def _download_update(self, install, release):
+        window = tk.Toplevel(self.root)
+        window.title("Updating PS2 Servers")
+        window.transient(self.root)
+        window.resizable(False, False)
+        window.protocol("WM_DELETE_WINDOW", lambda: None)  # finish or fail, not abandon
+        label = ttk.Label(window, text="Downloading {} ...".format(install.asset))
+        label.pack(padx=16, pady=(14, 6), anchor="w")
+        bar = ttk.Progressbar(window, length=360, mode="determinate", maximum=100)
+        bar.pack(padx=16, pady=(0, 14))
+        events = queue.Queue()
+
+        def progress(done, total):
+            events.put(("progress", done, total))
+
+        def work():
+            try:
+                events.put(("done",) + self_update.prepare(install, release, progress))
+            except self_update.UpdateError as e:
+                events.put(("error", str(e)))
+            except Exception as e:  # never leave the window stuck open
+                events.put(("error", "Update failed: {}".format(e)))
+
+        def poll():
+            if self._shutting_down:
+                return
+            last = None
+            try:
+                while True:
+                    last = events.get_nowait()
+                    if last[0] != "progress":
+                        break
+                    done, total = last[1], last[2]
+                    if total:
+                        bar.config(value=done * 100.0 / total)
+                        label.config(text="Downloading {} ... {:.1f} of {:.1f} MB".format(
+                            install.asset, done / 1048576.0, total / 1048576.0))
+            except queue.Empty:
+                pass
+            if last is None or last[0] == "progress":
+                self.root.after(100, poll)
+                return
+            window.destroy()
+            if last[0] == "error":
+                self._update_busy = False
+                if messagebox.askyesno(
+                        "Update failed",
+                        last[1] + "\n\nNothing was changed. Open the releases page?",
+                        parent=self.root):
+                    self._open_url(release.get("page") or RELEASES_URL)
+                return
+            payload, workdir = last[1], last[2]
+            # A console may have started writing during the download.
+            if not self.confirm_stop_while_busy(list(self.procs)):
+                self._update_busy = False
+                shutil.rmtree(workdir, ignore_errors=True)
+                return
+            try:
+                self_update.start_helper(install, payload, workdir)
+            except self_update.UpdateError as e:
+                self._update_busy = False
+                shutil.rmtree(workdir, ignore_errors=True)
+                messagebox.showerror("Update failed", str(e), parent=self.root)
+                return
+            self._shutdown_app()
+
+        threading.Thread(target=work, daemon=True, name="update-download").start()
+        self.root.after(100, poll)
 
     def _open_url(self, url):
         try:

@@ -153,6 +153,19 @@ Portable builds avoid the single-file self-extraction wrapper. They are still
 unsigned and **can be flagged by antivirus**. See [the antivirus notice](ANTIVIRUS-NOTICE.md).
 Portable/AppImage availability depends on the release's successful build outputs.
 
+**Updating.** About > **Check for updates** asks GitHub for the latest stable
+release (never a pre-release), downloads the file that matches your package
+(onefile or portable zip, Linux binary, portable tar, AppImage, or macOS app),
+and installs it only if its SHA-256 matches the published `.sha256.txt`. PS2
+Servers then closes, a small helper copies the new files over the old ones, and
+the app opens again. Settings, the portable `data` folder and any other files of
+yours are left as they are, and no backup copies are made. On macOS the whole
+`PS2Servers.app` bundle is replaced (macOS stops a signed program whose files
+were rewritten in place), so do not keep your own files inside the `.app`.
+Before it closes, it checks there is enough free space for the new files. If the program
+folder is read-only (for example under Program Files), it says so and offers
+the releases page instead. Running from source, update with `git pull`.
+
 ### From source
 
 Run `Start-Launcher.bat` on Windows or `./start-launcher.sh` on Linux/macOS.

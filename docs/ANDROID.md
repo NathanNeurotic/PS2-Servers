@@ -41,6 +41,14 @@ gh attestation verify PS2Servers-android.apk -R NathanNeurotic/PS2-Servers
 To install, copy `PS2Servers-android.apk` to the device and open it (or run
 `adb install -r PS2Servers-android.apk` over USB debugging).
 
+To update, open About > **Check for updates**. The app asks GitHub for the
+latest stable release, downloads the APK, checks it against the published
+SHA-256, and hands it to Android's installer. The first time, Android asks you
+to allow installs from PS2 Servers. Android only accepts the update when it is
+signed with the same key as the installed app, so an APK built yourself or a
+debug APK must be uninstalled first. Running servers stop while it installs;
+your settings are kept.
+
 ## Shared games folder
 
 1. Open **PS2 Servers** and grant the notification prompt (Android 13+) so the

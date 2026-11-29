@@ -27,6 +27,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -36,6 +37,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -59,6 +61,7 @@ import com.nathanneurotic.ps2servers.service.AndroidSafBridge
 import com.nathanneurotic.ps2servers.service.Ps2ServerService
 import com.nathanneurotic.ps2servers.service.ServerCoordinator
 import com.nathanneurotic.ps2servers.service.ServerStatusSnapshot
+import com.nathanneurotic.ps2servers.update.AppUpdater
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -83,6 +86,9 @@ class MainActivity : AppCompatActivity() {
     private var serviceBound = false
     private lateinit var localCoordinator: ServerCoordinator
     private val bgExecutor = Executors.newSingleThreadExecutor()
+    /** The progress dialog this activity shows while [UpdateSession] downloads. */
+    private var updateDialog: AlertDialog? = null
+    private var updateBar: ProgressBar? = null
 
     private lateinit var drawerLayout: DrawerLayout
     private lateinit var navigationView: NavigationView
@@ -288,6 +294,20 @@ class MainActivity : AppCompatActivity() {
         if (pendingStorageOp != null) {
             outState.putString(STATE_PENDING_STORAGE_OP, pendingStorageOp)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        UpdateSession.host = this
+        resumeUpdate()
+    }
+
+    override fun onPause() {
+        if (UpdateSession.host === this) UpdateSession.host = null
+        updateDialog?.dismiss()
+        updateDialog = null
+        updateBar = null
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -666,6 +686,9 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnOpenGithub).setOnClickListener {
             openExternalUrl("https://github.com/NathanNeurotic/PS2-Servers")
+        }
+        findViewById<Button>(R.id.btnCheckUpdate).setOnClickListener {
+            checkForUpdates()
         }
         findViewById<Button>(R.id.btnOpenReleases).setOnClickListener {
             openExternalUrl("https://github.com/NathanNeurotic/PS2-Servers/releases")
@@ -1728,6 +1751,240 @@ class MainActivity : AppCompatActivity() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, content))
         Toast.makeText(this, "Copied $label", Toast.LENGTH_SHORT).show()
+    }
+
+    // -- About > Check for updates ------------------------------------------ //
+    /**
+     * Update state that outlives one activity instance: rotating the screen or
+     * leaving for the "Install unknown apps" setting recreates MainActivity,
+     * and the download (and its result) must carry on into the new one.
+     * Only touched on the main thread, except [percent], which the download
+     * thread writes.
+     */
+    private object UpdateSession {
+        var host: MainActivity? = null
+        var busy = false
+        var downloading = false
+        var tag = ""
+        @Volatile var percent = -1
+        /** A finished download not yet shown, because no activity was in front. */
+        var outcome: Result<File>? = null
+        var page: String = AppUpdater.RELEASES_PAGE
+        /** A verified APK waiting for the user to allow installs from this app. */
+        var pendingApk: File? = null
+    }
+
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    private fun installedVersion(): String = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+    } catch (_: Exception) {
+        ""
+    }
+
+    private fun checkForUpdates() {
+        if (UpdateSession.busy) return
+        UpdateSession.busy = true
+        Toast.makeText(this, "Checking for updates...", Toast.LENGTH_SHORT).show()
+        Thread({
+            val result = try {
+                Result.success(AppUpdater.fetchLatest())
+            } catch (e: AppUpdater.UpdateException) {
+                Result.failure(e)
+            }
+            mainHandler.post {
+                val host = UpdateSession.host
+                if (host == null) {
+                    UpdateSession.busy = false  // nothing in front to ask; tap again
+                    return@post
+                }
+                host.offerUpdate(result)
+            }
+        }, "update-check").start()
+    }
+
+    private fun offerUpdate(result: Result<AppUpdater.Release>) {
+        // The check is over. Nothing is busy while the user decides, so a
+        // dialog lost to a rotation cannot leave the button stuck.
+        UpdateSession.busy = false
+        val release = result.getOrElse {
+            showUpdateError(it.message ?: "Update check failed.", null)
+            return
+        }
+        val current = installedVersion()
+        if (!AppUpdater.isNewer(release.tag, current)) {
+            AlertDialog.Builder(this)
+                .setTitle("Check for updates")
+                .setMessage("You have the latest version (v$current).")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Update available")
+            .setMessage(
+                "PS2 Servers ${release.tag} is available (you have v$current).\n\n" +
+                    "Download it now? Android then asks you to install it. " +
+                    "Running servers stop while it installs; your settings are kept."
+            )
+            .setPositiveButton("Download") { _, _ -> downloadUpdate(release) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun updateDir(): File? =
+        // Android 7+ shares the APK through FileProvider from private cache.
+        // Older installers only read file:// paths they can see, so use the
+        // app's external cache there.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) File(cacheDir, "updates")
+        else externalCacheDir?.let { File(it, "updates") }
+
+    private fun downloadUpdate(release: AppUpdater.Release) {
+        if (UpdateSession.busy) return  // another check or download got there first
+        UpdateSession.busy = true
+        val dir = updateDir()
+        if (dir == null) {
+            UpdateSession.busy = false
+            showUpdateError("No storage is available to save the update to.", release.page)
+            return
+        }
+        UpdateSession.downloading = true
+        UpdateSession.tag = release.tag
+        UpdateSession.page = release.page
+        UpdateSession.percent = -1
+        UpdateSession.outcome = null
+        showUpdateProgress()
+        val dest = File(dir, AppUpdater.APK_ASSET)
+        Thread({
+            val result = try {
+                Result.success(AppUpdater.download(release, dest) { done, total ->
+                    if (total > 0) {
+                        val percent = (done * 100 / total).toInt()
+                        if (percent != UpdateSession.percent) {
+                            UpdateSession.percent = percent
+                            mainHandler.post { UpdateSession.host?.refreshUpdateProgress() }
+                        }
+                    }
+                })
+            } catch (e: AppUpdater.UpdateException) {
+                Result.failure(e)
+            }
+            mainHandler.post {
+                UpdateSession.downloading = false
+                UpdateSession.outcome = result
+                UpdateSession.host?.resumeUpdate()
+            }
+        }, "update-download").start()
+    }
+
+    private fun showUpdateProgress() {
+        if (updateDialog != null) return
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            max = 100
+            setPadding(dp(24), dp(16), dp(24), dp(8))
+        }
+        updateBar = bar
+        updateDialog = AlertDialog.Builder(this)
+            .setTitle("Downloading ${UpdateSession.tag}")
+            .setView(bar)
+            .setCancelable(false)
+            .show()
+        refreshUpdateProgress()
+    }
+
+    private fun refreshUpdateProgress() {
+        val bar = updateBar ?: return
+        val percent = UpdateSession.percent
+        if (percent >= 0) {
+            bar.isIndeterminate = false
+            bar.progress = percent
+        }
+    }
+
+    /** Picks the update up wherever it stands, in whichever activity is in front. */
+    private fun resumeUpdate() {
+        if (UpdateSession.downloading) {
+            showUpdateProgress()
+            return
+        }
+        val outcome = UpdateSession.outcome
+        if (outcome != null) {
+            UpdateSession.outcome = null
+            UpdateSession.busy = false
+            updateDialog?.dismiss()
+            updateDialog = null
+            updateBar = null
+            val apk = outcome.getOrElse {
+                showUpdateError(it.message ?: "Download failed.", UpdateSession.page)
+                return
+            }
+            if (canInstallPackages()) {
+                launchInstaller(apk)
+            } else {
+                UpdateSession.pendingApk = apk
+                AlertDialog.Builder(this)
+                    .setTitle("Allow installing the update")
+                    .setMessage(
+                        "Android needs your permission for PS2 Servers to install its own " +
+                            "update. Turn on \"Allow from this source\", then come back."
+                    )
+                    .setPositiveButton("Open settings") { _, _ -> openInstallSourceSettings() }
+                    .setNegativeButton("Cancel") { _, _ -> UpdateSession.pendingApk = null }
+                    .show()
+            }
+            return
+        }
+        // Back from "Install unknown apps": carry on if the user allowed it.
+        val apk = UpdateSession.pendingApk ?: return
+        if (canInstallPackages()) {
+            UpdateSession.pendingApk = null
+            launchInstaller(apk)
+        }
+    }
+
+    private fun canInstallPackages(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
+    private fun openInstallSourceSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            startActivity(
+                Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+            UpdateSession.pendingApk = null
+            showUpdateError("Could not open the install permission settings.", AppUpdater.RELEASES_PAGE)
+        }
+    }
+
+    private fun launchInstaller(apk: File) {
+        val intent = Intent(Intent.ACTION_VIEW)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
+            intent.setDataAndType(uri, "application/vnd.android.package-archive")
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else {
+            intent.setDataAndType(Uri.fromFile(apk), "application/vnd.android.package-archive")
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            showUpdateError("No app on this device can install the update.", AppUpdater.RELEASES_PAGE)
+        }
+    }
+
+    private fun showUpdateError(message: String, page: String?) {
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Update failed")
+            .setMessage("$message\n\nNothing was changed.")
+            .setPositiveButton("OK", null)
+        if (page != null) {
+            builder.setNeutralButton("Releases page") { _, _ -> openExternalUrl(page) }
+        }
+        builder.show()
     }
 
     private fun openExternalUrl(url: String) {

@@ -9,3 +9,4 @@ captures/
 *.apk
 *.ap_
 *.aab
+.kotlin/
