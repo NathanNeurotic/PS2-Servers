@@ -1805,14 +1805,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun offerUpdate(result: Result<AppUpdater.Release>) {
+        // The check is over. Nothing is busy while the user decides, so a
+        // dialog lost to a rotation cannot leave the button stuck.
+        UpdateSession.busy = false
         val release = result.getOrElse {
-            UpdateSession.busy = false
             showUpdateError(it.message ?: "Update check failed.", null)
             return
         }
         val current = installedVersion()
         if (!AppUpdater.isNewer(release.tag, current)) {
-            UpdateSession.busy = false
             AlertDialog.Builder(this)
                 .setTitle("Check for updates")
                 .setMessage("You have the latest version (v$current).")
@@ -1829,8 +1830,6 @@ class MainActivity : AppCompatActivity() {
             )
             .setPositiveButton("Download") { _, _ -> downloadUpdate(release) }
             .setNegativeButton("Not now", null)
-            // Also runs when a rotation closes the dialog, so "busy" never sticks.
-            .setOnDismissListener { if (!UpdateSession.downloading) UpdateSession.busy = false }
             .show()
     }
 
@@ -1842,6 +1841,8 @@ class MainActivity : AppCompatActivity() {
         else externalCacheDir?.let { File(it, "updates") }
 
     private fun downloadUpdate(release: AppUpdater.Release) {
+        if (UpdateSession.busy) return  // another check or download got there first
+        UpdateSession.busy = true
         val dir = updateDir()
         if (dir == null) {
             UpdateSession.busy = false
