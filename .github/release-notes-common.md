@@ -5,6 +5,10 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- Check for updates now installs the update (#344). On the desktop it downloads the file that matches your package, checks its SHA-256 against the published `.sha256.txt`, closes, copies the new files over the old ones and opens again; settings and the portable `data` folder are kept, and no backup copies are made. On Android it downloads the APK, checks its SHA-256 and opens Android's installer. Before, the desktop button only opened the releases page and the Android app had none. Coming from v0.9.8 or older, update by hand once (download this release and replace the old files, or install the new APK); from then on Check for updates does it for you. Host-tested only; not yet run from a packaged build, on Windows or macOS, or on an Android device.
+
+### Earlier, in v0.9.8
+
 - Android 5.0+ app (`PS2Servers-android.apk`): serve UDPFS, SMBv1, SMBv2/v3, HTTP, NFSv4, and UDPBD (Virtual exFAT or raw image) from an Android phone or tablet over Wi-Fi, hotspot, or USB-Ethernet tethering, with Mobile Data internet sharing guidance and optional root TCP 445 / NAT helpers (#339). Host-tested only; not yet run on an Android device or with a real PS2.
 - RetroAchievements: stopping the bridge with Ctrl+C or a stop signal on Linux and macOS no longer hangs (#341). Before, the stop could deadlock waiting on its own lock. Host-tested only; not yet tested with a real PS2.
 
