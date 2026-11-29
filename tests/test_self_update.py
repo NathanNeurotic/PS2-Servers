@@ -74,25 +74,29 @@ class DetectTests(unittest.TestCase):
 
     def test_windows(self):
         exe = self._exe("PS2Servers-windows-x64", "PS2Servers.exe")
-        got = su.detect_install("Windows", "AMD64", exe, {}, 64)
+        got = su.detect_install("Windows", "AMD64", exe, {}, 64, onefile=True)
         self.assertEqual((got.asset, got.mode, got.target), ("PS2Servers-windows-x64.zip", "dir", os.path.dirname(exe)))
-        got = su.detect_install("Windows", "x86", exe, {}, 32)
+        got = su.detect_install("Windows", "x86", exe, {}, 32, onefile=True)
         self.assertEqual(got.asset, "PS2Servers-windows-x86.zip")
-        open(os.path.join(os.path.dirname(exe), "portable.txt"), "w").close()
-        got = su.detect_install("Windows", "AMD64", exe, {}, 64)
+        got = su.detect_install("Windows", "AMD64", exe, {}, 64, onefile=False)
         self.assertEqual(got.asset, "PS2Servers-windows-x64-portable.zip")
 
     def test_linux(self):
         exe = self._exe("bin", "PS2Servers")
-        got = su.detect_install("Linux", "x86_64", exe, {})
+        got = su.detect_install("Linux", "x86_64", exe, {}, onefile=True)
         self.assertEqual((got.asset, got.mode, got.target), ("PS2Servers-linux-x64", "file", exe))
-        got = su.detect_install("Linux", "x86_64", exe, {"APPIMAGE": "/home/u/PS2Servers-x86_64.AppImage"})
+        got = su.detect_install("Linux", "x86_64", exe, {"APPIMAGE": "/home/u/PS2Servers-x86_64.AppImage"}, onefile=False)
         self.assertEqual((got.asset, got.mode, got.target),
                          ("PS2Servers-x86_64.AppImage", "file", "/home/u/PS2Servers-x86_64.AppImage"))
         self.assertIsNone(su.detect_install("Linux", "aarch64", exe, {}))
-        open(os.path.join(os.path.dirname(exe), "portable.txt"), "w").close()
-        got = su.detect_install("Linux", "x86_64", exe, {})
+        got = su.detect_install("Linux", "x86_64", exe, {}, onefile=False)
         self.assertEqual((got.asset, got.mode), ("PS2Servers-linux-x64-portable.tar.gz", "dir"))
+
+    def test_onefile_told_apart_without_marker(self):
+        folder = os.path.join(self.root, "app")
+        self.assertTrue(su._is_onefile(folder, {"NUITKA_ONEFILE_PARENT": "123"}, os.path.join(folder, "python")))
+        self.assertFalse(su._is_onefile(folder, {}, os.path.join(folder, "PS2Servers")))
+        self.assertTrue(su._is_onefile(folder, {}, "/tmp/onefile_123/PS2Servers"))
 
     def test_macos(self):
         exe = self._exe("Applications", "PS2Servers.app", "Contents", "MacOS", "PS2Servers")

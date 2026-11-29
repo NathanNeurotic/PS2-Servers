@@ -41,7 +41,6 @@ REPO = "NathanNeurotic/PS2-Servers"
 LATEST_API = "https://api.github.com/repos/{}/releases/latest".format(REPO)
 RELEASES_PAGE = "https://github.com/{}/releases".format(REPO)
 USER_AGENT = "PS2-Servers-updater"
-PORTABLE_MARKER = "portable.txt"
 
 
 class UpdateError(Exception):
@@ -95,7 +94,21 @@ class Install:
         return "Install({!r}, {!r}, {!r})".format(self.asset, self.mode, self.target)
 
 
-def detect_install(system=None, machine=None, exe=None, environ=None, pointer_bits=None):
+def _is_onefile(folder, environ, python_exe=None):
+    """Onefile or standalone build, told apart without portable.txt (that
+    marker only says where settings live, and users may delete it).
+
+    The onefile launcher unpacks Python to a temporary folder and says so in
+    NUITKA_ONEFILE_PARENT; a standalone build's Python sits beside the program.
+    """
+    if environ.get("NUITKA_ONEFILE_PARENT") or environ.get("NUITKA_ONEFILE_BINARY"):
+        return True
+    python_exe = python_exe or sys.executable
+    return os.path.dirname(os.path.abspath(python_exe)) != os.path.abspath(folder)
+
+
+def detect_install(system=None, machine=None, exe=None, environ=None, pointer_bits=None,
+                   onefile=None):
     """The Install for this packaged copy, or None when it cannot update itself
     (a source checkout, or a platform with no matching release download)."""
     system = system or platform.system()
@@ -108,12 +121,12 @@ def detect_install(system=None, machine=None, exe=None, environ=None, pointer_bi
         exe = frozen_self_exe()
     exe = os.path.abspath(exe)
     folder = os.path.dirname(exe)
-    portable = os.path.isfile(os.path.join(folder, PORTABLE_MARKER))
+    standalone = not (_is_onefile(folder, environ) if onefile is None else onefile)
 
     if system == "Windows":
         bits = pointer_bits or struct.calcsize("P") * 8
         arch = "x64" if bits == 64 else "x86"
-        name = "PS2Servers-windows-{}{}.zip".format(arch, "-portable" if portable else "")
+        name = "PS2Servers-windows-{}{}.zip".format(arch, "-portable" if standalone else "")
         return Install(name, "dir", folder, exe)
 
     if system == "Linux":
@@ -123,7 +136,7 @@ def detect_install(system=None, machine=None, exe=None, environ=None, pointer_bi
         if appimage:
             appimage = os.path.abspath(appimage)
             return Install("PS2Servers-x86_64.AppImage", "file", appimage, appimage)
-        if portable:
+        if standalone:
             return Install("PS2Servers-linux-x64-portable.tar.gz", "dir", folder, exe)
         return Install("PS2Servers-linux-x64", "file", exe, exe)
 
