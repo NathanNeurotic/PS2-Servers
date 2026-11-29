@@ -186,6 +186,36 @@ class UdpfsServerTest {
         }
     }
 
+    @Test
+    fun burstOfDataDatagramsIsBoundedAndStopsCleanly() {
+        val shareDir = tmp.newFolder("udpfs_flood")
+        val server = UdpfsServerEngine(
+            vfs = FileVfsRoot(shareDir, isReadOnly = true),
+            port = 0,
+            dataPort = 0,
+            bindIp = "127.0.0.1"
+        )
+        server.start()
+        try {
+            DatagramSocket().use { client ->
+                val target = InetAddress.getByName("127.0.0.1")
+                val pktBuf = ByteArray(1400)
+                val bb = ByteBuffer.wrap(pktBuf).order(ByteOrder.LITTLE_ENDIAN)
+                for (i in 0 until 700) {
+                    bb.putShort(0, (UdpfsServerEngine.PKT_DATA or ((i and 0xFFF) shl 4)).toShort())
+                    bb.putInt(2, 1394 shl 18)
+                    client.send(DatagramPacket(pktBuf, pktBuf.size, target, server.actualDataPort))
+                }
+            }
+            val startMs = System.currentTimeMillis()
+            server.stop()
+            val elapsedMs = System.currentTimeMillis() - startMs
+            assertTrue("server.stop() took too long after packet burst: ${elapsedMs}ms", elapsedMs < 3000L)
+        } finally {
+            server.stop()
+        }
+    }
+
     private fun recv(sock: DatagramSocket): ByteArray {
         val buf = ByteArray(4096)
         val p = DatagramPacket(buf, buf.size)

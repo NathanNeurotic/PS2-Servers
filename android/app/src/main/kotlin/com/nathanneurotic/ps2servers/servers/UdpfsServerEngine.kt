@@ -25,6 +25,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Pure-Kotlin UDPFS server over UDPRDMA compatible with ps2servers_core.py.
@@ -110,6 +111,8 @@ class UdpfsServerEngine(
         const val MAX_PEER_TIMEOUT_SEC = 86400.0
         const val DEFAULT_MAX_SESSIONS = 256
         const val DEFAULT_FALLBACK_MS = 250L
+        const val MAX_PEER_QUEUE_PACKETS = 512
+        const val MAX_PEER_QUEUE_BYTES = 1024 * 1024
 
         private const val ERR_EIO = 5
         private const val ERR_EBADF = 9
@@ -219,7 +222,8 @@ class UdpfsServerEngine(
         @Volatile
         var lastActivityMs = System.currentTimeMillis()
 
-        val queue = LinkedBlockingQueue<InboundItem?>()
+        val queuedBytes = AtomicInteger(0)
+        val queue = LinkedBlockingQueue<InboundItem?>(MAX_PEER_QUEUE_PACKETS)
         val pushback = ArrayDeque<InboundItem>()
         private val poison = InboundItem(ByteArray(0), addr, "")
         private val closing = AtomicBoolean(false)
@@ -229,16 +233,27 @@ class UdpfsServerEngine(
             thread.start()
         }
 
-        fun enqueue(item: InboundItem) {
-            if (!closing.get()) {
-                lastActivityMs = System.currentTimeMillis()
-                queue.offer(item)
+        fun enqueue(item: InboundItem): Boolean {
+            if (closing.get()) return false
+            val len = item.data.size
+            if (queuedBytes.get() + len > MAX_PEER_QUEUE_BYTES) return false
+            queuedBytes.addAndGet(len)
+            if (!queue.offer(item)) {
+                queuedBytes.addAndGet(-len)
+                return false
             }
+            lastActivityMs = System.currentTimeMillis()
+            return true
         }
 
         fun shutdown() {
             if (closing.compareAndSet(false, true)) {
-                queue.offer(poison)
+                while (!queue.offer(poison)) {
+                    val dropped = queue.poll() ?: break
+                    if (dropped !== poison) {
+                        queuedBytes.addAndGet(-dropped.data.size)
+                    }
+                }
             }
         }
 
@@ -299,12 +314,14 @@ class UdpfsServerEngine(
         private fun nextPacket(timeoutMs: Long): InboundItem? {
             if (pushback.isNotEmpty()) return pushback.removeFirst()
             val item = if (timeoutMs < 0) queue.take() else queue.poll(timeoutMs, TimeUnit.MILLISECONDS)
-            return if (item === poison) {
+            if (item === poison) {
                 closing.set(true)
-                null
-            } else {
-                item
+                return null
             }
+            if (item != null) {
+                queuedBytes.addAndGet(-item.data.size)
+            }
+            return item
         }
 
         private fun runWorker() {
@@ -514,14 +531,14 @@ class UdpfsServerEngine(
         }
     }
 
-    private fun getOrCreateSession(addr: SocketAddress): Pair<PeerSession, Boolean> {
+    private fun getOrCreateSession(addr: SocketAddress, refreshActivity: Boolean = true): Pair<PeerSession, Boolean> {
         sessions[addr]?.let {
-            it.lastActivityMs = System.currentTimeMillis()
+            if (refreshActivity) it.lastActivityMs = System.currentTimeMillis()
             return it to false
         }
         synchronized(sessions) {
             sessions[addr]?.let {
-                it.lastActivityMs = System.currentTimeMillis()
+                if (refreshActivity) it.lastActivityMs = System.currentTimeMillis()
                 return it to false
             }
             if (sessions.size >= effectiveMaxSessions) {
@@ -677,7 +694,7 @@ class UdpfsServerEngine(
         val dataHdr = unpackDataHeader(data)
         val payloadSize = dataHdr.hdrWords * 4 + dataHdr.dataBytes
         if (payloadSize > data.size - 6) return
-        val (sess, _) = getOrCreateSession(addr)
+        val (sess, _) = getOrCreateSession(addr, refreshActivity = false)
         sess.enqueue(InboundItem(data, addr, ingress))
     }
 

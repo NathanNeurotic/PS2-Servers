@@ -14,6 +14,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -65,6 +66,7 @@ class HttpServerEngine(
         const val RECURSIVE_MAX_DEPTH = 4
         const val RECURSIVE_MAX_DIRS = 2000
         const val RESCAN_INTERVAL_MS = 5000L
+        const val MAX_CONNECTIONS = 64
 
         private val RAW_EXTENSIONS = setOf(".iso", ".zso", ".ziso")
         private val STARTUP_RE = Regex("""^([A-Za-z]{4}_\d{3}\.\d{2})\.(.+)$""")
@@ -96,6 +98,7 @@ class HttpServerEngine(
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var workerPool: ExecutorService? = null
+    private val activeSockets = HashSet<Socket>()
 
     private val indexLock = Any()
     private var entries = HashMap<String, GameEntry>()
@@ -150,6 +153,17 @@ class HttpServerEngine(
             serverSocket?.close()
         } catch (_: Exception) {
         }
+        val toClose = synchronized(activeSockets) {
+            val copy = activeSockets.toList()
+            activeSockets.clear()
+            copy
+        }
+        for (sock in toClose) {
+            try {
+                sock.close()
+            } catch (_: Exception) {
+            }
+        }
         workerPool?.shutdownNow()
         try {
             acceptThread?.join(1500L)
@@ -169,7 +183,36 @@ class HttpServerEngine(
         while (running.get()) {
             try {
                 val client = ss.accept()
-                workerPool?.submit { handleClient(client) } ?: client.close()
+                val admitted = synchronized(activeSockets) {
+                    if (activeSockets.size >= MAX_CONNECTIONS) {
+                        false
+                    } else {
+                        activeSockets.add(client)
+                        true
+                    }
+                }
+                if (!admitted) {
+                    try {
+                        client.close()
+                    } catch (_: Exception) {
+                    }
+                    continue
+                }
+                try {
+                    val pool = workerPool
+                    if (pool == null) {
+                        synchronized(activeSockets) { activeSockets.remove(client) }
+                        client.close()
+                    } else {
+                        pool.submit { handleClient(client) }
+                    }
+                } catch (_: Exception) {
+                    synchronized(activeSockets) { activeSockets.remove(client) }
+                    try {
+                        client.close()
+                    } catch (_: Exception) {
+                    }
+                }
             } catch (_: SocketException) {
                 break
             } catch (e: IOException) {
@@ -315,9 +358,11 @@ class HttpServerEngine(
             }
         } catch (_: EOFException) {
         } catch (_: SocketException) {
+        } catch (_: SocketTimeoutException) {
         } catch (e: Exception) {
             if (running.get() && verbose) log("HTTP client error: ${e.message}")
         } finally {
+            synchronized(activeSockets) { activeSockets.remove(socket) }
             try {
                 cachedHandle?.close()
             } catch (_: Exception) {
@@ -407,6 +452,9 @@ class HttpServerEngine(
         var remaining = length
         val buf = ByteArray(64 * 1024)
         while (remaining > 0L) {
+            if (!running.get() || Thread.currentThread().isInterrupted) {
+                throw SocketException("HTTP server stopping")
+            }
             val want = minOf(remaining, buf.size.toLong()).toInt()
             val n = handle.readAt(pos, buf, 0, want)
             if (n <= 0) {

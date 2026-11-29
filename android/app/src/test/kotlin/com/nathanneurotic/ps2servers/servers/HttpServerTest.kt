@@ -136,6 +136,39 @@ class HttpServerTest {
         }
     }
 
+    @Test
+    fun stopClosesActiveKeepAliveSocketsImmediately() {
+        val shareDir = tmp.newFolder("games_stop")
+        File(shareDir, "DVD").mkdirs()
+        val server = HttpServerEngine(
+            vfs = FileVfsRoot(shareDir, isReadOnly = true),
+            port = 0,
+            bindIp = "127.0.0.1"
+        )
+        server.start()
+        try {
+            Socket("127.0.0.1", server.actualPort).use { sock ->
+                sock.soTimeout = 2000
+                val out = sock.getOutputStream()
+                val inp = sock.getInputStream()
+                out.write("GET /games.csv HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n".toByteArray())
+                out.flush()
+                val (hdr, _) = readHttpResponse(inp)
+                assertTrue(hdr.startsWith("HTTP/1.1 200 OK"))
+
+                server.stop()
+                val nextByte = try {
+                    inp.read()
+                } catch (_: java.net.SocketException) {
+                    -1
+                }
+                assertEquals(-1, nextByte)
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
     private fun readHttpResponse(inp: InputStream): Pair<String, ByteArray> {
         val hdrBuf = ByteArrayOutputStream()
         var state = 0
