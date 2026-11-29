@@ -455,6 +455,17 @@ def check_space(install, payload):
                 folder, need // 1048576, free // 1048576))
 
 
+def _keep_settings_choice(install, payload):
+    """Standalone archives ship portable.txt. A user who deleted it chose
+    per-user settings; copying it back would switch them to the old data
+    folder. Drop it from the (temporary) payload when the install has none."""
+    if install.mode != "dir":
+        return
+    marker = os.path.join(payload, "portable.txt")
+    if os.path.isfile(marker) and not os.path.exists(os.path.join(install.target, "portable.txt")):
+        os.remove(marker)
+
+
 def prepare(install, release, progress=None):
     """Download, verify and unpack. Returns (payload path, temp folder)."""
     url = release["assets"].get(install.asset)
@@ -479,6 +490,7 @@ def prepare(install, release, progress=None):
         extract(archive, unpacked)
         os.remove(archive)
         payload = payload_root(unpacked, install.mode)
+        _keep_settings_choice(install, payload)
         check_space(install, payload)
         return payload, workdir
     except BaseException:

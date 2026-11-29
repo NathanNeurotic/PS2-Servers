@@ -215,6 +215,20 @@ class PrepareTests(unittest.TestCase):
             with self.assertRaises(su.UpdateError):
                 su.fetch_latest()
 
+    def test_settings_choice_kept(self):
+        install_dir = os.path.join(self.tmp.name, "inst")
+        payload = os.path.join(self.tmp.name, "new")
+        os.makedirs(install_dir)
+        os.makedirs(payload)
+        open(os.path.join(payload, "portable.txt"), "w").close()
+        dir_install = su.Install("PS2Servers-linux-x64-portable.tar.gz", "dir", install_dir, "x")
+        su._keep_settings_choice(dir_install, payload)
+        self.assertFalse(os.path.exists(os.path.join(payload, "portable.txt")))
+        open(os.path.join(payload, "portable.txt"), "w").close()
+        open(os.path.join(install_dir, "portable.txt"), "w").close()
+        su._keep_settings_choice(dir_install, payload)
+        self.assertTrue(os.path.exists(os.path.join(payload, "portable.txt")))
+
     def test_missing_asset(self):
         self.release["assets"].pop("PS2Servers-linux-x64.sha256.txt")
         with self.assertRaises(su.UpdateError):
