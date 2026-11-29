@@ -12,7 +12,9 @@ import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Binder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -20,6 +22,7 @@ import com.nathanneurotic.ps2servers.R
 import com.nathanneurotic.ps2servers.config.LauncherConfig
 import com.nathanneurotic.ps2servers.net.NetworkAddressHelper
 import com.nathanneurotic.ps2servers.ui.MainActivity
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -41,6 +44,10 @@ class Ps2ServerService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var foregroundStarted = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val restoreExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "ps2-service-restore").apply { isDaemon = true }
+    }
 
     private val coordinatorListener = object : ServerCoordinator.Listener {
         override fun onStateChanged() {
@@ -63,7 +70,23 @@ class Ps2ServerService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        if (intent == null) {
+            if (coordinator.isAnyBackgroundWorkActive()) {
+                try {
+                    promoteForeground()
+                } catch (_: Exception) {
+                }
+                syncLocksAndNotification()
+                return START_STICKY
+            }
+            if (coordinator.hasRestorableServers()) {
+                triggerRestoreAsync(requireForeground = false)
+                return START_STICKY
+            }
+            stopIfIdle()
+            return START_NOT_STICKY
+        }
+        when (intent.action) {
             ACTION_STOP_ALL -> {
                 pendingStarts.set(0)
                 coordinator.stopAll()
@@ -72,9 +95,7 @@ class Ps2ServerService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_RESTORE -> {
-                promoteForeground()
-                coordinator.restoreLastActive()
-                stopIfIdle()
+                triggerRestoreAsync(requireForeground = true)
                 return START_STICKY
             }
             ACTION_ENSURE_FOREGROUND -> {
@@ -86,9 +107,35 @@ class Ps2ServerService : Service() {
                 if (coordinator.isAnyBackgroundWorkActive()) {
                     promoteForeground()
                     syncLocksAndNotification()
+                    return START_STICKY
                 }
-                return START_STICKY
+                stopIfIdle()
+                return START_NOT_STICKY
             }
+        }
+    }
+
+    private fun triggerRestoreAsync(requireForeground: Boolean) {
+        if (requireForeground) {
+            promoteForeground()
+        } else {
+            try {
+                promoteForeground()
+            } catch (e: Exception) {
+                coordinator.appendLog("Sticky restart foreground note: ${e.message ?: e::class.java.simpleName}")
+            }
+        }
+        acquirePendingStart()
+        try {
+            restoreExecutor.execute {
+                try {
+                    coordinator.restoreLastActive()
+                } finally {
+                    mainHandler.post { releasePendingStart() }
+                }
+            }
+        } catch (_: Exception) {
+            releasePendingStart()
         }
     }
 
@@ -151,6 +198,8 @@ class Ps2ServerService : Service() {
     }
 
     override fun onDestroy() {
+        restoreExecutor.shutdownNow()
+        pendingStarts.set(0)
         coordinator.removeListener(coordinatorListener)
         coordinator.stopAll()
         teardownForegroundAndLocks()

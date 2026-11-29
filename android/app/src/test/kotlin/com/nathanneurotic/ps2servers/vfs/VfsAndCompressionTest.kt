@@ -69,6 +69,34 @@ class VfsAndCompressionTest {
         assertFalse(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = true) { false })
         assertTrue(SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = true) { true })
         assertTrue(SafVfsRoot.canReplaceDestination(true, srcIsDir = false, dstIsDir = false) { false })
+        assertNull(
+            SafVfsRoot.queryWithFallback<String>(
+                primary = { throw SecurityException("denied") },
+                fallback = { throw IllegalStateException("provider down") }
+            )
+        )
+        assertNull(
+            SafVfsRoot.queryWithFallback<String>(
+                primary = { null },
+                fallback = { null }
+            )
+        )
+        assertFalse(
+            SafVfsRoot.canReplaceDestination(true, srcIsDir = true, dstIsDir = true) {
+                val children = SafVfsRoot.queryWithFallback<String>(
+                    primary = { throw RuntimeException("projection failed") },
+                    fallback = { null }
+                )
+                children != null && children.isEmpty()
+            }
+        )
+        assertEquals(
+            listOf("GAME.ISO"),
+            SafVfsRoot.queryWithFallback(
+                primary = { throw IllegalArgumentException("unsupported projection") },
+                fallback = { listOf("GAME.ISO") }
+            )
+        )
 
         val root = FileVfsRoot(tmp.root, isReadOnly = false)
         assertTrue(root.mkdir("SRC_DIR"))

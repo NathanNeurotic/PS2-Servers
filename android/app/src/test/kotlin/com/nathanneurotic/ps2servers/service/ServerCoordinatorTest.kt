@@ -309,4 +309,30 @@ class ServerCoordinatorTest {
         assertEquals(listOf("/sdcard/PS2/udpfs.img"), coordinator.configuredDirectPaths("udpfs"))
         assertEquals("/sdcard/PS2/udpfs.img", coordinator.configuredDirectPath("udpfs"))
     }
+
+    @Test
+    fun hasRestorableServersAndRestoreLastActiveAcrossRecreatedCoordinators() {
+        val gamesDir = tempFolder.newFolder("games-restore")
+        val configFile = File(tempFolder.root, "launcher.json")
+        val first = ServerCoordinator(configFile = configFile, safBridge = null)
+        first.updateTopLevel("android_fallback_path", gamesDir.absolutePath)
+        first.updateServerSetting("smbv1", "port", 0)
+        assertTrue(first.startServer("smbv1").running)
+        assertFalse(first.hasRestorableServers())
+        first.stopAll()
+
+        first.updateTopLevel("autostart_last_config", true)
+        assertTrue(first.startServer("smbv1").running)
+
+        // Recreate coordinator from persisted config while smbv1 was active (simulates process kill/sticky restart).
+        val recreated = ServerCoordinator(configFile = configFile, safBridge = null)
+        assertFalse(recreated.isAnyRunning())
+        assertTrue(recreated.hasRestorableServers())
+        first.stopAll()
+
+        assertTrue(recreated.restoreLastActive().isEmpty())
+        assertTrue(recreated.isAnyRunning())
+        recreated.stopAll()
+        assertFalse(recreated.isAnyRunning())
+    }
 }

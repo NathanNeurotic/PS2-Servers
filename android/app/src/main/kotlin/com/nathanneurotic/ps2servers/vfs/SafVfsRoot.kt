@@ -2,6 +2,7 @@ package com.nathanneurotic.ps2servers.vfs
 
 import android.content.ContentResolver
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.StatFs
@@ -75,64 +76,60 @@ class SafVfsRoot(
             DocumentsContract.Document.COLUMN_SIZE,
             DocumentsContract.Document.COLUMN_LAST_MODIFIED
         )
-        val out = ArrayList<SafNode>()
-        try {
-            val cursor = resolver.query(childrenUri, projection, null, null, null)
-                ?: throw IOException("Null SAF cursor for $parentDocId")
-            cursor.use { c ->
-                val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                val sizeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                val modIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                while (c.moveToNext()) {
-                    val docId = if (idIdx >= 0) c.getString(idIdx) else null
-                    val name = if (nameIdx >= 0) c.getString(nameIdx) else null
-                    if (docId.isNullOrEmpty() || name.isNullOrEmpty()) continue
-                    val mime = if (mimeIdx >= 0) c.getString(mimeIdx) else ""
-                    val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
-                    val size = if (isDir || sizeIdx < 0 || c.isNull(sizeIdx)) 0L else c.getLong(sizeIdx)
-                    val mod = if (modIdx < 0 || c.isNull(modIdx)) 0L else c.getLong(modIdx)
-                    val childRel = if (relDir.isEmpty()) name else "$relDir/$name"
-                    val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-                    out.add(
-                        SafNode(
-                            entry = VfsEntry(name, childRel, isDir, size.coerceAtLeast(0L), mod.coerceAtLeast(0L)),
-                            documentId = docId,
-                            uri = uri
-                        )
-                    )
+        val fetched = queryWithFallback(
+            primary = {
+                resolver.query(childrenUri, projection, null, null, null)?.use { c ->
+                    readCursorNodes(c, relDir)
+                }
+            },
+            fallback = {
+                // Retry with null projection so providers expose default columns without TreeDocumentFile swallowing query errors.
+                resolver.query(childrenUri, null, null, null, null)?.use { c ->
+                    readCursorNodes(c, relDir)
                 }
             }
-        } catch (_: Exception) {
-            // Fall back to DocumentFile traversal when a custom provider rejects projection or returns null.
-            try {
-                val parentDoc = DocumentFile.fromTreeUri(
-                    appContext,
-                    DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
-                ) ?: return null
-                for (df in parentDoc.listFiles()) {
-                    val name = df.name ?: continue
-                    val isDir = df.isDirectory
-                    val docId = DocumentsContract.getDocumentId(df.uri)
-                    val childRel = if (relDir.isEmpty()) name else "$relDir/$name"
-                    out.add(
-                        SafNode(
-                            entry = VfsEntry(name, childRel, isDir, if (isDir) 0L else df.length(), df.lastModified()),
-                            documentId = docId,
-                            uri = df.uri
-                        )
-                    )
-                }
-            } catch (_: Exception) {
-                return null
-            }
-        }
-        val sorted = out.sortedBy { it.entry.name }
+        ) ?: return null
+        val sorted = fetched.sortedBy { it.entry.name }
         synchronized(cacheLock) {
             dirCache[relDir] = CachedChildren(now, sorted)
         }
         return sorted
+    }
+
+    private fun readCursorNodes(c: Cursor, relDir: String): List<SafNode> {
+        val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+        if (idIdx < 0) throw IOException("SAF cursor missing COLUMN_DOCUMENT_ID")
+        val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        val sizeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+        val modIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+        val out = ArrayList<SafNode>()
+        while (c.moveToNext()) {
+            val docId = if (!c.isNull(idIdx)) c.getString(idIdx) else null
+            if (docId.isNullOrEmpty()) throw IOException("SAF cursor row missing document ID")
+            val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+            val rawName = if (nameIdx >= 0 && !c.isNull(nameIdx)) c.getString(nameIdx) else null
+            val name = if (!rawName.isNullOrEmpty()) {
+                rawName
+            } else {
+                DocumentFile.fromSingleUri(appContext, uri)?.name
+                    ?: docId.substringAfterLast('/').substringAfterLast(':')
+            }
+            if (name.isEmpty()) throw IOException("SAF cursor row missing display name for $docId")
+            val mime = if (mimeIdx >= 0 && !c.isNull(mimeIdx)) c.getString(mimeIdx) else ""
+            val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+            val size = if (isDir || sizeIdx < 0 || c.isNull(sizeIdx)) 0L else c.getLong(sizeIdx)
+            val mod = if (modIdx < 0 || c.isNull(modIdx)) 0L else c.getLong(modIdx)
+            val childRel = if (relDir.isEmpty()) name else "$relDir/$name"
+            out.add(
+                SafNode(
+                    entry = VfsEntry(name, childRel, isDir, size.coerceAtLeast(0L), mod.coerceAtLeast(0L)),
+                    documentId = docId,
+                    uri = uri
+                )
+            )
+        }
+        return out
     }
 
     private fun resolveNode(relPath: String): SafNode? {
@@ -344,6 +341,22 @@ class SafVfsRoot(
     }
 
     companion object {
+        internal fun <T> queryWithFallback(
+            primary: () -> List<T>?,
+            fallback: () -> List<T>?
+        ): List<T>? {
+            try {
+                val res = primary()
+                if (res != null) return res
+            } catch (_: Exception) {
+            }
+            return try {
+                fallback()
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         internal fun canReplaceDestination(
             replaceIfExists: Boolean,
             srcIsDir: Boolean,

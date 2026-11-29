@@ -604,6 +604,12 @@ class ServerCoordinator(
         notifyStateChanged()
     }
 
+    fun hasRestorableServers(): Boolean = synchronized(lock) {
+        val auto = LauncherConfig.asBool(config["autostart_last_config"], false)
+        val raw = config["last_active_servers"] as? List<*> ?: emptyList<Any?>()
+        auto && raw.any { it?.toString() in LauncherConfig.SERVER_KEYS }
+    }
+
     fun restoreLastActive(): List<String> {
         val (autostart, lastKeys) = synchronized(lock) {
             val auto = LauncherConfig.asBool(config["autostart_last_config"], false)
