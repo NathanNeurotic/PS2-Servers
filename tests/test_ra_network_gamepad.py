@@ -127,6 +127,13 @@ class NetworkGamepadPageTests(unittest.TestCase):
         driver = r"""
 const assert = require('assert');
 const listeners = { win: {}, doc: {} };
+function addListener(target, ev, fn) {
+  if (!target[ev]) target[ev] = [];
+  target[ev].push(fn);
+}
+function fire(target, ev, event) {
+  for (const fn of target[ev] || []) fn(event);
+}
 const posted = [];
 const inflight = [];
 let rafCb = null;
@@ -150,13 +157,13 @@ const PAD_ART = '';
 const S = { state: { value: { console: { connected: true, ip: '192.0.2.10' } } } };
 const t = s => s;
 const window = {
-  addEventListener: (ev, fn) => { listeners.win[ev] = fn; },
+  addEventListener: (ev, fn) => addListener(listeners.win, ev, fn),
   removeEventListener: () => {},
 };
 const document = {
   hidden: false,
   activeElement: { tagName: 'BODY' },
-  addEventListener: (ev, fn) => { listeners.doc[ev] = fn; },
+  addEventListener: (ev, fn) => addListener(listeners.doc, ev, fn),
   removeEventListener: () => {},
 };
 const navigator = { getGamepads: () => pads };
@@ -181,18 +188,32 @@ async function drain() {
 (async () => {
   PadTab();
   assert(beatCb && rafCb && leftStickMove);
+  // The renderer normally mounts this child component; mount it explicitly
+  // so its pointer-release and focus-loss handlers are exercised here.
+  PadStick({ x: 0, y: 0, onMove: leftStickMove });
 
   // 1. A quick press + release during an in-flight POST must deliver both.
   beatCb();
   assert.strictEqual(posted.length, 1);
   assert.strictEqual(posted[0].b, 0);
-  listeners.win.keydown({ code: 'KeyZ', preventDefault: () => {} });
-  listeners.win.keyup({ code: 'KeyZ', preventDefault: () => {} });
+  fire(listeners.win, 'keydown', { code: 'KeyZ', preventDefault: () => {} });
+  fire(listeners.win, 'keyup', { code: 'KeyZ', preventDefault: () => {} });
   await drain();
   assert.deepStrictEqual(
     posted.map(p => [p.seq, p.b]),
     [[1, 0], [2, PAD_BITS.cross], [3, 0]]
   );
+
+  // 1b. A held key must still release after focus moves into a form control.
+  posted.length = 0;
+  document.activeElement = { tagName: 'BODY' };
+  fire(listeners.win, 'keydown', { code: 'KeyZ', preventDefault: () => {} });
+  await drain();
+  document.activeElement = { tagName: 'SELECT' };
+  fire(listeners.win, 'keyup', { code: 'KeyZ', preventDefault: () => {} });
+  await drain();
+  assert.deepStrictEqual(posted.map(p => p.b), [PAD_BITS.cross, 0]);
+  document.activeElement = { tagName: 'BODY' };
 
   // 2. Stick-only moves during an in-flight POST coalesce into the tail.
   posted.length = 0;
@@ -206,11 +227,27 @@ async function drain() {
   leftStickMove(0, 0);
   await drain();
 
+  // 2b. Window blur releases a deflected on-screen stick.
+  posted.length = 0;
+  pads = [];
+  rafCb();
+  await drain();
+  leftStickMove(1, 0);
+  await drain();
+  assert.strictEqual(posted[posted.length - 1].lx, 255);
+  posted.length = 0;
+  fire(listeners.win, 'blur');
+  await drain();
+  assert.deepStrictEqual(
+    [posted[0].lx, posted[0].ly, posted[0].rx, posted[0].ry],
+    [0x80, 0x80, 0x80, 0x80]
+  );
+
   // 3. Window blur clears keyboard/screen but keeps visible gamepad; hidden tab clears gamepad too.
   posted.length = 0;
   pads = [{ id: 'pad0', buttons: [{ pressed: true }], axes: [1, 0, 0, 0] }];
   rafCb();
-  listeners.win.keydown({ code: 'KeyA', preventDefault: () => {} });
+  fire(listeners.win, 'keydown', { code: 'KeyA', preventDefault: () => {} });
   await drain();
   assert.deepStrictEqual(posted.map(p => [p.b, p.lx]), [
     [PAD_BITS.cross, 255],
@@ -219,7 +256,7 @@ async function drain() {
 
   posted.length = 0;
   document.hidden = false;
-  listeners.win.blur();
+  fire(listeners.win, 'blur');
   await drain();
   assert.strictEqual(posted.length, 1);
   assert.strictEqual(posted[0].b, PAD_BITS.cross);
@@ -227,7 +264,7 @@ async function drain() {
 
   posted.length = 0;
   document.hidden = true;
-  listeners.doc.visibilitychange();
+  fire(listeners.doc, 'visibilitychange');
   await drain();
   assert.strictEqual(posted.length, 1);
   assert.deepStrictEqual([posted[0].b, posted[0].lx, posted[0].ly, posted[0].rx, posted[0].ry], [0, 0x80, 0x80, 0x80, 0x80]);
