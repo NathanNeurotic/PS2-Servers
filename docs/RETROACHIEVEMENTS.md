@@ -25,6 +25,21 @@ file with a distinct `OPL-RA-xerabora-v2` name and refuses existing outputs.
 Copying it to a console is a separate user action. Artifact verification and
 host tests do not certify physical-console/gameplay behavior.
 
+## Network gamepad (experimental)
+
+The account page has a **PAD** tab (from xeRAbora 2.3.0). What you press there,
+with the mouse, the keyboard or a gamepad the browser sees, is pressed on the
+console's port 1, in the loader's menu and in the game. It needs a loader that
+listens for it with its own switch on: xeRAbora's OPL fork 2.3.0 or later, or a
+RiptOPL RetroAchievements build that has **RA network gamepad
+(experimental)**. Without one nothing happens; the tab says whether a console
+has been found.
+
+Only the bundled engine (the default) has the tab; the owned runtime does not.
+The account page listens on this PC only, so unlike upstream xeRAbora a phone
+cannot open it and be the controller, and there is no `--bind`. No rumble.
+Host-tested only; not yet tested with a real PS2.
+
 ## What the mode selector actually does
 
 **Console mode is not a desktop engine selector.** Both xeRAbora and Caduceus

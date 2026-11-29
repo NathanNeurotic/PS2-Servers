@@ -1119,6 +1119,33 @@ static int serve_settings(sock_t c, const char *req, const char *body, rc_client
         return 1;
     }
 
+    if (strncmp(req, "POST /pad", 9) == 0) {
+        /* The PAD tab's state (xeRAbora 2.3.0). Unlike upstream, this stays
+           behind the loopback-only POST check above: the account page
+           listens on loopback only. */
+        char f[16];
+        unsigned seq, buttons;
+        unsigned char axes[4];
+        static const char *names[4] = {"lx", "ly", "rx", "ry"};
+        int i, sent;
+
+        form_field(body, "seq", f, sizeof(f));
+        seq = (unsigned)strtoul(f, NULL, 10);
+        form_field(body, "b", f, sizeof(f));
+        buttons = (unsigned)strtoul(f, NULL, 10);
+        for (i = 0; i < 4; i++) {
+            long v;
+
+            form_field(body, names[i], f, sizeof(f));
+            v = f[0] != '\0' ? strtol(f, NULL, 10) : 0x80;
+            axes[i] = (unsigned char)(v < 0 ? 0 : v > 255 ? 255 : v);
+        }
+        sent = console_send_pad(seq, buttons, axes);
+        n = snprintf(out, sizeof(out), "{\"ok\":true,\"sent\":%s}", sent ? "true" : "false");
+        respond(c, "application/json; charset=utf-8", out, n);
+        return 1;
+    }
+
     if (strncmp(req, "POST /reset", 11) == 0) {
         int sent = console_send_reset();
 
