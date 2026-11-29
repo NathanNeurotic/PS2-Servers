@@ -8,6 +8,20 @@ Copyright (c) 2026 xerabora contributors, MIT licensed. The full notice is
 retained in that source file and `vendor/retroachievements/xerabora/client/LICENSE`.
 The owned evaluator build stages `LICENSE-xerabora.txt` alongside its binary.
 
+## xeRAbora network gamepad and its controller drawing
+
+The account page's PAD tab, the `POST /pad` request and the `RAJ1`/`RAM1`
+messages in `vendor/retroachievements/xerabora/client/src` are adapted from
+[hacan359/xerabora v2.3.0](https://github.com/hacan359/xerabora/tree/6e6bfc4eca9247c1d75ff84359ef8400993f7e7f).
+Copyright (c) 2026 xerabora contributors, MIT licensed.
+
+The controller drawing on that tab is xeRAbora's adaptation of
+["Dualshock3 Layout.svg" by Tokyoship](https://commons.wikimedia.org/wiki/File:Dualshock3_Layout.svg),
+licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+(labels and logos removed, greys lifted, cropped). The notice is
+`vendor/retroachievements/xerabora/client/ui/vendor/LICENSE.pad-art` and ships
+next to the engine.
+
 ## Okeanos86/neutrino (behavioral reference)
 
 The virtual CD CHD layout and interoperability behavior were informed by the

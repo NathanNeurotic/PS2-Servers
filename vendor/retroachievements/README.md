@@ -25,6 +25,15 @@ list, pointer chains through Remember/Recall, the 512-chain (PS2) and 256-chain
 (PS1) ceilings for RAN2, and answering only the console while it takes its
 list. RANL output keeps the 128-chain ceiling that RANL consoles accept.
 
+The xeRAbora 2.3.0 network gamepad is adapted from the `xerabora-2.3-client`
+revision: the account page's experimental PAD tab (on-screen pad, keyboard or a
+gamepad the browser sees), `POST /pad`, the `RAJ1` state sent to the console on
+every change and every 250 ms, and the menu's `RAM1` hello that tells the
+engine where the console is. Unlike upstream, `POST /pad` stays loopback-only
+and there is no `--bind`: the account page here listens on loopback only, so a
+phone on the page is not a controller. The controller drawing is CC BY 3.0
+(Tokyoship, via xeRAbora); see `xerabora/client/ui/vendor/LICENSE.pad-art`.
+
 Local xeRAbora changes:
 
 - Selectable RANL/RAN2 watch serialization with the v2 indexed/constant-base
