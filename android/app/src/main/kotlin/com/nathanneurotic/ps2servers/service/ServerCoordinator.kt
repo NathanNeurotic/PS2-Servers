@@ -443,25 +443,38 @@ class ServerCoordinator(
         throw IOException("Select a Games Folder (SAF) or fallback directory first.")
     }
 
-    fun configuredDirectPath(serverKey: String? = null): String? = synchronized(lock) {
+    fun configuredDirectPaths(serverKey: String? = null): List<String> = synchronized(lock) {
+        val out = ArrayList<String>()
+        if (serverKey == "udpbd" &&
+            LauncherConfig.asString(config["android_udpbd_mode"], "virtual_exfat") == "image_file"
+        ) {
+            if (LauncherConfig.asString(config["android_udpbd_image_uri"]).trim().isEmpty()) {
+                val img = LauncherConfig.asString(LauncherConfig.serverMap(config, "udpbd")["image_file"]).trim()
+                if (img.isNotEmpty()) out.add(img)
+            }
+            return@synchronized out
+        }
+        if (serverKey == "udpfs") {
+            val blk = LauncherConfig.asString(LauncherConfig.serverMap(config, "udpfs")["block_device"]).trim()
+            if (blk.isNotEmpty()) out.add(blk)
+        }
         if (serverKey != null) {
             val map = LauncherConfig.serverMap(config, serverKey)
             val overrideDir = LauncherConfig.asString(map[folderKeyFor(serverKey)]).trim()
-            if (overrideDir.isNotEmpty()) return@synchronized overrideDir
+            if (overrideDir.isNotEmpty()) {
+                out.add(overrideDir)
+                return@synchronized out
+            }
         }
-        if (LauncherConfig.asString(config["android_saf_tree_uri"]).trim().isNotEmpty()) {
-            return@synchronized null
+        if (LauncherConfig.asString(config["android_saf_tree_uri"]).trim().isEmpty()) {
+            val fallback = LauncherConfig.asString(config["android_fallback_path"]).trim()
+            if (fallback.isNotEmpty()) out.add(fallback)
         }
-        val fallback = LauncherConfig.asString(config["android_fallback_path"]).trim()
-        if (fallback.isNotEmpty()) return@synchronized fallback
-        if (serverKey == "udpbd" &&
-            LauncherConfig.asString(config["android_udpbd_mode"], "virtual_exfat") == "image_file" &&
-            LauncherConfig.asString(config["android_udpbd_image_uri"]).trim().isEmpty()
-        ) {
-            return@synchronized LauncherConfig.asString(config["android_udpbd_image_path"]).trim().ifEmpty { null }
-        }
-        null
+        out
     }
+
+    fun configuredDirectPath(serverKey: String? = null): String? =
+        configuredDirectPaths(serverKey).firstOrNull()
 
     fun startServer(serverKey: String): ServerStatusSnapshot {
         require(serverKey in LauncherConfig.SERVER_KEYS) { "Unknown server key: $serverKey" }

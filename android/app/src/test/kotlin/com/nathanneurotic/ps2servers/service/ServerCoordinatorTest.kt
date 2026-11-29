@@ -288,4 +288,25 @@ class ServerCoordinatorTest {
         assertFalse(restarted.running)
         assertFalse(coordinator.isAnyRunning())
     }
+
+    @Test
+    fun configuredDirectPathsHandlesUdpbdImageFileAndUdpfsBlockDevice() {
+        val configFile = File(tempFolder.root, "launcher.json")
+        val coordinator = ServerCoordinator(configFile = configFile, safBridge = null)
+        coordinator.updateTopLevel("android_saf_tree_uri", "content://example/tree")
+        coordinator.updateTopLevel("android_udpbd_mode", "image_file")
+        coordinator.updateTopLevel("android_udpbd_image_uri", "")
+        coordinator.updateServerSetting("udpbd", "image_file", "/sdcard/PS2/disk.iso")
+
+        assertEquals(listOf("/sdcard/PS2/disk.iso"), coordinator.configuredDirectPaths("udpbd"))
+        assertEquals("/sdcard/PS2/disk.iso", coordinator.configuredDirectPath("udpbd"))
+
+        coordinator.updateTopLevel("android_udpbd_image_uri", "content://example/doc")
+        assertEquals(emptyList<String>(), coordinator.configuredDirectPaths("udpbd"))
+        assertEquals(null, coordinator.configuredDirectPath("udpbd"))
+
+        coordinator.updateServerSetting("udpfs", "block_device", "/sdcard/PS2/udpfs.img")
+        assertEquals(listOf("/sdcard/PS2/udpfs.img"), coordinator.configuredDirectPaths("udpfs"))
+        assertEquals("/sdcard/PS2/udpfs.img", coordinator.configuredDirectPath("udpfs"))
+    }
 }

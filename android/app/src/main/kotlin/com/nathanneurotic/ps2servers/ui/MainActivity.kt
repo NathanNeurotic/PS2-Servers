@@ -64,6 +64,12 @@ import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        private const val STATE_PENDING_STORAGE_OP = "pending_storage_op"
+        private const val STORAGE_OP_CHECK_FOLDER = "check_folder"
+        private const val STORAGE_OP_START_PREFIX = "start:"
+    }
+
     private enum class Page(val subtitle: String, val navMenuId: Int?) {
         SERVERS("Game Servers", R.id.nav_servers),
         NETWORK("Network & Mobile Data", R.id.nav_network),
@@ -132,8 +138,7 @@ class MainActivity : AppCompatActivity() {
     private val expandedServerSettings = HashSet<String>()
     private val cardViews = LinkedHashMap<String, CardRefs>()
     private val pendingServiceActions = ArrayList<PendingServiceCommand>()
-    private var pendingStorageCallback: (() -> Unit)? = null
-    private var pendingStorageDenialCallback: (() -> Unit)? = null
+    private var pendingStorageOp: String? = null
     private var updatingUi = false
     private var selectedRiptoplKey = "smbv1"
 
@@ -215,15 +220,9 @@ class MainActivity : AppCompatActivity() {
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        val ready = pendingStorageCallback
-        val denied = pendingStorageDenialCallback
-        pendingStorageCallback = null
-        pendingStorageDenialCallback = null
-        if (results.values.all { it }) {
-            ready?.invoke()
-        } else {
-            denied?.invoke()
-        }
+        val op = pendingStorageOp ?: return@registerForActivityResult
+        pendingStorageOp = null
+        handleStorageOpResult(op, granted = results.isNotEmpty() && results.values.all { it })
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -240,6 +239,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingStorageOp = savedInstanceState?.getString(STATE_PENDING_STORAGE_OP)
         setContentView(R.layout.activity_main)
 
         localCoordinator = ServerCoordinator(
@@ -283,6 +283,13 @@ class MainActivity : AppCompatActivity() {
         bindService(bindIntent, serviceConnection, Context.BIND_AUTO_CREATE)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (pendingStorageOp != null) {
+            outState.putString(STATE_PENDING_STORAGE_OP, pendingStorageOp)
+        }
+    }
+
     override fun onDestroy() {
         localCoordinator.removeListener(serviceListener)
         serverService?.coordinator?.removeListener(serviceListener)
@@ -293,8 +300,9 @@ class MainActivity : AppCompatActivity() {
                 Ps2ServerService.discardPendingStart()
             }
         }
-        pendingStorageCallback = null
-        pendingStorageDenialCallback = null
+        if (isFinishing) {
+            pendingStorageOp = null
+        }
         if (serviceBound) {
             unbindService(serviceConnection)
             serviceBound = false
@@ -632,21 +640,11 @@ class MainActivity : AppCompatActivity() {
             val path = fallbackPathInput.text.toString().trim()
             coordinator.updateTopLevel("android_fallback_path", path)
             val hasSaf = LauncherConfig.asString(coordinator.snapshotConfig()["android_saf_tree_uri"]).trim().isNotEmpty()
-            val directPath = if (hasSaf || path.isEmpty()) null else path
+            val directPaths = if (hasSaf || path.isEmpty()) emptyList() else listOf(path)
             ensureLegacyStoragePermissionsIfNeeded(
-                directPath = directPath,
-                onDenial = {
-                    val deniedMsg = "Storage permission denied for direct path: $path"
-                    coordinator.appendLog("Folder check -> $deniedMsg")
-                    Toast.makeText(this, deniedMsg, Toast.LENGTH_LONG).show()
-                    refreshUi()
-                }
-            ) {
-                val status = coordinator.describeActiveRoot()
-                coordinator.appendLog("Folder check -> $status")
-                Toast.makeText(this, status, Toast.LENGTH_SHORT).show()
-                refreshUi()
-            }
+                directPaths = directPaths,
+                opToken = STORAGE_OP_CHECK_FOLDER
+            )
         }
         fallbackPathInput.addTextChangedListener(SimpleAfterTextWatcher { text ->
             if (!updatingUi) {
@@ -1373,42 +1371,69 @@ class MainActivity : AppCompatActivity() {
         return row
     }
 
-    private fun toggleServer(serverKey: String, turnOn: Boolean) {
-        val runDispatch: () -> Unit = {
-            dispatchToService(promoteFirst = turnOn) { svc ->
-                try {
-                    if (turnOn) {
-                        svc.startServer(serverKey)
-                    } else {
-                        svc.stopServer(serverKey)
-                    }
-                } catch (e: Exception) {
-                    val msg = "${ServerCoordinator.displayNameFor(serverKey)}: ${e.message ?: e::class.java.simpleName}"
-                    svc.coordinator.appendLog("Start error -> $msg")
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                            refreshUi()
-                        }
+    private fun dispatchStartOrStopServer(serverKey: String, turnOn: Boolean) {
+        dispatchToService(promoteFirst = turnOn) { svc ->
+            try {
+                if (turnOn) {
+                    svc.startServer(serverKey)
+                } else {
+                    svc.stopServer(serverKey)
+                }
+            } catch (e: Exception) {
+                val msg = "${ServerCoordinator.displayNameFor(serverKey)}: ${e.message ?: e::class.java.simpleName}"
+                svc.coordinator.appendLog("Start error -> $msg")
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                        refreshUi()
                     }
                 }
             }
         }
+    }
+
+    private fun toggleServer(serverKey: String, turnOn: Boolean) {
         if (!turnOn) {
-            runDispatch()
+            dispatchStartOrStopServer(serverKey, turnOn = false)
             return
         }
-        val directPath = coordinator.configuredDirectPath(serverKey)
+        val directPaths = coordinator.configuredDirectPaths(serverKey)
         ensureLegacyStoragePermissionsIfNeeded(
-            directPath = directPath,
-            onDenial = {
-                val msg = "${ServerCoordinator.displayNameFor(serverKey)}: storage permission denied for $directPath"
-                coordinator.appendLog("Start error -> $msg")
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                refreshUi()
-            },
-            onReady = runDispatch
+            directPaths = directPaths,
+            opToken = "$STORAGE_OP_START_PREFIX$serverKey"
         )
+    }
+
+    private fun handleStorageOpResult(op: String, granted: Boolean) {
+        when {
+            op == STORAGE_OP_CHECK_FOLDER -> {
+                if (granted) {
+                    val status = coordinator.describeActiveRoot()
+                    coordinator.appendLog("Folder check -> $status")
+                    Toast.makeText(this, status, Toast.LENGTH_SHORT).show()
+                    refreshUi()
+                } else {
+                    val path = LauncherConfig.asString(coordinator.snapshotConfig()["android_fallback_path"]).trim()
+                    val deniedMsg = "Storage permission denied for direct path: $path"
+                    coordinator.appendLog("Folder check -> $deniedMsg")
+                    Toast.makeText(this, deniedMsg, Toast.LENGTH_LONG).show()
+                    refreshUi()
+                }
+            }
+            op.startsWith(STORAGE_OP_START_PREFIX) -> {
+                val serverKey = op.removePrefix(STORAGE_OP_START_PREFIX)
+                if (serverKey !in LauncherConfig.SERVER_KEYS) return
+                if (granted) {
+                    dispatchStartOrStopServer(serverKey, turnOn = true)
+                } else {
+                    val paths = coordinator.configuredDirectPaths(serverKey).joinToString(", ")
+                    val msg = "${ServerCoordinator.displayNameFor(serverKey)}: storage permission denied for $paths"
+                    coordinator.appendLog("Start error -> $msg")
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    refreshUi()
+                }
+            }
+        }
     }
 
     private fun isAppPrivateStoragePath(path: String): Boolean {
@@ -1430,16 +1455,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureLegacyStoragePermissionsIfNeeded(
-        directPath: String?,
-        onDenial: (() -> Unit)? = null,
-        onReady: () -> Unit
+        directPaths: List<String>,
+        opToken: String
     ) {
-        if (directPath.isNullOrBlank() ||
+        val externalPaths = directPaths.filter { it.isNotBlank() && !isAppPrivateStoragePath(it) }
+        if (externalPaths.isEmpty() ||
             Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
-            Build.VERSION.SDK_INT > Build.VERSION_CODES.S_V2 ||
-            isAppPrivateStoragePath(directPath)
+            Build.VERSION.SDK_INT > Build.VERSION_CODES.S_V2
         ) {
-            onReady()
+            handleStorageOpResult(opToken, granted = true)
             return
         }
         val needed = ArrayList<String>()
@@ -1455,10 +1479,9 @@ class MainActivity : AppCompatActivity() {
             needed.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
         if (needed.isEmpty()) {
-            onReady()
+            handleStorageOpResult(opToken, granted = true)
         } else {
-            pendingStorageCallback = onReady
-            pendingStorageDenialCallback = onDenial
+            pendingStorageOp = opToken
             storagePermissionLauncher.launch(needed.toTypedArray())
         }
     }

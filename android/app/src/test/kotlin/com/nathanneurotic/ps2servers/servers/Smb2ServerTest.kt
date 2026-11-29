@@ -3,6 +3,7 @@ package com.nathanneurotic.ps2servers.servers
 import com.nathanneurotic.ps2servers.vfs.FileVfsRoot
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -430,6 +431,114 @@ class Smb2ServerTest {
                 val negResp = sendSmb2(okSock.getOutputStream(), okSock.getInputStream(), Smb2ServerEngine.CMD_NEGOTIATE, 0L, 0, 0L, negBody, null, Smb2ServerEngine.DIALECT_302)
                 assertEquals(0, headerStatus(negResp))
             }
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun smb2DeleteOnCloseDeletesFileWhenDisconnectedWithoutClose() {
+        val shareDir = tmp.newFolder("games_delete_on_close")
+        val targetFile = File(shareDir, "temp_doc.bin")
+        val server = Smb2ServerEngine(
+            vfs = FileVfsRoot(shareDir, isReadOnly = false),
+            key = "smbv2",
+            ceiling = Smb2ServerEngine.DIALECT_210,
+            shareName = "games",
+            port = 0,
+            bindIp = "127.0.0.1",
+            username = "ps2",
+            password = "secret",
+            openShare = false,
+            readOnly = false
+        )
+        server.start()
+        try {
+            Socket("127.0.0.1", server.actualPort).use { sock ->
+                sock.soTimeout = 3000
+                val out = sock.getOutputStream()
+                val inp = sock.getInputStream()
+                var msgId = 0L
+                val dialect = Smb2ServerEngine.DIALECT_210
+
+                val negBody = ByteBuffer.allocate(36 + 2).order(ByteOrder.LITTLE_ENDIAN)
+                    .putShort(36).putShort(1).putShort(1).putShort(0).putInt(0x04)
+                    .put(ByteArray(16) { 0x71 }).putLong(0L).putShort(dialect.toShort()).array()
+                assertEquals(0, headerStatus(sendSmb2(out, inp, Smb2ServerEngine.CMD_NEGOTIATE, msgId++, 0, 0L, negBody, null, dialect)))
+
+                val ntlmType1 = "NTLMSSP\u0000".toByteArray(Charsets.US_ASCII) +
+                    ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+                        .putInt(1).putInt(0x60088205.toInt()).putInt(0).putInt(0).putInt(0).putInt(0).array()
+                val ss1Body = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+                    .putShort(25).put(0).put(0x03).putInt(0).putInt(0).putShort(88).putShort(ntlmType1.size.toShort()).putLong(0L).array() + ntlmType1
+                val ss1Resp = sendSmb2(out, inp, Smb2ServerEngine.CMD_SESSION_SETUP, msgId++, 0, 0L, ss1Body, null, dialect)
+                assertEquals(Smb2ServerEngine.STATUS_MORE_PROCESSING_REQUIRED, headerStatus(ss1Resp))
+                val sid = ByteBuffer.wrap(ss1Resp, 40, 8).order(ByteOrder.LITTLE_ENDIAN).long
+                val cBufOff = ByteBuffer.wrap(ss1Resp, 64 + 4, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+                val cBufLen = ByteBuffer.wrap(ss1Resp, 64 + 6, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+                val chalMsg = ss1Resp.copyOfRange(cBufOff, cBufOff + cBufLen)
+                val serverChal = chalMsg.copyOfRange(24, 32)
+                val tiLen = ByteBuffer.wrap(chalMsg, 40, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+                val tiOff = ByteBuffer.wrap(chalMsg, 44, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                val targetInfo = chalMsg.copyOfRange(tiOff, tiOff + tiLen)
+
+                val clientChal = ByteArray(8) { 0x44 }
+                val blob = byteArrayOf(1, 1, 0, 0, 0, 0, 0, 0) + ByteArray(8) + clientChal + ByteArray(4) + targetInfo + ByteArray(4)
+                val ntowf = Smb2Crypto.ntowfv2("secret", "ps2", "")
+                val proof = Smb2Crypto.hmacMd5(ntowf, serverChal + blob)
+                val ntResp = proof + blob
+                val sessionKey = Smb2Crypto.hmacMd5(ntowf, proof)
+                val userUtf16 = "ps2".toByteArray(Charsets.UTF_16LE)
+                val payStart = 64
+                val ntOff = payStart + userUtf16.size
+                val ntlmType3 = ByteBuffer.allocate(64 + userUtf16.size + ntResp.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    put("NTLMSSP\u0000".toByteArray(Charsets.US_ASCII))
+                    putInt(3)
+                    putShort(0); putShort(0); putInt(payStart)
+                    putShort(ntResp.size.toShort()); putShort(ntResp.size.toShort()); putInt(ntOff)
+                    putShort(0); putShort(0); putInt(payStart)
+                    putShort(userUtf16.size.toShort()); putShort(userUtf16.size.toShort()); putInt(payStart)
+                    putShort(0); putShort(0); putInt(payStart)
+                    putShort(0); putShort(0); putInt(payStart)
+                    putInt(0x00080201)
+                    put(userUtf16)
+                    put(ntResp)
+                }.array()
+                val ss2Body = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+                    .putShort(25).put(0).put(0x03).putInt(0).putInt(0).putShort(88).putShort(ntlmType3.size.toShort()).putLong(0L).array() + ntlmType3
+                val ss2Resp = sendSmb2(out, inp, Smb2ServerEngine.CMD_SESSION_SETUP, msgId++, 0, sid, ss2Body, null, dialect)
+                assertEquals(0, headerStatus(ss2Resp))
+                val signKey = Smb2Crypto.signingKey(sessionKey, dialect)
+
+                val unc = "\\\\127.0.0.1\\games".toByteArray(Charsets.UTF_16LE)
+                val tcBody = ByteBuffer.allocate(8 + unc.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 9); putShort(4, (64 + 8).toShort()); putShort(6, unc.size.toShort()); position(8); put(unc)
+                }.array()
+                val tcResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_TREE_CONNECT, msgId++, 0, sid, tcBody, signKey, dialect)
+                assertEquals(0, headerStatus(tcResp))
+                val tid = ByteBuffer.wrap(tcResp, 36, 4).order(ByteOrder.LITTLE_ENDIAN).int
+
+                val nameBytes = "temp_doc.bin".toByteArray(Charsets.UTF_16LE)
+                val createBody = ByteBuffer.allocate(56 + nameBytes.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 57)
+                    putInt(24, 0x0013019F)
+                    putInt(36, 2) // FILE_CREATE
+                    putInt(40, 0x00001000) // FILE_DELETE_ON_CLOSE
+                    putShort(44, (64 + 56).toShort())
+                    putShort(46, nameBytes.size.toShort())
+                    position(56)
+                    put(nameBytes)
+                }.array()
+                val createResp = sendSmb2(out, inp, Smb2ServerEngine.CMD_CREATE, msgId++, tid, sid, createBody, signKey, dialect)
+                assertEquals(0, headerStatus(createResp))
+                assertTrue(targetFile.isFile)
+            }
+
+            val deadline = System.currentTimeMillis() + 2000L
+            while (targetFile.exists() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(25L)
+            }
+            assertFalse("FILE_DELETE_ON_CLOSE must delete file when socket disconnects without CMD_CLOSE", targetFile.exists())
         } finally {
             server.stop()
         }

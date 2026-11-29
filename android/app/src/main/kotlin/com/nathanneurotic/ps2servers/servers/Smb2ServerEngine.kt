@@ -14,6 +14,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
@@ -101,6 +102,7 @@ class Smb2ServerEngine(
         const val MAX_CONNECTIONS = 32
         const val MAX_FRAME_SIZE = MAX_WRITE + 65536
         const val FRAME_BODY_TIMEOUT_MS = 30_000
+        const val UNAUTH_TIMEOUT_MS = 30_000
     }
 
     override val displayName: String = if (ceiling >= DIALECT_300) "SMBv3" else "SMBv2"
@@ -167,6 +169,7 @@ class Smb2ServerEngine(
         var dialect: Int = 0
         var sessionId: Long = 0L
         var authenticated = false
+        var unauthSinceMs: Long = System.currentTimeMillis()
         var challenge: ByteArray? = null
         var ntlmNeg: ByteArray? = null
         var ntlmChal: ByteArray? = null
@@ -199,8 +202,18 @@ class Smb2ServerEngine(
         }
 
         fun closeAll() {
-            for (h in handles.values) h.close()
+            for (h in handles.values) releaseAndMaybeDelete(h)
             handles.clear()
+        }
+    }
+
+    private fun releaseAndMaybeDelete(h: HandleState) {
+        h.close()
+        if (h.deleteOnClose && !h.isIpc && !effectiveReadOnly) {
+            try {
+                if (h.isDir) vfs.deleteDirectory(h.relPath) else vfs.deleteFile(h.relPath)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -322,13 +335,14 @@ class Smb2ServerEngine(
             sock.tcpNoDelay = true
             val inp = BufferedInputStream(sock.getInputStream(), 32768)
             while (running.get()) {
-                val msg = readNetbios(sock, inp) ?: break
+                val msg = readNetbios(conn, inp) ?: break
                 if (msg.isEmpty()) continue
                 dispatchAll(conn, msg)
                 if (conn.terminate) break
             }
         } catch (_: EOFException) {
         } catch (_: SocketException) {
+        } catch (_: SocketTimeoutException) {
         } catch (e: Exception) {
             if (running.get() && verbose) log("$displayName client error: ${e.message}")
         } finally {
@@ -341,10 +355,19 @@ class Smb2ServerEngine(
         }
     }
 
-    private fun readNetbios(sock: Socket, inp: BufferedInputStream): ByteArray? {
+    private fun readNetbios(conn: ConnState, inp: BufferedInputStream): ByteArray? {
+        val sock = conn.sock
+        val unauthRemMs = if (conn.authenticated) {
+            0
+        } else {
+            val rem = (conn.unauthSinceMs + UNAUTH_TIMEOUT_MS) - System.currentTimeMillis()
+            if (rem <= 0L) return null
+            rem.coerceAtMost(UNAUTH_TIMEOUT_MS.toLong()).toInt()
+        }
+        sock.soTimeout = unauthRemMs
         val first = inp.read()
         if (first < 0) return null
-        sock.soTimeout = FRAME_BODY_TIMEOUT_MS
+        sock.soTimeout = if (conn.authenticated) FRAME_BODY_TIMEOUT_MS else minOf(unauthRemMs, FRAME_BODY_TIMEOUT_MS)
         try {
             val rest = readExact(inp, 3) ?: return null
             val hdr = byteArrayOf(first.toByte(), rest[0], rest[1], rest[2])
@@ -359,7 +382,13 @@ class Smb2ServerEngine(
             return readBoundedPayload(inp, len)
         } finally {
             try {
-                sock.soTimeout = 0
+                sock.soTimeout = if (conn.authenticated) {
+                    0
+                } else {
+                    ((conn.unauthSinceMs + UNAUTH_TIMEOUT_MS) - System.currentTimeMillis())
+                        .coerceIn(1L, UNAUTH_TIMEOUT_MS.toLong())
+                        .toInt()
+                }
             } catch (_: Exception) {
             }
         }
@@ -539,6 +568,7 @@ class Smb2ServerEngine(
                 CMD_LOGOFF -> {
                     conn.closeAll()
                     conn.authenticated = false
+                    conn.unauthSinceMs = System.currentTimeMillis()
                     conn.trees.clear()
                     conn.challenge = null
                     conn.ntlmNeg = null
@@ -812,11 +842,8 @@ class Smb2ServerEngine(
         val flags = bb.getShort(2).toInt() and 0xFFFF
         val h = conn.resolveHandle(body.copyOfRange(8, 24))
         val entry = if (!h.isIpc) vfs.stat(h.relPath) else null
-        h.close()
         conn.handles.remove(h.fileId)
-        if (h.deleteOnClose && !h.isIpc) {
-            if (h.isDir) vfs.deleteDirectory(h.relPath) else vfs.deleteFile(h.relPath)
-        }
+        releaseAndMaybeDelete(h)
         val out = ByteBuffer.allocate(60).order(ByteOrder.LITTLE_ENDIAN)
         if ((flags and 0x0001) != 0 && entry != null) {
             val ft = Smbv1ServerEngine.toFiletime(entry.lastModifiedMs)

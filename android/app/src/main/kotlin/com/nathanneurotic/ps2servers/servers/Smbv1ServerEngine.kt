@@ -16,6 +16,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -117,6 +118,7 @@ class Smbv1ServerEngine(
         const val MAX_CONNECTIONS = 32
         const val MAX_FRAME_SIZE = 262_144
         const val FRAME_BODY_TIMEOUT_MS = 30_000
+        const val UNAUTH_TIMEOUT_MS = 30_000
 
         private val PRE_LOGON_COMMANDS = setOf(
             SMB_COM_NEGOTIATE,
@@ -192,6 +194,9 @@ class Smbv1ServerEngine(
         val files = ConcurrentHashMap<Int, OpenFile>()
         val searches = HashMap<Int, SearchState>()
         var loggedOn = false
+        var unauthSinceMs: Long = System.currentTimeMillis()
+
+        fun isSessionEstablished(): Boolean = loggedOn || (!requireAuth && trees.isNotEmpty())
 
         fun allocFid(): Int {
             nextFid = (nextFid + 1) and 0xFFFF
@@ -355,7 +360,7 @@ class Smbv1ServerEngine(
             val inp = BufferedInputStream(sock.getInputStream(), 16384)
             val out = sock.getOutputStream()
             while (running.get()) {
-                val msg = readNetbiosMessage(sock, inp) ?: break
+                val msg = readNetbiosMessage(conn, inp) ?: break
                 if (msg.isEmpty()) continue
                 if (msg.size < 33 || !msg.copyOfRange(0, 4).contentEquals(SMB_MAGIC)) continue
                 val r = ParsedReq(msg)
@@ -367,6 +372,7 @@ class Smbv1ServerEngine(
             }
         } catch (_: EOFException) {
         } catch (_: SocketException) {
+        } catch (_: SocketTimeoutException) {
         } catch (e: Exception) {
             if (running.get() && verbose) log("SMBv1 client error: ${e.message}")
         } finally {
@@ -379,10 +385,20 @@ class Smbv1ServerEngine(
         }
     }
 
-    private fun readNetbiosMessage(sock: Socket, inp: BufferedInputStream): ByteArray? {
+    private fun readNetbiosMessage(conn: ConnState, inp: BufferedInputStream): ByteArray? {
+        val sock = conn.sock
+        val established = conn.isSessionEstablished()
+        val unauthRemMs = if (established) {
+            0
+        } else {
+            val rem = (conn.unauthSinceMs + UNAUTH_TIMEOUT_MS) - System.currentTimeMillis()
+            if (rem <= 0L) return null
+            rem.coerceAtMost(UNAUTH_TIMEOUT_MS.toLong()).toInt()
+        }
+        sock.soTimeout = unauthRemMs
         val first = inp.read()
         if (first < 0) return null
-        sock.soTimeout = FRAME_BODY_TIMEOUT_MS
+        sock.soTimeout = if (established) FRAME_BODY_TIMEOUT_MS else minOf(unauthRemMs, FRAME_BODY_TIMEOUT_MS)
         try {
             val rest = readExact(inp, 3) ?: return null
             val hdr = byteArrayOf(first.toByte(), rest[0], rest[1], rest[2])
@@ -399,7 +415,13 @@ class Smbv1ServerEngine(
             return readBoundedPayload(inp, len)
         } finally {
             try {
-                sock.soTimeout = 0
+                sock.soTimeout = if (conn.isSessionEstablished()) {
+                    0
+                } else {
+                    ((conn.unauthSinceMs + UNAUTH_TIMEOUT_MS) - System.currentTimeMillis())
+                        .coerceIn(1L, UNAUTH_TIMEOUT_MS.toLong())
+                        .toInt()
+                }
             } catch (_: Exception) {
             }
         }
@@ -493,10 +515,12 @@ class Smbv1ServerEngine(
             }
             SMB_COM_TREE_DISCONNECT -> {
                 conn.trees.remove(r.tid)
+                if (!conn.isSessionEstablished()) conn.unauthSinceMs = System.currentTimeMillis()
                 Triple(STATUS_SUCCESS, ByteArray(0), ByteArray(0))
             }
             SMB_COM_LOGOFF_ANDX -> {
                 conn.loggedOn = false
+                if (!conn.isSessionEstablished()) conn.unauthSinceMs = System.currentTimeMillis()
                 val p = byteArrayOf(SMB_COM_NONE.toByte(), 0, 0, 0)
                 Triple(STATUS_SUCCESS, p, ByteArray(0))
             }
