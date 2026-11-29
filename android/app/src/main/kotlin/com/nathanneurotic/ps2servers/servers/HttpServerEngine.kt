@@ -67,6 +67,8 @@ class HttpServerEngine(
         const val RECURSIVE_MAX_DIRS = 2000
         const val RESCAN_INTERVAL_MS = 5000L
         const val MAX_CONNECTIONS = 64
+        const val MAX_HEADER_COUNT = 64
+        const val MAX_HEADER_TOTAL_BYTES = 32_768
 
         private val RAW_EXTENSIONS = setOf(".iso", ".zso", ".ziso")
         private val STARTUP_RE = Regex("""^([A-Za-z]{4}_\d{3}\.\d{2})\.(.+)$""")
@@ -244,9 +246,21 @@ class HttpServerEngine(
                 val version = parts[2].uppercase(Locale.US)
 
                 val headers = HashMap<String, String>()
+                var totalHeaderBytes = requestLine.length
+                var headersExceeded = false
+                var eofInHeaders = false
                 while (true) {
-                    val line = readAsciiLine(input) ?: break
+                    val line = readAsciiLine(input)
+                    if (line == null) {
+                        eofInHeaders = true
+                        break
+                    }
                     if (line.isEmpty()) break
+                    totalHeaderBytes += line.length
+                    if (headers.size >= MAX_HEADER_COUNT || totalHeaderBytes > MAX_HEADER_TOTAL_BYTES) {
+                        headersExceeded = true
+                        break
+                    }
                     val colon = line.indexOf(':')
                     if (colon > 0) {
                         val name = line.substring(0, colon).trim().lowercase(Locale.US)
@@ -254,6 +268,11 @@ class HttpServerEngine(
                         headers[name] = value
                     }
                 }
+                if (headersExceeded) {
+                    sendShort(out, 431, "Request Header Fields Too Large", sendBody = true, close = true)
+                    break
+                }
+                if (eofInHeaders) break
 
                 val connHdr = headers["connection"]?.lowercase(Locale.US)
                 val closeConn = if (version == "HTTP/1.0") connHdr != "keep-alive" else connHdr == "close"

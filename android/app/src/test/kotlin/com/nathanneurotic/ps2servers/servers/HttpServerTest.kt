@@ -169,6 +169,36 @@ class HttpServerTest {
         }
     }
 
+    @Test
+    fun rejectsExcessiveRequestHeadersWith431AndCloses() {
+        val shareDir = tmp.newFolder("games_headers")
+        File(shareDir, "DVD").mkdirs()
+        val server = HttpServerEngine(
+            vfs = FileVfsRoot(shareDir, isReadOnly = true),
+            port = 0,
+            bindIp = "127.0.0.1"
+        )
+        server.start()
+        try {
+            Socket("127.0.0.1", server.actualPort).use { sock ->
+                sock.soTimeout = 2000
+                val out = sock.getOutputStream()
+                val inp = sock.getInputStream()
+                val sb = StringBuilder("GET /games.csv HTTP/1.1\r\nHost: 127.0.0.1\r\n")
+                for (i in 0 until HttpServerEngine.MAX_HEADER_COUNT + 5) {
+                    sb.append("X-Header-$i: value\r\n")
+                }
+                sb.append("\r\n")
+                out.write(sb.toString().toByteArray())
+                out.flush()
+                val (hdr, _) = readHttpResponse(inp)
+                assertTrue("Expected 431 response, got: $hdr", hdr.startsWith("HTTP/1.1 431"))
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
     private fun readHttpResponse(inp: InputStream): Pair<String, ByteArray> {
         val hdrBuf = ByteArrayOutputStream()
         var state = 0

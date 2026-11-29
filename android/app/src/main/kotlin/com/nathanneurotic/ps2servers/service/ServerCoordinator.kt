@@ -476,12 +476,33 @@ class ServerCoordinator(
     fun configuredDirectPath(serverKey: String? = null): String? =
         configuredDirectPaths(serverKey).firstOrNull()
 
-    fun startServer(serverKey: String): ServerStatusSnapshot {
+    fun startServer(serverKey: String): ServerStatusSnapshot =
+        startServerInternal(serverKey, expectedStopAllGen = null)
+
+    private fun startServerInternal(serverKey: String, expectedStopAllGen: Long? = null): ServerStatusSnapshot {
         require(serverKey in LauncherConfig.SERVER_KEYS) { "Unknown server key: $serverKey" }
-        val startAllGen = synchronized(lock) { stopAllGen }
+        val startAllGen = synchronized(lock) {
+            if (expectedStopAllGen != null && stopAllGen != expectedStopAllGen) {
+                return ServerStatusSnapshot(
+                    key = serverKey,
+                    displayName = displayNameFor(serverKey),
+                    running = false,
+                    boundPort = null
+                )
+            }
+            expectedStopAllGen ?: stopAllGen
+        }
         stopServer(serverKey)
 
         val (settings, topCfg, _, startServerGen) = synchronized(lock) {
+            if (stopAllGen != startAllGen) {
+                return ServerStatusSnapshot(
+                    key = serverKey,
+                    displayName = displayNameFor(serverKey),
+                    running = false,
+                    boundPort = null
+                )
+            }
             Tuple4(
                 copyConfigMap(LauncherConfig.serverMap(config, serverKey)),
                 copyConfigMap(config),
@@ -611,17 +632,25 @@ class ServerCoordinator(
     }
 
     fun restoreLastActive(): List<String> {
-        val (autostart, lastKeys) = synchronized(lock) {
+        val (autostart, lastKeys, batchStopGen) = synchronized(lock) {
             val auto = LauncherConfig.asBool(config["autostart_last_config"], false)
             val raw = config["last_active_servers"] as? List<*> ?: emptyList<Any?>()
-            auto to raw.mapNotNull { it?.toString() }.filter { it in LauncherConfig.SERVER_KEYS }
+            Triple(
+                auto,
+                raw.mapNotNull { it?.toString() }.filter { it in LauncherConfig.SERVER_KEYS },
+                stopAllGen
+            )
         }
         if (!autostart || lastKeys.isEmpty()) return emptyList()
         val errors = mutableListOf<String>()
         for (key in lastKeys) {
+            if (Thread.currentThread().isInterrupted || synchronized(lock) { stopAllGen != batchStopGen }) {
+                break
+            }
             try {
-                startServer(key)
+                startServerInternal(key, expectedStopAllGen = batchStopGen)
             } catch (e: Exception) {
+                if (synchronized(lock) { stopAllGen != batchStopGen }) break
                 val msg = "${displayNameFor(key)}: ${e.message ?: e::class.java.simpleName}"
                 errors.add(msg)
                 appendLog("Autostart failed for $msg")

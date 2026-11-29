@@ -17,6 +17,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
@@ -84,6 +85,9 @@ class Smb2ServerEngine(
         const val STATUS_OBJECT_NAME_NOT_FOUND = 0xC0000034.toInt()
         const val STATUS_OBJECT_NAME_COLLISION = 0xC0000035.toInt()
         const val STATUS_OBJECT_PATH_SYNTAX_BAD = 0xC000003B.toInt()
+        const val STATUS_SHARING_VIOLATION = 0xC0000043.toInt()
+        const val STATUS_DELETE_PENDING = 0xC0000056.toInt()
+        const val STATUS_INSUFFICIENT_RESOURCES = 0xC000009A.toInt()
         const val STATUS_NOT_SUPPORTED = 0xC00000BB.toInt()
         const val STATUS_FILE_IS_A_DIRECTORY = 0xC00000BA.toInt()
         const val STATUS_BAD_NETWORK_NAME = 0xC00000CC.toInt()
@@ -101,6 +105,8 @@ class Smb2ServerEngine(
         const val MAX_WRITE = 1 shl 20
         const val MAX_CONNECTIONS = 32
         const val MAX_FRAME_SIZE = MAX_WRITE + 65536
+        const val MAX_COMPOUND_OPS = 64
+        const val MAX_COMPOUND_REPLY_BYTES = 4 * 1024 * 1024
         const val FRAME_BODY_TIMEOUT_MS = 30_000
         const val UNAUTH_TIMEOUT_MS = 30_000
     }
@@ -116,6 +122,8 @@ class Smb2ServerEngine(
     private var acceptThread: Thread? = null
     private var workerPool: ExecutorService? = null
     private val activeSockets = HashSet<Socket>()
+    private val activeConns: MutableSet<ConnState> = Collections.newSetFromMap(ConcurrentHashMap())
+    private val vfsLock = Any()
 
     @Volatile
     var actualPort: Int = 0
@@ -202,16 +210,67 @@ class Smb2ServerEngine(
         }
 
         fun closeAll() {
-            for (h in handles.values) releaseAndMaybeDelete(h)
+            val snapshot = handles.values.toList()
             handles.clear()
+            for (h in snapshot) releaseAndMaybeDelete(h)
         }
+    }
+
+    private fun matchesRelOrDescendant(candidate: String, target: String): Boolean {
+        if (target.isEmpty()) return true
+        return candidate.equals(target, ignoreCase = true) ||
+            candidate.startsWith("$target/", ignoreCase = true)
+    }
+
+    private fun hasDeletePendingOnPath(relPath: String, excludeHandle: HandleState? = null): Boolean {
+        if (relPath.isEmpty()) return false
+        for (c in activeConns) {
+            for (h in c.handles.values) {
+                if (h === excludeHandle || h.isIpc || !h.deleteOnClose) continue
+                if (h.relPath.equals(relPath, ignoreCase = true) ||
+                    matchesRelOrDescendant(relPath, h.relPath)
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun hasCrossConnDeletePendingSubtree(relPath: String, initiator: ConnState): Boolean {
+        if (relPath.isEmpty()) return false
+        for (c in activeConns) {
+            if (c === initiator) continue
+            for (h in c.handles.values) {
+                if (h.isIpc || !h.deleteOnClose) continue
+                if (matchesRelOrDescendant(h.relPath, relPath) || matchesRelOrDescendant(relPath, h.relPath)) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private fun releaseAndMaybeDelete(h: HandleState) {
         h.close()
-        if (h.deleteOnClose && !h.isIpc && !effectiveReadOnly) {
+        if (!h.deleteOnClose || h.isIpc || effectiveReadOnly) return
+        synchronized(vfsLock) {
+            val targetRel = h.relPath
+            val exactCase = hasExactCasePath(targetRel)
+            val remaining = activeConns.asSequence()
+                .flatMap { it.handles.values.asSequence() }
+                .firstOrNull { other ->
+                    other !== h && !other.isIpc && (
+                        other.relPath == targetRel ||
+                            (!exactCase && other.relPath.equals(targetRel, ignoreCase = true) && !hasExactCasePath(other.relPath))
+                        )
+                }
+            if (remaining != null) {
+                remaining.deleteOnClose = true
+                return
+            }
             try {
-                if (h.isDir) vfs.deleteDirectory(h.relPath) else vfs.deleteFile(h.relPath)
+                if (h.isDir) vfs.deleteDirectory(targetRel) else vfs.deleteFile(targetRel)
             } catch (_: Exception) {
             }
         }
@@ -331,6 +390,7 @@ class Smb2ServerEngine(
 
     private fun serveClient(sock: Socket) {
         val conn = ConnState(sock)
+        activeConns.add(conn)
         try {
             sock.tcpNoDelay = true
             val inp = BufferedInputStream(sock.getInputStream(), 32768)
@@ -348,6 +408,7 @@ class Smb2ServerEngine(
         } finally {
             synchronized(activeSockets) { activeSockets.remove(sock) }
             conn.closeAll()
+            activeConns.remove(conn)
             try {
                 sock.close()
             } catch (_: Exception) {
@@ -439,6 +500,8 @@ class Smb2ServerEngine(
         conn.compoundFileId = null
         var prevHdr: HeaderParsed? = null
         var prevStatus: Int = STATUS_SUCCESS
+        var opCount = 0
+        var replyBytesAccum = 0
 
         while (offset < msg.size) {
             if (offset + 64 > msg.size || !msg.copyOfRange(offset, offset + 4).contentEquals(SMB2_MAGIC)) {
@@ -454,11 +517,19 @@ class Smb2ServerEngine(
                 if (hdr.treeId == -1) hdr.treeId = prevHdr!!.treeId
             }
             val sigRefusal = signatureCheck(conn, hdr, msg.copyOfRange(offset, minOf(msg.size, end)))
+            val plannedExtra = if (hdr.command == CMD_READ && body.size >= 8) {
+                minOf(maxOf(0, ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt(4)), MAX_READ)
+            } else {
+                0
+            }
             val result: Triple<Int?, ByteArray, Int?> = when {
                 related && prevStatus != STATUS_SUCCESS -> Triple(prevStatus, errorBody(), null)
                 sigRefusal != null -> Triple(sigRefusal, errorBody(), null)
+                opCount >= MAX_COMPOUND_OPS || replyBytesAccum + 152 + plannedExtra > MAX_COMPOUND_REPLY_BYTES ->
+                    Triple(STATUS_INSUFFICIENT_RESOURCES, errorBody(), null)
                 else -> handleOne(conn, hdr, body)
             }
+            opCount++
             val (status, replyBody, tidOverride) = result
             if (hdr.command == CMD_CREATE && status == STATUS_SUCCESS && replyBody.size >= 80) {
                 conn.compoundFileId = replyBody.copyOfRange(64, 80)
@@ -468,6 +539,7 @@ class Smb2ServerEngine(
             prevStatus = status ?: STATUS_SUCCESS
             val grant = grantCredits(conn, hdr)
             if (status != null) {
+                replyBytesAccum += (64 + replyBody.size + 7) and 7.inv()
                 replies.add(ReplyPart(hdr, status, replyBody, tidOverride, grant))
             }
             if (hdr.nextCommand == 0) break
@@ -476,7 +548,7 @@ class Smb2ServerEngine(
         conn.compoundFileId = null
         if (replies.isEmpty()) return
 
-        var out = ByteArray(0)
+        val out = ByteArrayOutputStream(replyBytesAccum.coerceAtLeast(64))
         for (i in replies.indices) {
             val part = replies[i]
             val last = i == replies.size - 1
@@ -504,9 +576,9 @@ class Smb2ServerEngine(
                 conn.signingRequired = false
                 conn.sessionId = 0L
             }
-            out += piece
+            out.write(piece)
         }
-        if (out.isNotEmpty()) sendNetbios(conn.sock, out)
+        if (out.size() > 0) sendNetbios(conn.sock, out.toByteArray())
     }
 
     private fun handleSmb1Upgrade(conn: ConnState, msg: ByteArray) {
@@ -566,9 +638,12 @@ class Smb2ServerEngine(
                 CMD_NEGOTIATE -> hNegotiate(conn, body)
                 CMD_SESSION_SETUP -> hSessionSetup(conn, body)
                 CMD_LOGOFF -> {
+                    val wasAuthenticated = conn.authenticated
                     conn.closeAll()
                     conn.authenticated = false
-                    conn.unauthSinceMs = System.currentTimeMillis()
+                    if (wasAuthenticated) {
+                        conn.unauthSinceMs = System.currentTimeMillis()
+                    }
                     conn.trees.clear()
                     conn.challenge = null
                     conn.ntlmNeg = null
@@ -776,51 +851,59 @@ class Smb2ServerEngine(
         val nLen = bb.getShort(46).toInt() and 0xFFFF
         val rawName = String(reqBuf(body, nOff, nLen, 64 + 56), Charsets.UTF_16LE)
         val rel = PathGuard.normalizeRelative(rawName, strictWindowsNames = true)
-
-        val existing = vfs.stat(rel)
         val wantDir = (options and 0x00000001) != 0
         val wantFile = (options and 0x00000040) != 0
         if (wantDir && wantFile) throw Smb2Err(STATUS_INVALID_PARAMETER)
         if (disposition !in 0..5) throw Smb2Err(STATUS_INVALID_PARAMETER)
-        if (disposition == 1 && existing == null) throw Smb2Err(STATUS_OBJECT_NAME_NOT_FOUND)
-        if (disposition == 2 && existing != null) throw Smb2Err(STATUS_OBJECT_NAME_COLLISION)
-        if (existing != null) {
-            if (existing.isDirectory && wantFile) throw Smb2Err(STATUS_FILE_IS_A_DIRECTORY)
-            if (!existing.isDirectory && wantDir) throw Smb2Err(STATUS_NOT_A_DIRECTORY)
-            if (existing.isDirectory && disposition in intArrayOf(0, 4, 5)) {
+
+        lateinit var h: HandleState
+        lateinit var entry: VfsEntry
+        var action = 1
+        synchronized(vfsLock) {
+            if (hasDeletePendingOnPath(rel)) throw Smb2Err(STATUS_DELETE_PENDING)
+            val existing = vfs.stat(rel)
+            if (disposition == 1 && existing == null) throw Smb2Err(STATUS_OBJECT_NAME_NOT_FOUND)
+            if (disposition == 2 && existing != null) throw Smb2Err(STATUS_OBJECT_NAME_COLLISION)
+            if (existing != null) {
+                if (existing.isDirectory && wantFile) throw Smb2Err(STATUS_FILE_IS_A_DIRECTORY)
+                if (!existing.isDirectory && wantDir) throw Smb2Err(STATUS_NOT_A_DIRECTORY)
+                if (existing.isDirectory && disposition in intArrayOf(0, 4, 5)) {
+                    throw Smb2Err(STATUS_INVALID_PARAMETER)
+                }
+            } else if (wantDir && disposition !in intArrayOf(1, 2, 3)) {
                 throw Smb2Err(STATUS_INVALID_PARAMETER)
             }
-        } else if (wantDir && disposition !in intArrayOf(1, 2, 3)) {
-            throw Smb2Err(STATUS_INVALID_PARAMETER)
-        }
 
-        var action = 1
-        if (existing == null) {
-            if (effectiveReadOnly) throw Smb2Err(STATUS_MEDIA_WRITE_PROTECTED)
-            if (wantDir) {
-                if (!vfs.mkdir(rel)) throw Smb2Err(STATUS_ACCESS_DENIED)
-                action = 2
-            } else if (disposition in intArrayOf(0, 2, 3, 5)) {
-                vfs.openWrite(rel, create = true, truncate = true).close()
-                action = 2
-            } else {
-                throw Smb2Err(STATUS_OBJECT_NAME_NOT_FOUND)
+            if ((options and 0x00001000) != 0 && effectiveReadOnly) {
+                throw Smb2Err(STATUS_MEDIA_WRITE_PROTECTED)
             }
-        } else if (disposition in intArrayOf(0, 4, 5) && !existing.isDirectory) {
-            if (effectiveReadOnly) throw Smb2Err(STATUS_MEDIA_WRITE_PROTECTED)
-            vfs.openWrite(rel, create = true, truncate = true).close()
-            action = 3
-        }
 
-        val entry = vfs.stat(rel) ?: throw Smb2Err(STATUS_OBJECT_NAME_NOT_FOUND)
-        if (entry.isDirectory && wantFile) throw Smb2Err(STATUS_FILE_IS_A_DIRECTORY)
-        if (!entry.isDirectory && wantDir) throw Smb2Err(STATUS_NOT_A_DIRECTORY)
+            if (existing == null) {
+                if (effectiveReadOnly) throw Smb2Err(STATUS_MEDIA_WRITE_PROTECTED)
+                if (wantDir) {
+                    if (!vfs.mkdir(rel)) throw Smb2Err(STATUS_ACCESS_DENIED)
+                    action = 2
+                } else if (disposition in intArrayOf(0, 2, 3, 5)) {
+                    vfs.openWrite(rel, create = true, truncate = true).close()
+                    action = 2
+                } else {
+                    throw Smb2Err(STATUS_OBJECT_NAME_NOT_FOUND)
+                }
+            } else if (disposition in intArrayOf(0, 4, 5) && !existing.isDirectory) {
+                if (effectiveReadOnly) throw Smb2Err(STATUS_MEDIA_WRITE_PROTECTED)
+                vfs.openWrite(rel, create = true, truncate = true).close()
+                action = 3
+            }
 
-        val h = conn.addHandle(false, rel, entry.isDirectory)
-        h.canWrite = (access and (0x2 or 0x4 or 0x02000000 or 0x10000000 or 0x40000000)) != 0
-        if ((options and 0x00001000) != 0) {
-            if (effectiveReadOnly) throw Smb2Err(STATUS_MEDIA_WRITE_PROTECTED)
-            h.deleteOnClose = true
+            entry = vfs.stat(rel) ?: throw Smb2Err(STATUS_OBJECT_NAME_NOT_FOUND)
+            if (entry.isDirectory && wantFile) throw Smb2Err(STATUS_FILE_IS_A_DIRECTORY)
+            if (!entry.isDirectory && wantDir) throw Smb2Err(STATUS_NOT_A_DIRECTORY)
+
+            h = conn.addHandle(false, rel, entry.isDirectory)
+            h.canWrite = (access and (0x2 or 0x4 or 0x02000000 or 0x10000000 or 0x40000000)) != 0
+            if ((options and 0x00001000) != 0) {
+                h.deleteOnClose = true
+            }
         }
         val ft = Smbv1ServerEngine.toFiletime(entry.lastModifiedMs)
         val alloc = (entry.size + 4095L) and 4095L.inv()
@@ -1147,7 +1230,9 @@ class Smb2ServerEngine(
                 return Triple(STATUS_SUCCESS, byteArrayOf(2, 0), null)
             }
             0x0D -> {
-                h.deleteOnClose = payload.isNotEmpty() && payload[0].toInt() != 0
+                synchronized(vfsLock) {
+                    h.deleteOnClose = payload.isNotEmpty() && payload[0].toInt() != 0
+                }
                 return Triple(STATUS_SUCCESS, byteArrayOf(2, 0), null)
             }
             0x04 -> return Triple(STATUS_SUCCESS, byteArrayOf(2, 0), null)
@@ -1158,40 +1243,61 @@ class Smb2ServerEngine(
                 if (20 + nLen > payload.size) throw Smb2Err(STATUS_INVALID_PARAMETER)
                 val rawTarget = String(payload, 20, nLen, Charsets.UTF_16LE)
                 val destRel = PathGuard.normalizeRelative(rawTarget, strictWindowsNames = true)
-                val destEntry = vfs.stat(destRel)
-                if (destEntry != null && !destRel.equals(h.relPath, ignoreCase = true)) {
-                    if (!replace) throw Smb2Err(STATUS_OBJECT_NAME_COLLISION)
-                    if (h.isDir != destEntry.isDirectory) throw Smb2Err(STATUS_ACCESS_DENIED)
-                    if (destEntry.isDirectory && vfs.list(destRel).isNotEmpty()) {
-                        throw Smb2Err(STATUS_DIRECTORY_NOT_EMPTY)
+                synchronized(vfsLock) {
+                    val oldRel = h.relPath
+                    if (hasCrossConnDeletePendingSubtree(oldRel, conn)) {
+                        throw Smb2Err(STATUS_SHARING_VIOLATION)
                     }
-                }
-                val oldRel = h.relPath
-                val distinctCaseSiblings = HashSet<Long>()
-                if (oldRel.isNotEmpty() && !destRel.equals(oldRel, ignoreCase = true) && hasExactCasePath(oldRel)) {
-                    for (other in conn.handles.values) {
-                        if (other === h || other.relPath == oldRel || other.relPath.startsWith("$oldRel/")) continue
-                        val sameCaseFold = other.relPath.equals(oldRel, ignoreCase = true) ||
-                            other.relPath.startsWith("$oldRel/", ignoreCase = true)
-                        if (sameCaseFold && hasExactCasePath(other.relPath)) {
-                            distinctCaseSiblings.add(other.fileId)
+                    val destEntry = vfs.stat(destRel)
+                    if (destEntry != null && !destRel.equals(oldRel, ignoreCase = true)) {
+                        if (!replace) throw Smb2Err(STATUS_OBJECT_NAME_COLLISION)
+                        if (h.isDir != destEntry.isDirectory) throw Smb2Err(STATUS_ACCESS_DENIED)
+                        if (hasDeletePendingOnPath(destRel, excludeHandle = h)) {
+                            throw Smb2Err(STATUS_DELETE_PENDING)
+                        }
+                        if (destEntry.isDirectory && vfs.list(destRel).isNotEmpty()) {
+                            throw Smb2Err(STATUS_DIRECTORY_NOT_EMPTY)
                         }
                     }
-                }
-                h.close()
-                if (!vfs.rename(oldRel, destRel, replaceIfExists = replace)) {
-                    throw Smb2Err(STATUS_ACCESS_DENIED)
-                }
-                h.relPath = destRel
-                for (other in conn.handles.values) {
-                    if (other === h) continue
-                    if (other.fileId in distinctCaseSiblings && !(replace && other.relPath == destRel)) {
-                        continue
+                    val distinctCaseSiblings = HashSet<HandleState>()
+                    if (oldRel.isNotEmpty() && !destRel.equals(oldRel, ignoreCase = true) && hasExactCasePath(oldRel)) {
+                        for (c in activeConns) {
+                            for (other in c.handles.values) {
+                                if (other === h || other.relPath == oldRel || other.relPath.startsWith("$oldRel/")) continue
+                                val sameCaseFold = other.relPath.equals(oldRel, ignoreCase = true) ||
+                                    other.relPath.startsWith("$oldRel/", ignoreCase = true)
+                                if (sameCaseFold && hasExactCasePath(other.relPath)) {
+                                    distinctCaseSiblings.add(other)
+                                }
+                            }
+                        }
                     }
-                    if (other.relPath.equals(oldRel, ignoreCase = true)) {
-                        other.relPath = destRel
-                    } else if (oldRel.isNotEmpty() && other.relPath.startsWith("$oldRel/", ignoreCase = true)) {
-                        other.relPath = destRel + other.relPath.substring(oldRel.length)
+                    h.close()
+                    if (!vfs.rename(oldRel, destRel, replaceIfExists = replace)) {
+                        throw Smb2Err(STATUS_ACCESS_DENIED)
+                    }
+                    if (replace && !destRel.equals(oldRel, ignoreCase = true)) {
+                        for (c in activeConns) {
+                            for (other in c.handles.values) {
+                                if (other !== h && !other.isIpc && other.relPath.equals(destRel, ignoreCase = true)) {
+                                    other.deleteOnClose = false
+                                }
+                            }
+                        }
+                    }
+                    h.relPath = destRel
+                    for (c in activeConns) {
+                        for (other in c.handles.values) {
+                            if (other === h) continue
+                            if (other in distinctCaseSiblings && !(replace && other.relPath == destRel)) {
+                                continue
+                            }
+                            if (other.relPath.equals(oldRel, ignoreCase = true)) {
+                                other.relPath = destRel
+                            } else if (oldRel.isNotEmpty() && other.relPath.startsWith("$oldRel/", ignoreCase = true)) {
+                                other.relPath = destRel + other.relPath.substring(oldRel.length)
+                            }
+                        }
                     }
                 }
                 return Triple(STATUS_SUCCESS, byteArrayOf(2, 0), null)

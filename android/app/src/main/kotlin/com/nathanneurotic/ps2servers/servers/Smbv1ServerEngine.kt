@@ -514,13 +514,19 @@ class Smbv1ServerEngine(
                 res
             }
             SMB_COM_TREE_DISCONNECT -> {
+                val wasEstablished = conn.isSessionEstablished()
                 conn.trees.remove(r.tid)
-                if (!conn.isSessionEstablished()) conn.unauthSinceMs = System.currentTimeMillis()
+                if (wasEstablished && !conn.isSessionEstablished()) {
+                    conn.unauthSinceMs = System.currentTimeMillis()
+                }
                 Triple(STATUS_SUCCESS, ByteArray(0), ByteArray(0))
             }
             SMB_COM_LOGOFF_ANDX -> {
+                val wasEstablished = conn.isSessionEstablished()
                 conn.loggedOn = false
-                if (!conn.isSessionEstablished()) conn.unauthSinceMs = System.currentTimeMillis()
+                if (wasEstablished && !conn.isSessionEstablished()) {
+                    conn.unauthSinceMs = System.currentTimeMillis()
+                }
                 val p = byteArrayOf(SMB_COM_NONE.toByte(), 0, 0, 0)
                 Triple(STATUS_SUCCESS, p, ByteArray(0))
             }

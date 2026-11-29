@@ -335,4 +335,70 @@ class ServerCoordinatorTest {
         recreated.stopAll()
         assertFalse(recreated.isAnyRunning())
     }
+
+    @Test
+    fun stopAllCancelsRemainingServersInRestoreLastActiveBatch() {
+        val gamesDir = tempFolder.newFolder("games-restore-cancel")
+        val configFile = File(tempFolder.root, "launcher.json")
+        var coordinatorRef: ServerCoordinator? = null
+        var cancelOnRedirect = false
+        val coordinator = ServerCoordinator(
+            configFile = configFile,
+            safBridge = null,
+            redirectHelper = Port445RedirectHelper(object : ShellRunner {
+                override fun run(command: List<String>): ShellResult {
+                    val joined = command.joinToString(" ")
+                    if (cancelOnRedirect && joined.contains("iptables -t nat -A")) {
+                        // Trigger stopAll() mid-restore during the first server's start.
+                        coordinatorRef?.stopAll()
+                    }
+                    return when {
+                        joined.contains("id -u") -> ShellResult(0, "0\n", "")
+                        joined.contains("iptables -t nat -C") -> ShellResult(1, "", "")
+                        else -> ShellResult(0, "", "")
+                    }
+                }
+            })
+        )
+        coordinatorRef = coordinator
+        coordinator.updateTopLevel("android_fallback_path", gamesDir.absolutePath)
+        coordinator.updateTopLevel("autostart_last_config", true)
+        coordinator.updateServerSetting("smbv1", "port", 0)
+        coordinator.updateServerSetting("smbv1", "port_445_redirect", true)
+        coordinator.updateServerSetting("http", "port", 0)
+        assertTrue(coordinator.startServer("http").running)
+        assertTrue(coordinator.startServer("smbv1").running)
+        val snapshot = coordinator.snapshotConfig()
+        assertEquals(listOf("http", "smbv1"), snapshot["last_active_servers"])
+        coordinator.stopAll()
+
+        // Create fresh coordinator where smbv1 runs first (invoking stopAll) and http follows.
+        val restoredConfig = LauncherConfig.load(configFile)
+        restoredConfig["autostart_last_config"] = true
+        restoredConfig["last_active_servers"] = listOf("smbv1", "http")
+        LauncherConfig.save(configFile, restoredConfig)
+
+        cancelOnRedirect = true
+        val second = ServerCoordinator(
+            configFile = configFile,
+            safBridge = null,
+            redirectHelper = Port445RedirectHelper(object : ShellRunner {
+                override fun run(command: List<String>): ShellResult {
+                    val joined = command.joinToString(" ")
+                    if (cancelOnRedirect && joined.contains("iptables -t nat -A")) {
+                        coordinatorRef?.stopAll()
+                    }
+                    return when {
+                        joined.contains("id -u") -> ShellResult(0, "0\n", "")
+                        joined.contains("iptables -t nat -C") -> ShellResult(1, "", "")
+                        else -> ShellResult(0, "", "")
+                    }
+                }
+            })
+        )
+        coordinatorRef = second
+        second.restoreLastActive()
+        assertFalse("Neither smbv1 nor subsequent http may remain running after Stop All", second.isAnyRunning())
+        assertTrue(second.statuses().none { it.running })
+    }
 }
