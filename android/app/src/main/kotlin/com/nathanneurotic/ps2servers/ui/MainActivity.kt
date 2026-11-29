@@ -27,6 +27,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -36,6 +37,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -59,6 +61,7 @@ import com.nathanneurotic.ps2servers.service.AndroidSafBridge
 import com.nathanneurotic.ps2servers.service.Ps2ServerService
 import com.nathanneurotic.ps2servers.service.ServerCoordinator
 import com.nathanneurotic.ps2servers.service.ServerStatusSnapshot
+import com.nathanneurotic.ps2servers.update.AppUpdater
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -83,6 +86,9 @@ class MainActivity : AppCompatActivity() {
     private var serviceBound = false
     private lateinit var localCoordinator: ServerCoordinator
     private val bgExecutor = Executors.newSingleThreadExecutor()
+    private var updateBusy = false
+    /** A verified APK waiting for the user to allow installs from this app. */
+    private var pendingUpdateApk: File? = null
 
     private lateinit var drawerLayout: DrawerLayout
     private lateinit var navigationView: NavigationView
@@ -287,6 +293,16 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         if (pendingStorageOp != null) {
             outState.putString(STATE_PENDING_STORAGE_OP, pendingStorageOp)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from "Install unknown apps": carry on if the user allowed it.
+        val apk = pendingUpdateApk ?: return
+        if (canInstallPackages()) {
+            pendingUpdateApk = null
+            launchInstaller(apk)
         }
     }
 
@@ -666,6 +682,9 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnOpenGithub).setOnClickListener {
             openExternalUrl("https://github.com/NathanNeurotic/PS2-Servers")
+        }
+        findViewById<Button>(R.id.btnCheckUpdate).setOnClickListener {
+            checkForUpdates()
         }
         findViewById<Button>(R.id.btnOpenReleases).setOnClickListener {
             openExternalUrl("https://github.com/NathanNeurotic/PS2-Servers/releases")
@@ -1728,6 +1747,168 @@ class MainActivity : AppCompatActivity() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, content))
         Toast.makeText(this, "Copied $label", Toast.LENGTH_SHORT).show()
+    }
+
+    // -- About > Check for updates ------------------------------------------ //
+    private fun installedVersion(): String = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+    } catch (_: Exception) {
+        ""
+    }
+
+    private fun checkForUpdates() {
+        if (updateBusy) return
+        updateBusy = true
+        Toast.makeText(this, "Checking for updates...", Toast.LENGTH_SHORT).show()
+        Thread({
+            val result = try {
+                Result.success(AppUpdater.fetchLatest())
+            } catch (e: AppUpdater.UpdateException) {
+                Result.failure(e)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val release = result.getOrElse {
+                    updateBusy = false
+                    showUpdateError(it.message ?: "Update check failed.", null)
+                    return@runOnUiThread
+                }
+                val current = installedVersion()
+                if (!AppUpdater.isNewer(release.tag, current)) {
+                    updateBusy = false
+                    AlertDialog.Builder(this)
+                        .setTitle("Check for updates")
+                        .setMessage("You have the latest version (v$current).")
+                        .setPositiveButton("OK", null)
+                        .show()
+                    return@runOnUiThread
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Update available")
+                    .setMessage(
+                        "PS2 Servers ${release.tag} is available (you have v$current).\n\n" +
+                            "Download it now? Android then asks you to install it. " +
+                            "Running servers stop while it installs; your settings are kept."
+                    )
+                    .setPositiveButton("Download") { _, _ -> downloadUpdate(release) }
+                    .setNegativeButton("Not now") { _, _ -> updateBusy = false }
+                    .setOnCancelListener { updateBusy = false }
+                    .show()
+            }
+        }, "update-check").start()
+    }
+
+    private fun updateDir(): File? =
+        // Android 7+ shares the APK through FileProvider from private cache.
+        // Older installers only read file:// paths they can see, so use the
+        // app's external cache there.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) File(cacheDir, "updates")
+        else externalCacheDir?.let { File(it, "updates") }
+
+    private fun downloadUpdate(release: AppUpdater.Release) {
+        val dir = updateDir()
+        if (dir == null) {
+            updateBusy = false
+            showUpdateError("No storage is available to save the update to.", release.page)
+            return
+        }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            max = 100
+            setPadding(dp(24), dp(16), dp(24), dp(8))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Downloading ${release.tag}")
+            .setView(bar)
+            .setCancelable(false)
+            .show()
+        val dest = File(dir, AppUpdater.APK_ASSET)
+        Thread({
+            var lastPercent = -1
+            val result = try {
+                Result.success(AppUpdater.download(release, dest) { done, total ->
+                    if (total > 0) {
+                        val percent = (done * 100 / total).toInt()
+                        if (percent != lastPercent) {
+                            lastPercent = percent
+                            runOnUiThread {
+                                bar.isIndeterminate = false
+                                bar.progress = percent
+                            }
+                        }
+                    }
+                })
+            } catch (e: AppUpdater.UpdateException) {
+                Result.failure(e)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                dialog.dismiss()
+                updateBusy = false
+                val apk = result.getOrElse {
+                    showUpdateError(it.message ?: "Download failed.", release.page)
+                    return@runOnUiThread
+                }
+                if (canInstallPackages()) {
+                    launchInstaller(apk)
+                } else {
+                    pendingUpdateApk = apk
+                    AlertDialog.Builder(this)
+                        .setTitle("Allow installing the update")
+                        .setMessage(
+                            "Android needs your permission for PS2 Servers to install its own " +
+                                "update. Turn on \"Allow from this source\", then come back."
+                        )
+                        .setPositiveButton("Open settings") { _, _ -> openInstallSourceSettings() }
+                        .setNegativeButton("Cancel") { _, _ -> pendingUpdateApk = null }
+                        .show()
+                }
+            }
+        }, "update-download").start()
+    }
+
+    private fun canInstallPackages(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
+    private fun openInstallSourceSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            startActivity(
+                Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+            pendingUpdateApk = null
+            showUpdateError("Could not open the install permission settings.", AppUpdater.RELEASES_PAGE)
+        }
+    }
+
+    private fun launchInstaller(apk: File) {
+        val intent = Intent(Intent.ACTION_VIEW)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
+            intent.setDataAndType(uri, "application/vnd.android.package-archive")
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else {
+            intent.setDataAndType(Uri.fromFile(apk), "application/vnd.android.package-archive")
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            showUpdateError("No app on this device can install the update.", AppUpdater.RELEASES_PAGE)
+        }
+    }
+
+    private fun showUpdateError(message: String, page: String?) {
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Update failed")
+            .setMessage("$message\n\nNothing was changed.")
+            .setPositiveButton("OK", null)
+        if (page != null) {
+            builder.setNeutralButton("Releases page") { _, _ -> openExternalUrl(page) }
+        }
+        builder.show()
     }
 
     private fun openExternalUrl(url: String) {

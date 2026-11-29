@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the folder the verified update APK is written to is shared, and only
+     with the package installer, for the one install. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>
