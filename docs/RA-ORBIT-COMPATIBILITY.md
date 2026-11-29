@@ -1,5 +1,8 @@
 # ORBIT Neutrino compatibility audit
 
+> **Historical evidence.** See the [current RetroAchievements feature register](RETROACHIEVEMENTS-PARITY.md) for the 2026-11-29 source comparison.
+
+
 Reference: Daniel (`danielnuld`)'s [ORBIT v1.0.2](https://github.com/danielnuld/ps2-launcher/releases/tag/v1.0.2),
 tag commit `7a88a6a5fdc935001d977497460716762edef404`. Audited default-branch
 head `28a23666fbc8b11b5edabcfff0f780b2b2161219` is one merge commit ahead with
