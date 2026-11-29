@@ -28,6 +28,11 @@ class VersionTests(unittest.TestCase):
         self.assertFalse(su.is_newer("v0.9.8.0", "0.9.8"))
         self.assertFalse(su.is_newer("v0.9.7", "0.9.8"))
         self.assertFalse(su.is_newer("v1.0.0-rc1", "0.9.8"))
+        # an installed test build is offered the stable release of its number
+        self.assertTrue(su.is_newer("v0.9.8", "0.9.8-rc1"))
+        self.assertTrue(su.is_newer("v0.9.9", "0.9.8-rc1"))
+        self.assertFalse(su.is_newer("v0.9.7", "0.9.8-rc1"))
+        self.assertFalse(su.is_newer("v0.9.9", ""))
 
 
 class ReleaseTests(unittest.TestCase):
@@ -189,6 +194,23 @@ class PrepareTests(unittest.TestCase):
         with open(self.target, "rb") as f:
             self.assertEqual(f.read(), b"old")
 
+    def test_not_enough_space_refused(self):
+        payload = b"x" * 1024
+        full = mock.Mock(free=1024)
+        with mock.patch.object(su, "fetch_text", return_value=hashlib.sha256(payload).hexdigest()), \
+                mock.patch.object(su, "download", self._fake_download(payload)), \
+                mock.patch.object(su.shutil, "disk_usage", return_value=full):
+            with self.assertRaises(su.UpdateError):
+                su.prepare(self.install, self.release)
+        with open(self.target, "rb") as f:
+            self.assertEqual(f.read(), b"old")
+
+    def test_incomplete_read_is_update_error(self):
+        import http.client
+        with mock.patch.object(su, "_open", side_effect=http.client.IncompleteRead(b"")):
+            with self.assertRaises(su.UpdateError):
+                su.fetch_latest()
+
     def test_missing_asset(self):
         self.release["assets"].pop("PS2Servers-linux-x64.sha256.txt")
         with self.assertRaises(su.UpdateError):
@@ -265,6 +287,26 @@ class UnixHelperTests(unittest.TestCase):
         self.assertEqual(read("data/settings.json"), b"{}")
         self.assertEqual(read("old.bak"), b"user backup")
         self.assertFalse(any(n.endswith((".new", ".NEW")) for n in os.listdir(target)))
+
+
+class WindowsCommandTests(unittest.TestCase):
+    def test_command_wrapped_for_cmd_c(self):
+        seen = {}
+
+        def popen(command, **kw):
+            seen["command"] = command
+            return mock.Mock()
+
+        work = tempfile.mkdtemp(prefix="ps2 servers update ")
+        self.addCleanup(lambda: __import__("shutil").rmtree(work, ignore_errors=True))
+        install = su.Install("x.zip", "dir", r"C:\Users\Test User\PS2Servers", r"C:\Users\Test User\PS2Servers\PS2Servers.exe")
+        with mock.patch.object(su.subprocess, "Popen", popen):
+            su.start_helper(install, r"C:\Temp\new dir", work, system="Windows")
+        command = seen["command"]
+        self.assertIsInstance(command, str)
+        self.assertTrue(command.startswith('cmd.exe /d /c ""'))
+        self.assertTrue(command.endswith('"'))
+        self.assertIn('"C:\\Users\\Test User\\PS2Servers"', command)
 
 
 class WindowsHelperTextTests(unittest.TestCase):

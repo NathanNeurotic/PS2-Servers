@@ -19,6 +19,9 @@ class AppUpdaterTest {
         assertFalse(AppUpdater.isNewer("v0.9.7", "0.9.8"))
         assertFalse(AppUpdater.isNewer("v1.0.0-rc1", "0.9.8"))
         assertFalse(AppUpdater.isNewer("v1.0.0", ""))
+        assertTrue(AppUpdater.isNewer("v0.9.8", "0.9.8-rc1"))
+        assertTrue(AppUpdater.isNewer("v0.9.9", "0.9.8-rc1"))
+        assertFalse(AppUpdater.isNewer("v0.9.7", "0.9.8-rc1"))
     }
 
     @Test

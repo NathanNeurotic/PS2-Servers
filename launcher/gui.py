@@ -10,6 +10,7 @@ drained on the Tk main thread.
 import os
 import platform
 import queue
+import shutil
 import subprocess
 import sys
 import threading
@@ -1733,6 +1734,8 @@ class LauncherApp:
                 results.put((self_update.fetch_latest(), None))
             except self_update.UpdateError as e:
                 results.put((None, str(e)))
+            except Exception as e:  # never leave the button stuck
+                results.put((None, "Update check failed: {}".format(e)))
 
         def finish():
             if self._shutting_down:
@@ -1822,10 +1825,16 @@ class LauncherApp:
                     self._open_url(release.get("page") or RELEASES_URL)
                 return
             payload, workdir = last[1], last[2]
+            # A console may have started writing during the download.
+            if not self.confirm_stop_while_busy(list(self.procs)):
+                self._update_busy = False
+                shutil.rmtree(workdir, ignore_errors=True)
+                return
             try:
                 self_update.start_helper(install, payload, workdir)
             except self_update.UpdateError as e:
                 self._update_busy = False
+                shutil.rmtree(workdir, ignore_errors=True)
                 messagebox.showerror("Update failed", str(e), parent=self.root)
                 return
             self._shutdown_app()

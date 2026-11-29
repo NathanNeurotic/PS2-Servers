@@ -20,6 +20,7 @@ binary's signature by file and kills a binary that was rewritten in place.
 """
 
 import hashlib
+import http.client
 import json
 import os
 import platform
@@ -34,7 +35,7 @@ import tempfile
 import urllib.request
 import zipfile
 
-from .release_metadata import PRODUCT_VERSION
+from .release_metadata import DISPLAY_VERSION
 
 REPO = "NathanNeurotic/PS2-Servers"
 LATEST_API = "https://api.github.com/repos/{}/releases/latest".format(REPO)
@@ -56,12 +57,21 @@ def parse_version(text):
     return tuple(int(part) for part in match.group(1).split("."))
 
 
-def is_newer(latest, current=PRODUCT_VERSION):
-    new, old = parse_version(latest), parse_version(current)
-    if new is None or old is None:
+def is_newer(latest, current=DISPLAY_VERSION):
+    """True when stable `latest` is newer than the installed `current`.
+
+    `latest` must be a plain dotted number (a stable tag). `current` may carry
+    a qualifier ("0.9.8-rc1"); a test build is older than the stable release
+    of the same number, so that release is offered to it.
+    """
+    new = parse_version(latest)
+    match = re.match(r"v?(\d+(?:\.\d+)*)(.*)", str(current or "").strip())
+    if new is None or not match:
         return False
+    old = tuple(int(part) for part in match.group(1).split("."))
     width = max(len(new), len(old))
-    return new + (0,) * (width - len(new)) > old + (0,) * (width - len(old))
+    new, old = new + (0,) * (width - len(new)), old + (0,) * (width - len(old))
+    return new > old or (new == old and bool(match.group(2)))
 
 
 # -- which download matches this copy ---------------------------------------- #
@@ -163,7 +173,7 @@ def fetch_latest():
     try:
         with _open(LATEST_API, timeout=20) as response:
             data = json.loads(response.read().decode("utf-8"))
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         raise UpdateError("Could not reach GitHub to check for updates:\n{}".format(e))
     return parse_release(data)
 
@@ -214,7 +224,7 @@ def download(url, path, progress=None):
                 done += len(chunk)
                 if progress:
                     progress(done, total)
-    except OSError as e:
+    except (OSError, http.client.HTTPException) as e:
         raise UpdateError("Download failed:\n{}".format(e))
     return digest.hexdigest()
 
@@ -223,7 +233,7 @@ def fetch_text(url):
     try:
         with _open(url, timeout=20) as response:
             return response.read(4096).decode("utf-8", "replace")
-    except OSError as e:
+    except (OSError, http.client.HTTPException) as e:
         raise UpdateError("Could not download the checksum:\n{}".format(e))
 
 
@@ -357,8 +367,11 @@ def start_helper(install, payload, workdir, system=None):
         # Paths travel as arguments, so the script itself is plain ASCII.
         with open(script, "w", encoding="ascii", newline="\r\n") as f:
             f.write(WINDOWS_HELPER)
-        command = ["cmd.exe", "/d", "/c", script, str(pid), str(second),
-                   payload, install.target, install.launch, workdir]
+        # cmd /c keeps the quotes around each path only when the whole command
+        # is wrapped in one more pair; without it a path with a space breaks.
+        inner = subprocess.list2cmdline([script, str(pid), str(second),
+                                         payload, install.target, install.launch, workdir])
+        command = 'cmd.exe /d /c "{}"'.format(inner)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         # Leave the onefile launcher's job, if it has one, so the helper is
         # not killed with it. A job that forbids that refuses the flag; then
@@ -399,6 +412,36 @@ def check_writable(install):
             "Move it somewhere you can write to, or download the update by hand.".format(folder))
 
 
+def _tree_size(path):
+    if os.path.isfile(path):
+        return os.path.getsize(path)
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(root, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def check_space(install, payload):
+    """Files are overwritten in place, so a disk that fills up halfway would
+    leave a broken program. Refuse before quitting unless the new files fit
+    in the free space alone (the space the old files free up is a bonus)."""
+    folder = install.target if install.mode == "dir" else os.path.dirname(install.target)
+    try:
+        free = shutil.disk_usage(folder).free
+    except OSError:
+        return
+    need = _tree_size(payload) + 8 * 1024 * 1024
+    if free < need:
+        raise UpdateError(
+            "Not enough free space to install the update in\n{}\n\n"
+            "It needs about {} MB; {} MB is free.".format(
+                folder, need // 1048576, free // 1048576))
+
+
 def prepare(install, release, progress=None):
     """Download, verify and unpack. Returns (payload path, temp folder)."""
     url = release["assets"].get(install.asset)
@@ -417,11 +460,14 @@ def prepare(install, release, progress=None):
                               "so it was not installed.\n\nexpected {}\ngot      {}".format(expected, actual))
         if install.mode == "file":
             os.chmod(archive, 0o755)
+            check_space(install, archive)
             return archive, workdir
         unpacked = os.path.join(workdir, "new")
         extract(archive, unpacked)
         os.remove(archive)
-        return payload_root(unpacked, install.mode), workdir
+        payload = payload_root(unpacked, install.mode)
+        check_space(install, payload)
+        return payload, workdir
     except BaseException:
         shutil.rmtree(workdir, ignore_errors=True)
         raise

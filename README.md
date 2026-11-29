@@ -159,7 +159,10 @@ release (never a pre-release), downloads the file that matches your package
 and installs it only if its SHA-256 matches the published `.sha256.txt`. PS2
 Servers then closes, a small helper copies the new files over the old ones, and
 the app opens again. Settings, the portable `data` folder and any other files of
-yours are left as they are, and no backup copies are made. If the program
+yours are left as they are, and no backup copies are made. On macOS the whole
+`PS2Servers.app` bundle is replaced (macOS stops a signed program whose files
+were rewritten in place), so do not keep your own files inside the `.app`.
+Before it closes, it checks there is enough free space for the new files. If the program
 folder is read-only (for example under Program Files), it says so and offers
 the releases page instead. Running from source, update with `git pull`.
 

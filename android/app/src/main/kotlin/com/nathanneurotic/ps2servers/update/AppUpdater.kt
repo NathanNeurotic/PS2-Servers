@@ -29,15 +29,21 @@ object AppUpdater {
         return match.groupValues[1].split(".").map { it.toIntOrNull() ?: return null }
     }
 
+    /**
+     * True when stable [latest] is newer than the installed [current]. The
+     * installed versionName may carry a qualifier ("0.9.8-rc1"); a test build
+     * is older than the stable release of the same number.
+     */
     fun isNewer(latest: String?, current: String?): Boolean {
         val new = parseVersion(latest) ?: return false
-        val old = parseVersion(current) ?: return false
+        val match = Regex("""v?(\d+(?:\.\d+)*)(.*)""").matchEntire(current?.trim().orEmpty()) ?: return false
+        val old = match.groupValues[1].split(".").map { it.toIntOrNull() ?: return false }
         for (i in 0 until maxOf(new.size, old.size)) {
             val a = new.getOrElse(i) { 0 }
             val b = old.getOrElse(i) { 0 }
             if (a != b) return a > b
         }
-        return false
+        return match.groupValues[2].isNotEmpty()
     }
 
     fun parseRelease(json: String): Release {
