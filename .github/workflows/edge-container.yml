@@ -73,9 +73,12 @@ jobs:
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}-edge"
           docker buildx create --driver docker-container --use
+          tags=(--tag "$image:$GITHUB_REF_NAME")
+          # A qualified tag such as v1.0.0-rc1 must not move latest.
+          if [[ "$GITHUB_REF_NAME" != *-* ]]; then tags+=(--tag "$image:latest"); fi
           docker buildx build --platform linux/amd64,linux/arm64 \
             --file packaging/docker/Dockerfile.edge \
             --build-arg "VERSION=${GITHUB_REF_NAME#v}" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$image:$GITHUB_REF_NAME" --tag "$image:latest" --push .
+            "${tags[@]}" --push .
