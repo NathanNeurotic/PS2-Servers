@@ -400,13 +400,14 @@ function render(state) {
   if (achievements.length === 0) {
     container.innerHTML = '<div class="achievement-item" style="color: var(--text-muted);">Waiting for game identification...</div>';
   } else {
+    const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
     container.innerHTML = achievements.map(a => `
       <div class="achievement-item ${a.unlocked ? 'unlocked' : ''}">
         <div class="achievement-info">
-          <h3>${a.unlocked ? '&#x2714; ' : ''}${a.title || 'Achievement ' + a.id}</h3>
-          <p>${a.description || ''}</p>
+          <h3>${a.unlocked ? '&#x2714; ' : ''}${esc(a.title || 'Achievement ' + a.id)}</h3>
+          <p>${esc(a.description || '')}</p>
         </div>
-        <div class="achievement-points">${a.points || 0} pts</div>
+        <div class="achievement-points">${esc(a.points || 0)} pts</div>
       </div>
     `).join('');
   }

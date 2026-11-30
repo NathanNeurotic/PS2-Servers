@@ -175,7 +175,10 @@ def _smbv1_argv(v):
 # so the ceiling is a flag rather than a second server to keep in step.
 def _smb2_argv(v, smb_version):
     share = (v.get("share_name") or "games").strip() or "games"
-    args = ["--share", "{}={}".format(share, v["games_folder"]),
+    folder = (v.get("games_folder") or "").strip()
+    if not folder:
+        raise ValueError("SMB server requires a Games folder to share.")
+    args = ["--share", "{}={}".format(share, folder),
             "--smb-version", str(smb_version)]
     if v.get("port"):
         args += ["--port", str(v["port"])]

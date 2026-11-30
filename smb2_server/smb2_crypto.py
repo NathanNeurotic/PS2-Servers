@@ -228,8 +228,7 @@ def _bcrypt_cmac():
             destroy(hash_handle)
 
     try:
-        if cmac(bytes(16), b"") != bytes.fromhex("66e94bd4ef8a2c3b884cfa59ca342b2e") \
-                and aes_cmac_pure(bytes(16), b"") != cmac(bytes(16), b""):
+        if cmac(bytes(16), b"") != aes_cmac_pure(bytes(16), b""):
             return None
     except OSError:
         return None
