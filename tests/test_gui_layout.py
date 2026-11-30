@@ -218,6 +218,33 @@ class LauncherLayout(unittest.TestCase):
         self.app.nb.select(0)  # leave a server tab selected for the other tests
         self._settle()
 
+    def test_the_side_panel_collapses_to_a_rail_and_opens_again(self):
+        panel = self.app.nav_panel
+        self._settle()
+        wide = panel.winfo_width()
+        self.assertEqual(panel.winfo_height(), self.root.winfo_height(),
+                         "the panel should run the full height of the window")
+        self.app._toggle_nav()
+        self._settle()
+        try:
+            self.assertTrue(self.app._nav_collapsed)
+            self.assertLess(panel.winfo_width(), wide // 2)
+            self.assertEqual(set(self.app._nav_buttons), set(self.app.nb.tabs()))
+            for tab_id, button in self.app._nav_buttons.items():
+                self.assertTrue(button.winfo_ismapped())
+                self.assertLessEqual(len(button.cget("text")), 5)
+            # Still a working panel: a rail button selects its page.
+            self.app._nav_buttons[str(self.app.terminal_tab)].invoke()
+            self._settle()
+            self.assertEqual(self.app.nb.select(), str(self.app.terminal_tab))
+            self.assertTrue(self.app._nav_stop.winfo_ismapped())
+        finally:
+            self.app._toggle_nav()
+            self.app.nb.select(0)
+            self._settle()
+        self.assertFalse(self.app._nav_collapsed)
+        self.assertEqual(panel.winfo_width(), wide)
+
     def test_the_notebook_shows_no_tab_row_of_its_own(self):
         self.assertFalse(self.app.nb.identify(20, 10))
 
