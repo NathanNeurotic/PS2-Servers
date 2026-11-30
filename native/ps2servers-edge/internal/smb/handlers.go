@@ -502,7 +502,7 @@ func (c *conn) writeAndX(r *req) reply {
 	binary.LittleEndian.PutUint16(params[2:], 0)                      // AndXOffset
 	binary.LittleEndian.PutUint16(params[4:], uint16(written&0xFFFF)) // CountLow
 	binary.LittleEndian.PutUint16(params[6:], 0)                      // Remaining
-	binary.LittleEndian.PutUint16(params[8:], 0)                      // CountHigh
+	binary.LittleEndian.PutUint16(params[8:], uint16(written>>16))    // CountHigh
 	binary.LittleEndian.PutUint16(params[10:], 0)                     // reserved
 	return reply{params: params, data: []byte{}}
 }

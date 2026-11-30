@@ -56,11 +56,10 @@ COLOR_ERROR = "#d23c3c"
 APP_WINDOW_WIDTH = 1024     # preferred opening width; the window resizes freely
 APP_INITIAL_HEIGHT = 760
 APP_MIN_WIDTH = 780
+# The page notebook with its tab row hidden; the side panel lists the pages.
+# The name keeps "Server.TNotebook" as its parent so the page colours carry over.
+SIDE_NOTEBOOK_STYLE = "Side.Server.TNotebook"
 APP_MIN_HEIGHT = 420
-# The tab strip's right-hand tail: the notebook's right tabmargin and border, which
-# sit past the last tab and so are not included when the strip is measured, plus a
-# few pixels of slack so the last tab keeps its whole border at the minimum width.
-TAB_STRIP_TAIL = 20
 
 # The window resizes in both directions and the scroll canvas hands its full width
 # to the content, so nothing may carry a hard-coded wraplength: every wrapping label
@@ -670,6 +669,7 @@ class ServerCard(ttk.LabelFrame):
                     self.server.key, running, fallback=self.server.label)))
         except tk.TclError:
             pass
+        self.app._refresh_nav()
 
     def _add_help(self, parent, text, row, column, indent, reserve, siblings=()):
         # Own row, so help never overlaps the entry or Browse button. columnspan
@@ -1098,69 +1098,20 @@ class LauncherApp:
         self.root.minsize(min(APP_MIN_WIDTH, screen_width - 40), self._min_height)
         self.root.resizable(True, True)
 
-    def _tab_strip_width(self):
-        """How much width the tab row actually uses, measured rather than guessed.
-
-        ttk offers no query for it, so probe the row: identify() names an element
-        while x is over a tab and returns nothing past the last one. Binary search,
-        so it costs about ten calls instead of one per pixel. Returns 0 if the
-        notebook is not laid out or the probe finds no tab -- callers keep their
-        default rather than act on a measurement that did not happen.
-        """
-        nb = getattr(self, "nb", None)
-        if nb is None:
-            return 0
-        try:
-            width = nb.winfo_width()
-            if width <= 1:
-                return 0
-            # Start inside the first tab, past the notebook's own left tabmargin.
-            probe = 20
-            row = next((y for y in (10, 14, 18, 22, 6) if nb.identify(probe, y)),
-                       None)
-            if row is None:
-                return 0
-            if nb.identify(width - 2, row):
-                return width              # already filling the notebook, or clipped
-            low, high = probe, width - 2  # low is over a tab; high is past the last
-            while high - low > 2:
-                mid = (low + high) // 2
-                if nb.identify(mid, row):
-                    low = mid
-                else:
-                    high = mid
-            return high
-        except tk.TclError:
-            return 0
-
     def _apply_tab_minimum_width(self):
-        """Never let the window shrink past its own tab strip.
+        """Never let the window shrink past what the page needs.
 
-        The tabs are the one thing on the page that cannot reflow -- ttk neither
-        wraps nor scrolls them, so a window narrower than the strip simply hides
-        the last tab (ABOUT). Measuring beats a constant here: the strip's width
-        follows the theme's tab padding, the user's font and DPI, and how many
-        servers this build ships, none of which are known when writing a number.
+        The side panel and the widest page set the floor. Measured rather than
+        written down, because it follows the font, the DPI and which servers
+        this build ships.
         """
-        strip = self._tab_strip_width()
-        if strip <= 0:
-            return
-        # Everything the window spends before the notebook starts -- page padding,
-        # window border, and the page scrollbar when it is out -- measured rather
-        # than added up from the padx values, which would miss the scrollbar and
-        # go stale the moment any of them changes.
+        # Everything the window spends outside the notebook -- side panel, page
+        # padding, window border, and the page scrollbar when it is out.
         chrome = max(0, self.root.winfo_width() - self.nb.winfo_width())
         if not self._scrollbar.winfo_ismapped():
             chrome += self._scrollbar.winfo_reqwidth()
         screen_width = max(640, self.root.winfo_screenwidth())
-        # The probe binary-searches to a 2px tolerance, so `strip` can land just
-        # under the true edge; TAB_STRIP_TAIL covers that, but only while the
-        # slop stays smaller than the tail. Adding a seventh tab (HTTP) was
-        # enough to put the measurement one pixel short of what ttk then asked
-        # for, which showed up as a notebook wanting more width than it had.
-        # The notebook's own reqwidth is exact, so take whichever is larger and
-        # let the count of servers stop mattering.
-        needed = max(strip + TAB_STRIP_TAIL, self.nb.winfo_reqwidth()) + chrome
+        needed = self.nb.winfo_reqwidth() + chrome
         minimum = min(max(APP_MIN_WIDTH, needed), screen_width - 40)
         try:
             self.root.minsize(minimum, self._min_height)
@@ -1172,8 +1123,11 @@ class LauncherApp:
 
     def _build_scroll_body(self):
         bg = self.root.cget("background")
+        # The side panel is a sibling of the scrolling page, not part of it, so
+        # it runs the full height of the window and stays put while a page scrolls.
+        self._build_side_panel()
         shell = ttk.Frame(self.root)
-        shell.pack(fill="both", expand=True)
+        shell.pack(side="left", fill="both", expand=True)
 
         canvas = tk.Canvas(shell, highlightthickness=0, bd=0, background=bg)
         scrollbar = ttk.Scrollbar(shell, orient="vertical", command=canvas.yview)
@@ -1315,11 +1269,6 @@ class LauncherApp:
         header.columnconfigure(4, weight=1)
         ttk.Label(header, text="LAN IP", font=("", 10, "bold"),
                   style="TopStripTitle.TLabel").grid(row=0, column=0, sticky="w")
-        # Always-visible version, so a tester can read it off the screen without
-        # opening About. Right-aligned in the header's stretchy column.
-        ttk.Label(header, text="PS2 Servers " + APP_VERSION_LABEL,
-                  style="TopStripHint.TLabel").grid(row=0, column=5, sticky="e",
-                                                    padx=(12, 0))
         self.ip_var = tk.StringVar(value=netinfo.best_lan_ip())
         # Editable, not readonly: detection leans on getaddrinfo(gethostname()),
         # which misses or mis-ranks addresses on hosts with VPN/Hyper-V/WSL/Docker
@@ -1389,11 +1338,16 @@ class LauncherApp:
             self._direct_check = None
             self._direct_status = None
 
-        # main tabs: one server per tab, plus a shared terminal tab. expand=True so
-        # a taller window grows the tab body (mainly the TERMINAL log) instead of
-        # leaving empty page below it.
-        self.nb = ttk.Notebook(parent)
+        # main pages: one per server, plus library, terminal, sessions and about.
+        # They are still notebook pages, so everything that selects or relabels a
+        # page keeps working; the notebook's own tab row is hidden and the side
+        # panel on the left lists the pages instead. expand=True so a taller
+        # window grows the page (mainly the TERMINAL log).
+        self._style_side_panel()
+        self.nb = ttk.Notebook(parent, style=SIDE_NOTEBOOK_STYLE)
         self.nb.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+        self.nb.bind("<<NotebookTabChanged>>", self._refresh_nav, add="+")
+        self.root.bind("<<ThemeChanged>>", self._style_side_panel, add="+")
         self.server_tabs = {}
         self._init_tab_dots()
 
@@ -1456,29 +1410,22 @@ class LauncherApp:
 
         self._build_about_tab()
 
-        # Control bar: packed above the notebook (before=self.nb) so all controls
-        # -- LAN IP, admin panel, and these actions -- sit together at the top.
-        footer = ttk.Frame(parent, style="Footer.TFrame", padding=(12, 10))
-        footer.pack(fill="x", padx=16, pady=(0, 8), before=self.nb)
-        footer.columnconfigure(2, weight=1)
         # These two manage named WINDOWS Firewall rules. On other OSes there is
         # nothing for them to do, so rather than show them permanently greyed --
         # which just makes a Linux user wonder what they're missing -- omit them
-        # entirely (the admin panel is hidden the same way). Linux firewall
-        # guidance is instead printed to the terminal when a server starts.
+        # and their bar entirely (the admin panel is hidden the same way). Linux
+        # firewall guidance is instead printed to the terminal when a server
+        # starts. Stop all, Restart and Quit live at the foot of the side panel.
         if windows_setup.is_windows():
+            footer = ttk.Frame(parent, style="Footer.TFrame", padding=(12, 10))
+            footer.pack(fill="x", padx=16, pady=(0, 8), before=self.nb)
+            footer.columnconfigure(2, weight=1)
             allow = ttk.Button(footer, text="Allow through firewall",
                                command=self.allow_windows_setup)
             allow.grid(row=0, column=0, sticky="w")
             remove = ttk.Button(footer, text="Remove PS2 Servers firewall rules",
                                 command=self.remove_windows_setup)
             remove.grid(row=0, column=1, sticky="w", padx=(8, 0))
-        ttk.Button(footer, text="Stop all", command=self.stop_all_confirmed).grid(
-            row=0, column=3, sticky="e")
-        ttk.Button(footer, text="Restart", command=self.restart_app).grid(
-            row=0, column=4, sticky="e", padx=(8, 0))
-        ttk.Button(footer, text="Quit", command=self.exit_app).grid(
-            row=0, column=5, sticky="e", padx=(8, 0))
 
     TAB_KEYS_AFTER_SERVERS = ("library", "terminal", "sessions", "about")
 
@@ -1660,6 +1607,7 @@ class LauncherApp:
         text.config(state="disabled")
 
         self.nb.add(about, text="ABOUT")
+        self._refresh_nav()
 
     def _offer_ps2_setup_guide(self):
         """Ask once on a fresh install; declining has no configuration effects."""
@@ -1847,6 +1795,268 @@ class LauncherApp:
             webbrowser.open_new_tab(url)
         except Exception as e:
             messagebox.showerror("Cannot open link", str(e))
+
+    # -- side panel -------------------------------------------------------- #
+    # -- side panel ------------------------------------------------------- #
+    # Short labels for the collapsed rail; a label of five letters or fewer is
+    # used as it is.
+    NAV_SHORT = {"RETROACHIEVEMENTS": "RA", "LIBRARY": "LIB", "TERMINAL": "LOG",
+                 "SESSIONS": "STATS"}
+
+    def _build_side_panel(self):
+        """The left panel: name and version, one entry per page in two groups,
+        and a count of running servers. Collapses to a narrow rail (the button
+        at its top, or Ctrl+B); the choice is remembered."""
+        p = theme.PALETTE
+        self._nav_collapsed = self._saved_bool("nav_collapsed", False)
+        self._nav_buttons = {}
+        self._nav_rows = {}
+        self._nav_tip = None
+        panel = tk.Frame(self.root, background=p["panel"])
+        panel.pack(side="left", fill="y")
+        tk.Frame(self.root, background=p["edge"], width=1).pack(side="left", fill="y")
+        self.nav_panel = panel
+
+        top = tk.Frame(panel, background=p["panel"])
+        top.pack(fill="x", padx=10, pady=(14, 6))
+        self._nav_toggle = ttk.Button(top, style="NavToggle.TButton", width=2,
+                                      command=self._toggle_nav)
+        self._nav_brand = tk.Frame(top, background=p["panel"])
+        tk.Label(self._nav_brand, text="PS2 Servers", font=("", 13, "bold"),
+                 background=p["panel"], foreground=p["text"]).pack(anchor="w")
+        tk.Label(self._nav_brand, text=APP_VERSION_LABEL, font=("", 9),
+                 background=p["panel"], foreground=p["muted"]).pack(anchor="w")
+
+        # Foot of the panel: what is running, and the app-wide actions.
+        foot = tk.Frame(panel, background=p["panel"])
+        foot.pack(side="bottom", fill="x", padx=10, pady=(6, 12))
+        self._nav_summary = tk.Label(foot, font=("", 9, "bold"), anchor="w",
+                                     background=p["panel"], foreground=p["muted"])
+        self._nav_summary.pack(fill="x", padx=4, pady=(0, 6))
+        self._nav_stop = ttk.Button(foot, text="Stop all", command=self.stop_all_confirmed)
+        self._nav_stop.pack(fill="x")
+        self._nav_app_row = tk.Frame(foot, background=p["panel"])
+        self._nav_app_row.columnconfigure((0, 1), weight=1, uniform="app")
+        ttk.Button(self._nav_app_row, text="Restart", width=1, command=self.restart_app).grid(
+            row=0, column=0, sticky="ew", padx=(0, 3))
+        ttk.Button(self._nav_app_row, text="Quit", width=1, command=self.exit_app).grid(
+            row=0, column=1, sticky="ew", padx=(3, 0))
+        # The page list scrolls by itself when the window is too short to show
+        # it all (mouse wheel over the panel); the foot above keeps its place.
+        canvas = tk.Canvas(panel, background=p["panel"], highlightthickness=0,
+                           bd=0, width=1)
+        canvas.pack(fill="both", expand=True, pady=(6, 0))
+        self.nav = tk.Frame(canvas, background=p["panel"])
+        window = canvas.create_window((0, 0), window=self.nav, anchor="nw")
+        self._nav_canvas = canvas
+
+        def fit(_event=None):
+            try:
+                width = self.nav.winfo_reqwidth()
+                canvas.configure(width=width, scrollregion=(
+                    0, 0, width, self.nav.winfo_reqheight()))
+                canvas.itemconfigure(window, width=width)
+                if self.nav.winfo_reqheight() <= canvas.winfo_height():
+                    canvas.yview_moveto(0)
+            except tk.TclError:
+                pass
+
+        self.nav.bind("<Configure>", fit)
+        canvas.bind("<Configure>", fit)
+
+        def wheel(event):
+            # Only when the pointer is over the panel and the list overflows;
+            # otherwise the page's own wheel binding (added later) handles it.
+            try:
+                over = str(self.root.winfo_containing(
+                    event.x_root, event.y_root) or "")
+                inside = over == str(panel) or over.startswith(str(panel) + ".")
+                if not inside or canvas.yview() == (0.0, 1.0):
+                    return None
+                up = event.num == 4 or getattr(event, "delta", 0) > 0
+                canvas.yview_scroll(-1 if up else 1, "units")
+            except tk.TclError:
+                return None
+            return "break"
+
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.root.bind(sequence, wheel, add="+")
+        self._nav_headers = {
+            name: tk.Label(self.nav, text=name, font=("", 8, "bold"), anchor="w",
+                           background=p["panel"], foreground=p["disabled"])
+            for name in ("SERVERS", "TOOLS")}
+        self.root.bind("<Control-b>", lambda _e: self._toggle_nav(), add="+")
+        self._layout_nav()
+
+    def _layout_nav(self):
+        """Arrange the panel's fixed parts for the wide or the narrow state."""
+        collapsed = self._nav_collapsed
+        self._nav_brand.pack_forget()
+        self._nav_toggle.pack_forget()
+        if collapsed:
+            self._nav_toggle.configure(text="»")
+            self._nav_toggle.pack()
+        else:
+            self._nav_toggle.configure(text="«")
+            self._nav_brand.pack(side="left")
+            self._nav_toggle.pack(side="right", anchor="n")
+        self._nav_summary.configure(anchor="center" if collapsed else "w")
+        # The narrow state keeps Stop all (as "Stop"); Restart and Quit come
+        # back when the panel is opened.
+        self._nav_stop.configure(text="Stop" if collapsed else "Stop all",
+                                 width=4 if collapsed else 0)
+        if collapsed:
+            self._nav_app_row.pack_forget()
+        else:
+            self._nav_app_row.pack(fill="x", pady=(6, 0))
+
+    def _toggle_nav(self):
+        self._nav_collapsed = not self._nav_collapsed
+        self._hide_nav_tip()
+        self._layout_nav()
+        self._refresh_nav()
+        self.saved["nav_collapsed"] = self._nav_collapsed
+        try:
+            data = config.load()
+            data["nav_collapsed"] = self._nav_collapsed
+            config.save(data)
+        except OSError:
+            pass
+        # The page just gained or lost the panel's width; re-measure the floor.
+        try:
+            self.root.after_idle(self._apply_tab_minimum_width)
+        except tk.TclError:
+            pass
+
+    def _style_side_panel(self, _event=None):
+        """Hide the notebook's tab row and style the side panel's buttons.
+
+        Re-run on <<ThemeChanged>>: a ttk layout belongs to the theme in use.
+        """
+        p = theme.PALETTE
+        try:
+            style = ttk.Style(self.root)
+            style.layout(SIDE_NOTEBOOK_STYLE + ".Tab", [])
+            style.configure(SIDE_NOTEBOOK_STYLE, tabmargins=0)
+            for name, fill, text in (("Nav.TButton", p["panel"], p["muted"]),
+                                     ("NavSelected.TButton", p["panel3"], p["accent2"])):
+                selected = name.startswith("NavSelected")
+                for prefix, extra in (("", dict(anchor="w", padding=(12, 9),
+                                                font=("", 10, "bold"))),
+                                      ("Rail.", dict(anchor="center", padding=(2, 7),
+                                                     font=("", 8, "bold")))):
+                    style.configure(prefix + name, relief="flat", borderwidth=0,
+                                    background=fill, foreground=text,
+                                    bordercolor=fill, lightcolor=fill,
+                                    darkcolor=fill, focuscolor=fill, **extra)
+                    style.map(prefix + name,
+                              background=[("active", p["panel3"] if selected
+                                           else p["panel2"])],
+                              foreground=[("active", p["accent2"] if selected
+                                           else p["text"])])
+            style.configure("NavToggle.TButton", relief="flat", borderwidth=0,
+                            padding=(4, 2), font=("", 11, "bold"),
+                            background=p["panel"], foreground=p["muted"],
+                            bordercolor=p["panel"], lightcolor=p["panel"],
+                            darkcolor=p["panel"], focuscolor=p["panel"])
+            style.map("NavToggle.TButton",
+                      background=[("active", p["panel2"])],
+                      foreground=[("active", p["text"])])
+        except tk.TclError:
+            pass
+
+    def _refresh_nav(self, _event=None):
+        """Make the side panel match the notebook: one entry per page, carrying
+        that page's label and image (the running/stopped dot), current one lit."""
+        nav = getattr(self, "nav", None)
+        nb = getattr(self, "nb", None)
+        if nav is None or nb is None:
+            return
+        p = theme.PALETTE
+        collapsed = self._nav_collapsed
+        try:
+            current = nb.select()
+            servers_ = {str(tab) for tab in getattr(self, "server_tabs", {}).values()}
+            running_dot = str(self._tab_dot_image(True) or "")
+            running = 0
+            for tab_id in nb.tabs():
+                button = self._nav_buttons.get(tab_id)
+                if button is None:
+                    group = "SERVERS" if tab_id in servers_ else "TOOLS"
+                    header = self._nav_headers[group]
+                    if not header.winfo_manager():
+                        header.pack(fill="x", padx=14,
+                                    pady=(4 if group == "SERVERS" else 14, 4))
+                    row = tk.Frame(nav, background=p["panel"])
+                    row.pack(fill="x")
+                    bar = tk.Frame(row, width=3, background=p["panel"])
+                    bar.pack(side="left", fill="y")
+                    button = ttk.Button(row, command=lambda t=tab_id: nb.select(t))
+                    button.pack(side="left", fill="x", expand=True)
+                    button.bind("<Enter>", lambda _e, t=tab_id: self._show_nav_tip(t))
+                    button.bind("<Leave>", self._hide_nav_tip)
+                    self._nav_buttons[tab_id] = button
+                    self._nav_rows[tab_id] = bar
+                label = nb.tab(tab_id, "text").strip()
+                # Tk may hand the image back as a one-item list.
+                image = nb.tab(tab_id, "image") or ""
+                if isinstance(image, (tuple, list)):
+                    image = image[0] if image else ""
+                if running_dot and str(image) == running_dot:
+                    running += 1
+                style = ("Rail." if collapsed else "") + (
+                    "NavSelected.TButton" if tab_id == current else "Nav.TButton")
+                if collapsed:
+                    short = self.NAV_SHORT.get(label.upper(), label if len(label) <= 5
+                                               else label[:4])
+                    button.configure(text=short, image=image, compound="top",
+                                     style=style, width=5)
+                else:
+                    button.configure(text=label, image=image, compound="left",
+                                     style=style, width=17)
+                self._nav_rows[tab_id].configure(
+                    background=p["accent2"] if tab_id == current else p["panel"])
+            for header in self._nav_headers.values():
+                header.configure(text="" if collapsed else
+                                 ("SERVERS" if header is self._nav_headers["SERVERS"]
+                                  else "TOOLS"))
+            if collapsed:
+                text = str(running) if running else ""
+            else:
+                text = ("{} running".format(running) if running
+                        else "Nothing running")
+            self._nav_summary.configure(
+                text=text, foreground=p["ok"] if running else p["muted"])
+        except tk.TclError:
+            pass
+
+    def _show_nav_tip(self, tab_id):
+        """In the narrow state, name the page the pointer is on."""
+        if not self._nav_collapsed:
+            return
+        self._hide_nav_tip()
+        p = theme.PALETTE
+        try:
+            button = self._nav_buttons[tab_id]
+            tip = tk.Toplevel(self.root)
+            tip.wm_overrideredirect(True)
+            tk.Label(tip, text=self.nb.tab(tab_id, "text").strip(), padx=8, pady=4,
+                     background=p["panel3"], foreground=p["text"],
+                     font=("", 9, "bold")).pack()
+            tip.wm_geometry("+{}+{}".format(
+                button.winfo_rootx() + button.winfo_width() + 6,
+                button.winfo_rooty() + 4))
+            self._nav_tip = tip
+        except (KeyError, tk.TclError):
+            self._nav_tip = None
+
+    def _hide_nav_tip(self, _event=None):
+        tip, self._nav_tip = getattr(self, "_nav_tip", None), None
+        if tip is not None:
+            try:
+                tip.destroy()
+            except tk.TclError:
+                pass
 
     # -- per-tab running/stopped dots ------------------------------------- #
     def _init_tab_dots(self):
@@ -2743,7 +2953,11 @@ class LauncherApp:
             messagebox.showerror("Cannot start", str(e))
             return
 
-        self._append_log(key, "[launcher] starting: {}\n".format(" ".join(command)))
+        # The share password is on the command line; keep it out of the log,
+        # which people copy into support requests.
+        shown = ["***" if i and command[i - 1] == "--user" else part
+                 for i, part in enumerate(command)]
+        self._append_log(key, "[launcher] starting: {}\n".format(" ".join(shown)))
         if key.startswith("smb") and values.get("take_445") \
                 and str(values.get("port") or "").strip():
             self._append_log(
@@ -3240,12 +3454,12 @@ class LauncherApp:
             elif code == 3:  # a safety refusal; the helper said why in the log
                 self._set_direct_status(
                     "The DHCP helper stopped itself for safety — see the "
-                    "TERMINAL tab. Untick and tick the box to retry.")
+                    "TERMINAL page. Untick and tick the box to retry.")
                 self._finish_direct_exit()
             else:
                 self._set_direct_status(
                     "The DHCP helper stopped (code {}) — see the TERMINAL "
-                    "tab. Untick and tick the box to retry.".format(code))
+                    "page. Untick and tick the box to retry.".format(code))
                 self._finish_direct_exit()
         self._update_discord_modes()
         if not self._shutting_down:
@@ -3456,7 +3670,7 @@ class LauncherApp:
             self._set_direct_status(
                 "The helper stopped without cleaning up: '{}' may still hold "
                 "the temporary address {} until you reboot or remove it "
-                "manually (see the TERMINAL tab).".format(
+                "manually (see the TERMINAL page).".format(
                     cfg.get("adapter") or adapter_id, cfg.get("server_ip")))
             self._append_log(
                 "directlink",
@@ -3495,7 +3709,7 @@ class LauncherApp:
                                  self._direct_rehomes))
             self._set_direct_status(
                 "Couldn't find a clear address to share this link — see the "
-                "TERMINAL tab. Untick and tick to retry.")
+                "TERMINAL page. Untick and tick to retry.")
             self._finish_direct_exit()
             return
         self._direct_rehomes += 1
@@ -3530,7 +3744,7 @@ class LauncherApp:
                          "[launcher] could not move the direct-link address: "
                          "{}\n".format(err))
         self._set_direct_status(
-            "Couldn't move the direct-link address — see the TERMINAL tab. "
+            "Couldn't move the direct-link address — see the TERMINAL page. "
             "Untick and tick to retry.")
         # Route through the recovery path: it returns the port to DHCP and
         # clears the saved direct-link state.
@@ -3671,7 +3885,8 @@ class LauncherApp:
                 "ra_unlock_popups": bool(self.ra_unlock_popups_var.get()),
                 "last_active_servers": active,
                 servers.VERBOSE_MIGRATION_KEY: True,
-                "last_tab": self._current_tab_key()}
+                "last_tab": self._current_tab_key(),
+                "nav_collapsed": bool(self._nav_collapsed)}
         latest = config.load()
         for key in ("game_library_folder", "library_guide_seen",
                     "game_library_view", "game_library_kind", "game_library_use_index"):

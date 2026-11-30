@@ -91,7 +91,7 @@ Close other achievement clients first: only one receiver can own UDP 18194.
 Starting a second copy fails explicitly. The account page prefers TCP 18196 but
 selects a free local port when necessary, including immediate Windows restarts.
 Use the account button or the URL printed in the terminal to reach it. Closing the account page leaves the
-service running; stop it with the RetroAchievements tab or **Stop all**.
+service running; stop it with the RetroAchievements page or **Stop all**.
 
 If sharing that folder through UDPBD virtual exFAT, start RetroAchievements
 first so the pairing file is included in the virtual disk's frozen inventory.
@@ -221,7 +221,7 @@ The files are written atomically and independent xeRAbora/Caduceus profiles
 are untouched. Per-device sound output and volume controls, and physical-console
 validation, are **not implemented yet**.
 
-The RetroAchievements tab now shows the live console game when the managed
+The RetroAchievements page now shows the live console game when the managed
 engine's packet counters actually advance. It shows a stalled connection when
 packets stop for 15 seconds and distinguishes an unreachable engine or a
 console awaiting tracking. Session polling runs outside the GUI thread and

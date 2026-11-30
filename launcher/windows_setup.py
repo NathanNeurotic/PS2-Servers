@@ -11,7 +11,7 @@ import platform
 import subprocess
 import sys
 
-from .servers import frozen_self_exe, is_frozen
+from .servers import frozen_self_exe, is_frozen, protocol_mode_value
 
 UDPBD_PORT = 0xBDBD
 FIREWALL_RULE_PREFIX = "PS2 Servers - "
@@ -141,7 +141,8 @@ def _server_ports(key, values):
         return ports  # The private account page never gets a firewall rule.
     if key in ("smbv1", "smbv2", "smbv3"):
         label = "SMBv1" if key == "smbv1" else ("SMBv2" if key == "smbv2" else "SMBv3")
-        port = 445 if values.get("take_445") else _parse_port(values.get("port"), 1025)
+        default = 1025 if key == "smbv1" else 1445
+        port = 445 if values.get("take_445") else _parse_port(values.get("port"), default)
         return [("TCP", port, label)]
     if key == "udpfs":
         ports = [("UDP", _parse_port(values.get("port"), 0xF5F6), "UDPFS discovery")]
@@ -151,7 +152,9 @@ def _server_ports(key, values):
         # single-port mode, where the server ignores data_port entirely -- a rule
         # there would open a port nothing ever listens on. Modulo mode implies
         # single-port, so it takes the same branch.
-        if not values.get("modulo_mode"):
+        modulo = (values.get("enforce_modulo") or values.get("modulo_mode")
+                  or protocol_mode_value(values.get("protocol_mode")) == "modulo")
+        if not modulo:
             data_port = _parse_port(values.get("data_port"), 0)
             if data_port:
                 ports.append(("UDP", data_port, "UDPFS data"))

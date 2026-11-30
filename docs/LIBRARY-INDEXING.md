@@ -1,6 +1,6 @@
 # Library metadata indexing
 
-The Desktop Library tab stores a local metadata catalogue. Scanning does not
+The Desktop Library page stores a local metadata catalogue. Scanning does not
 copy, rename or delete games, artwork, VMCs or saves, configure servers, or
 advertise new paths to a console. Existing game-serving paths do not read this
 SQLite database.

@@ -80,10 +80,15 @@ class _Client:
         return self.tx(smb.SMB_COM_LOGOFF_ANDX, struct.pack("<BBH", 0xFF, 0, 0))[0]
 
 
+def c_root(case):
+    return case._root
+
+
 class LogonRequired(unittest.TestCase):
     def _serve(self, users):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self._root = tmp.name
         with open(os.path.join(tmp.name, "SECRET.BIN"), "wb") as f:
             f.write(b"\x5a" * 64)
         server = smb.SmbServer({"games": smb.Share("games", tmp.name)},
@@ -115,6 +120,27 @@ class LogonRequired(unittest.TestCase):
         self.assertEqual(c.session_setup("alice", "secret"), smb.STATUS_SUCCESS)
         self.assertEqual(c.tree_connect("games"), smb.STATUS_SUCCESS)
         self.assertEqual(c.open("\\SECRET.BIN"), smb.STATUS_SUCCESS)
+
+    def test_a_configured_password_with_other_letters_refuses_instead_of_dropping(self):
+        # compare_digest on str raised TypeError here and the connection died.
+        c = self._serve({"alice": "p\u00e4ss"})
+        self.assertEqual(c.session_setup("alice", "wrong"), smb.STATUS_LOGON_FAILURE)
+
+    def test_check_directory_takes_the_buffer_format_byte(self):
+        c = self._serve({})
+        self.assertEqual(c.session_setup("guest", ""), smb.STATUS_SUCCESS)
+        self.assertEqual(c.tree_connect("games"), smb.STATUS_SUCCESS)
+        os.mkdir(os.path.join(c_root(self), "DVD"))
+        for data in (b"\\DVD\x00", b"\x04\\DVD\x00"):
+            with self.subTest(data=data):
+                self.assertEqual(c.tx(0x10, data=data)[0], smb.STATUS_SUCCESS)
+
+    def test_a_request_too_short_for_its_command_ends_the_connection_cleanly(self):
+        c = self._serve({})
+        self.assertEqual(c.session_setup("guest", ""), smb.STATUS_SUCCESS)
+        self.assertEqual(c.tree_connect("games"), smb.STATUS_SUCCESS)
+        with self.assertRaises(ConnectionError):
+            c.tx(smb.SMB_COM_READ_ANDX, params=b"\xff\x00")
 
     def test_logoff_ends_access(self):
         c = self._serve({"alice": "secret"})

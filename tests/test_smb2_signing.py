@@ -52,6 +52,18 @@ class CmacTests(unittest.TestCase):
                 self.assertEqual(crypto.aes_cmac(_RFC4493_KEY, message).hex(), expected)
 
 
+    def test_a_failing_os_library_falls_back_to_the_pure_one(self):
+        def broken(key, message):
+            raise OSError("native CMAC failed")
+        saved = list(crypto._NATIVE)
+        crypto._NATIVE[:] = [broken]
+        try:
+            self.assertEqual(crypto.aes_cmac(_RFC4493_KEY, _RFC4493_MSG).hex(),
+                             "51f0bebf7e3b9d92fc49741779363cfe")
+        finally:
+            crypto._NATIVE[:] = saved
+
+
 class Rc4Tests(unittest.TestCase):
     def test_wikipedia_vector(self):
         self.assertEqual(crypto.rc4(b"Key", b"Plaintext").hex(), "bbf316e8d940af0ad3")
