@@ -219,9 +219,11 @@ type genericManager struct {
 }
 
 func (m *genericManager) Restart(service string) ([]string, error) {
-	m.log.Info(fmt.Sprintf(
-		"Web UI received restart request for %s — running in generic mode, "+
-			"please restart the process manually", service), nil)
+	if m.log != nil {
+		m.log.Info(fmt.Sprintf(
+			"Web UI received restart request for %s — running in generic mode, "+
+				"please restart the process manually", service), nil)
+	}
 	return nil, nil
 }
 

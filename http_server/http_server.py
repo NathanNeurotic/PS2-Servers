@@ -896,6 +896,7 @@ class Ps2HTTPRequestHandler(BaseHTTPRequestHandler):
         self._dispatch(body=False)
 
     def _dispatch(self, body):
+        self._body_started = False
         try:
             path = self._normalised_path()
             if path is None:
@@ -928,7 +929,12 @@ class Ps2HTTPRequestHandler(BaseHTTPRequestHandler):
         except OSError as exc:
             self._stat("errors")
             self.log_error("%s", exc)
-            self._send_short(500, "Internal Server Error")
+            if self._body_started:
+                # Headers (and maybe part of the body) are already on the wire;
+                # a 500 now would land inside the file data.
+                self.close_connection = True
+            else:
+                self._send_short(500, "Internal Server Error")
 
     def _normalised_path(self):
         """The requested name with its leading path stripped, or None.
@@ -1048,6 +1054,7 @@ class Ps2HTTPRequestHandler(BaseHTTPRequestHandler):
         long one shifts every subsequent response on this keep-alive socket.
         Returns True once every byte is written, False if the send was dropped.
         """
+        self._body_started = True
         handle = self._handle_for(entry)
 
         if not entry.compressed:

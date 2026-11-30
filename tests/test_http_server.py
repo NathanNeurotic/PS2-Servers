@@ -207,6 +207,27 @@ class RangeSemanticsTests(_ServerFixture):
         self.assertTrue(head.startswith(b"HTTP/1.1 404"))
 
 
+class ShortFileTests(_ServerFixture):
+    def test_a_file_that_shrank_mid_read_closes_instead_of_sending_500_in_the_body(self):
+        name = "SLUS_201.74.Rumble Racing.iso"
+        sock = self.connect()
+        url = name.replace(" ", "%20")
+        self.driver_request(sock, url, 0, 15)  # the index now knows its size
+        with open(os.path.join(self.work, "DVD", name), "r+b") as handle:
+            handle.truncate(16)
+        request = ("GET /{} HTTP/1.1\r\nHost: x\r\nRange: bytes=0-{}\r\n\r\n"
+                   .format(url, len(PATTERN) - 1))
+        sock.sendall(request.encode("ascii"))
+        received = b""
+        while True:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            received += chunk
+        self.assertTrue(received.startswith(b"HTTP/1.1 206"))
+        self.assertNotIn(b"500 Internal Server Error", received)
+
+
 class GamesCsvTests(_ServerFixture):
     def test_served_at_root_and_under_any_share_name(self):
         """OPL asks '/games.csv' or '/<share>/games.csv' depending on a field

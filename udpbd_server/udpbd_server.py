@@ -111,6 +111,11 @@ class BlockDevice:
         except BaseException:
             self._f.close()
             raise
+        if self.size // SECTOR_SIZE > 0xFFFFFFFF:
+            # The protocol's sector count is 32 bits; a bigger image could not
+            # even be announced to the console.
+            self._f.close()
+            raise ValueError("Image is larger than 2 TiB, the most UDPBD can serve")
 
     def sector_count(self):
         return self.size // SECTOR_SIZE
@@ -251,6 +256,9 @@ class UdpbdServer:
             if getattr(self.bd, "is_raw", False):
                 self.bd.seek(sector_nr, sector_count)
             else:
+                if sector_nr + sector_count > self.bd.sector_count():
+                    # Writing past the end would grow the image file.
+                    raise OSError(errno.EINVAL, "Write request exceeds image size")
                 self.bd.seek(sector_nr)
         except OSError:
             self._record(addr, "errors")

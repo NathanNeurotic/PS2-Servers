@@ -120,7 +120,7 @@ start_smb() {
         config_get share smb share
         config_get bind smb bind 0.0.0.0
         config_get port smb port 1111
-        config_get status_port smb status_port -1
+        config_get status_port smb status_port 0
         config_get log_format smb log_format text
 
         # Refused rather than started empty. The server exits immediately with
@@ -169,7 +169,7 @@ start_udpbd() {
         # free choice, and not the same shape as udpfs's port: a section that
         # omits `port` must still come up somewhere a console can find it.
         config_get port udpbd port 48573
-        config_get status_port udpbd status_port -1
+        config_get status_port udpbd status_port 0
         config_get log_format udpbd log_format text
 
         if [ -z "$image" ]; then
