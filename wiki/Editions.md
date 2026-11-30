@@ -30,7 +30,7 @@ Edge is a statically linked Go binary designed for OpenWrt routers, Raspberry Pi
 
 ## 4. Android (`PS2Servers-android.apk`)
 
-The Android app implements all seven game servers in pure Kotlin for Android 5.0 (API 21) and newer phones or tablets. It uses Storage Access Framework folders or fallback paths, holds foreground service wake/Wi-Fi/multicast locks while active, decompresses CSO/ZSO images, builds Virtual exFAT drives for UDPBD, and adds [[Android-and-Mobile-Data|Mobile Data internet sharing helpers]]. CHD decoding is omitted from the universal APK.
+The Android app implements all seven game servers in pure Kotlin for Android 5.0 (API 21) and newer phones or tablets. It uses Storage Access Framework folders or fallback paths, holds foreground service wake/Wi-Fi/multicast locks while active, decompresses CSO/ZSO images, builds Virtual exFAT drives for UDPBD, and adds [Mobile Data internet sharing helpers](Android-and-Mobile-Data). CHD decoding is omitted from the universal APK.
 
 ## Feature Matrix
 

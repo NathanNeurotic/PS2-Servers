@@ -20,8 +20,8 @@ See [[Editions]] for a full feature comparison.
 | UDPFS | UDP `62966` (`0xF5F6`) + data port | Folder (`DVD/`, `CD/`) or block image | NHDDL, Neutrino, RiptOPL | [[UDPFS]] |
 | SMBv1 | TCP `1025` (Desktop/Android) / `1111` (Core/Edge) | Games folder (share `games`) | OPL, RiptOPL, Launchstation, POPStarter | [[SMB]] |
 | SMBv2 / SMBv3 | TCP `1445` (or root `445` redirect) | Games folder (share `games`) | Neutrino (`usmb2`, `bsd-smb`), RiptOPL, Launchstation | [[SMB]] |
-| HTTP | TCP `1100` | Games folder (`legacy-flat` / `riptopl-path-aware`) | OPL-HTTP, RiptOPL | [[HTTP-and-NFS|HTTP & NFSv4]] |
-| NFSv4 | TCP `2049` | Games folder (export `/`) | Neutrino, RiptOPL, Launchstation (`unfs4`) | [[HTTP-and-NFS|HTTP & NFSv4]] |
+| HTTP | TCP `1100` | Games folder (`legacy-flat` / `riptopl-path-aware`) | OPL-HTTP, RiptOPL | [HTTP & NFSv4](HTTP-and-NFS) |
+| NFSv4 | TCP `2049` | Games folder (export `/`) | Neutrino, RiptOPL, Launchstation (`unfs4`) | [HTTP & NFSv4](HTTP-and-NFS) |
 | UDPBD | UDP `48573` (`0xBDBD`) | Single `.iso`/`.img`, raw drive, or Virtual exFAT folder | OPL, Neutrino | [[UDPBD]] |
 
 ## Quick Downloads Overview
@@ -35,15 +35,15 @@ Download the latest stable release from [GitHub Releases](https://github.com/Nat
 | Linux x86_64 | `PS2Servers-linux-x64`, `PS2Servers-linux-x64-portable.tar.gz`, `PS2Servers-x86_64.AppImage` | Portable archive works when `/tmp` mounts `noexec` |
 | macOS | `PS2Servers-macos-arm64.zip` / `PS2Servers-macos-x64.zip` | Apple Silicon and Intel builds |
 | Android 5.0+ Phone / Tablet | `PS2Servers-android.apk` | Universal APK (ARM64, ARMv7, x86, x86_64) |
-| Routers, Pi, NAS, SBCs | `PS2ServersEdge-<version>-<target>` | See [[Downloads-and-Releases|Downloads & Releases]] and [[Edge-and-Routers|Edge & OpenWrt]] |
-| Docker / Unraid (Linux amd64, arm64) | `ghcr.io/nathanneurotic/ps2-servers-edge` | Edge image, published with each tagged release starting with the first release after v0.9.9. See [[Edge-and-Routers|Edge & OpenWrt]] |
+| Routers, Pi, NAS, SBCs | `PS2ServersEdge-<version>-<target>` | See [Downloads & Releases](Downloads-and-Releases) and [Edge & OpenWrt](Edge-and-Routers) |
+| Docker / Unraid (Linux amd64, arm64) | `ghcr.io/nathanneurotic/ps2-servers-edge` | Edge image, published with each tagged release starting with the first release after v0.9.9. See [Edge & OpenWrt](Edge-and-Routers) |
 | Source Archive | `PS2Servers-source.zip` | Full repository source snapshot |
 
 ## Related Documentation
 
 * [[Troubleshooting]]
-* [[Android-and-Mobile-Data|Android App & PS2 Mobile Data Internet Setup]]
-* [[Downloads-and-Releases|Downloads, Checksums & Attestations]]
-* [[RetroAchievements-and-Library|RetroAchievements & Library Indexing]]
-* [[Security-and-Verification|Antivirus False Positives & Verification]]
+* [Android App & PS2 Mobile Data Internet Setup](Android-and-Mobile-Data)
+* [Downloads, Checksums & Attestations](Downloads-and-Releases)
+* [RetroAchievements & Library Indexing](RetroAchievements-and-Library)
+* [Antivirus False Positives & Verification](Security-and-Verification)
 * Official GitHub Pages site: https://nathanneurotic.github.io/PS2-Servers/

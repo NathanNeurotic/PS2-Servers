@@ -35,7 +35,7 @@ The full guide is on the documentation site: [Troubleshooting](https://nathanneu
 
 ## Antivirus Removed the Download
 
-See [[Security-and-Verification|Antivirus & Verification]].
+See [Antivirus & Verification](Security-and-Verification).
 
 ## Reporting a Problem
 

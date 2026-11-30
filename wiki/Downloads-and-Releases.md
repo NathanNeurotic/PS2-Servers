@@ -13,8 +13,8 @@ Automated GitHub Actions workflows compile and attest binaries for all supported
 | Linux x86_64 | `PS2Servers-linux-x64` | `PS2Servers-linux-x64-portable.tar.gz` and `PS2Servers-x86_64.AppImage` |
 | macOS Apple Silicon | `PS2Servers-macos-arm64.zip` | Standalone `.app` bundle |
 | macOS Intel x64 | `PS2Servers-macos-x64.zip` | Standalone `.app` bundle |
-| Android 5.0+ Phone / Tablet (API 21+) | `PS2Servers-android.apk` | Universal pure-Kotlin APK (ARM64, ARMv7, x86, x86_64). See [[Android-and-Mobile-Data|Android & Mobile Data]]. |
-| Docker / Unraid (Linux amd64, arm64) | `ghcr.io/nathanneurotic/ps2-servers-edge` | Edge image. Published only when a release is tagged, starting with the first release after v0.9.9. See [[Edge-and-Routers|Edge & OpenWrt]]. |
+| Android 5.0+ Phone / Tablet (API 21+) | `PS2Servers-android.apk` | Universal pure-Kotlin APK (ARM64, ARMv7, x86, x86_64). See [Android & Mobile Data](Android-and-Mobile-Data). |
+| Docker / Unraid (Linux amd64, arm64) | `ghcr.io/nathanneurotic/ps2-servers-edge` | Edge image. Published only when a release is tagged, starting with the first release after v0.9.9. See [Edge & OpenWrt](Edge-and-Routers). |
 | Source / Audit | `PS2Servers-source.zip` | Git repository source archive |
 
 ## Edge Headless & Router Downloads
@@ -37,7 +37,7 @@ Edge archives follow the naming pattern `PS2ServersEdge-<version>-<target>.tar.g
 | Headless Windows (64-bit / 32-bit / ARM64) | `windows-64bit`, `windows-32bit`, `windows-arm64` | `.zip` |
 | Headless macOS (Apple Silicon / Intel) | `macos-apple-silicon`, `macos-intel` | `.zip` |
 
-OpenWrt source packaging for custom architectures lives in `packaging/openwrt/` inside the repository. See [[Edge-and-Routers|Edge & OpenWrt]].
+OpenWrt source packaging for custom architectures lives in `packaging/openwrt/` inside the repository. See [Edge & OpenWrt](Edge-and-Routers).
 
 ## Updating
 
@@ -58,4 +58,4 @@ gh attestation verify PS2Servers-windows-x64-portable.zip -R NathanNeurotic/PS2-
 gh attestation verify PS2Servers-android.apk -R NathanNeurotic/PS2-Servers
 ```
 
-See [[Security-and-Verification|Antivirus & Verification]] if Windows Defender flags unsigned desktop executables.
+See [Antivirus & Verification](Security-and-Verification) if Windows Defender flags unsigned desktop executables.

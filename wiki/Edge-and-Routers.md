@@ -11,7 +11,7 @@
 
 ## Pick the Right Binary
 
-Run `uname -m` on the target device (or `opkg print-architecture` on OpenWrt routers to distinguish `mipsel` little-endian MT7621 from `mips` big-endian `ath79`) and match it against the table in [[Downloads-and-Releases|Downloads & Releases]].
+Run `uname -m` on the target device (or `opkg print-architecture` on OpenWrt routers to distinguish `mipsel` little-endian MT7621 from `mips` big-endian `ath79`) and match it against the table in [Downloads & Releases](Downloads-and-Releases).
 
 ```sh
 tar -xzf PS2ServersEdge-<version>-arm64-pi3-pi4-pi5-nas.tar.gz

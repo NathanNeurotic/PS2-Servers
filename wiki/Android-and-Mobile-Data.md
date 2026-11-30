@@ -12,7 +12,7 @@
 
 ## 1. Install & Verify the APK
 
-Download **`PS2Servers-android.apk`** from [[Downloads-and-Releases|Downloads & Releases]]. One pure-Kotlin APK runs on ARM64, ARMv7, x86, and x86_64 Android devices without downloading external runtimes or telemetry.
+Download **`PS2Servers-android.apk`** from [Downloads & Releases](Downloads-and-Releases). One pure-Kotlin APK runs on ARM64, ARMv7, x86, and x86_64 Android devices without downloading external runtimes or telemetry.
 
 ```sh
 adb install -r PS2Servers-android.apk
