@@ -503,13 +503,17 @@ class AutoUdpfsServer(UdpfsServer):
                         packet_type = Header.unpack(data).packet_type if len(data) >= 2 else -1
                     except (struct.error, ValueError):
                         continue
-                    if packet_type == PacketType.DISCOVERY:
-                        self._handle_discovery(data, addr)
-                    elif packet_type == PacketType.DATA:
-                        ingress = (
-                            SOCKET_DISCOVERY if source is self.sock
-                            else SOCKET_DATA)
-                        self._route_data_via(data, addr, ingress)
+                    try:
+                        if packet_type == PacketType.DISCOVERY:
+                            self._handle_discovery(data, addr)
+                        elif packet_type == PacketType.DATA:
+                            ingress = (
+                                SOCKET_DISCOVERY if source is self.sock
+                                else SOCKET_DATA)
+                            self._route_data_via(data, addr, ingress)
+                    except OSError as exc:
+                        # One datagram's send error must not stop the server.
+                        print(f"[{addr[0]}:{addr[1]}] packet dropped: {exc}", flush=True)
                 self._sweep_idle_sessions()
                 self._emit_metrics()
             except KeyboardInterrupt:

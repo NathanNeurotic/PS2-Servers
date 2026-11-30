@@ -292,6 +292,36 @@ class _PathOpsMixin:
                 self.assertEqual(oct(os.stat(self.at(name)).st_mode & 0o777),
                                  oct(os.stat(ref).st_mode & 0o777))
 
+    # -- requests that used to get no answer ---------------------------------------
+    def test_getstat_of_a_link_out_of_the_root_is_refused_not_dropped(self):
+        got = []
+        self.server._send_getstat_reply = (
+            lambda addr, result, stat_info=None: got.append(result))
+        self.server._handle_getstat(ADDR, _path_request(0x1E, "outlink"))
+        self.assertEqual(got, [-errno.EACCES])
+
+    def test_read_through_a_write_only_handle_is_answered(self):
+        got = []
+        self.server._send_read_result = lambda addr, result, data: got.append(result)
+        handle = self.open_reply("new.bin", O_WRONLY | O_CREAT)
+        self.addCleanup(self.server._local.session.handles[handle].obj.close)
+        self.assertGreater(handle, 0)
+        self.server._handle_read(ADDR, struct.pack("<BBBBiI", 0x14, 0, 0, 0, handle, 16))
+        self.assertEqual(got, [-errno.EBADF])
+
+    def test_a_block_write_that_arrived_short_is_an_error(self):
+        got = []
+        self.server._send_write_done = lambda addr, result: got.append(result)
+        handle = self.open_reply("disk.bin", O_WRONLY | O_CREAT)
+        self.addCleanup(self.server._local.session.handles[handle].obj.close)
+        session = self.server._local.session
+        session.write_handle, session.write_data = handle, bytearray(b"x" * 100)
+        session.write_sector_nr, session.write_sector_count = 0, 4
+        self.server._reset_write = lambda: None
+        self.server._complete_bwrite(ADDR)
+        self.assertEqual(got, [-errno.EIO])
+        self.assertEqual(os.path.getsize(self.at("disk.bin")), 0)
+
     # -- containment --------------------------------------------------------------
     def test_paths_that_leave_the_root_are_refused(self):
         for opcode in (MKDIR, REMOVE, RMDIR):

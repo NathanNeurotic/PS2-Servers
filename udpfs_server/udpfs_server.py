@@ -2040,7 +2040,8 @@ class UdpfsServer:
 
         except OSError as e:
             self._print_event(f"[{addr[0]}:{addr[1]}] READ error: {e}")
-            self._send_read_result(addr, -e.errno, b'')
+            # A write-only handle raises an OSError with no errno.
+            self._send_read_result(addr, -(e.errno or errno.EBADF), b'')
 
     def _reset_write(self):
         """Forget the write being assembled, as Edge's session.ResetWrite does.
@@ -2200,6 +2201,13 @@ class UdpfsServer:
 
         sector_size = self.bd_sector_size if handle == BLOCK_DEVICE_HANDLE else 512
         expected_size = sector_count * sector_size
+        if len(data) < expected_size:
+            # Fewer bytes arrived than the sectors asked for: writing the part
+            # and answering success would leave the rest of the sectors stale.
+            self._print_event(f"[{addr[0]}:{addr[1]}] BWRITE short: "
+                              f"{len(data)} of {expected_size} bytes")
+            self._send_write_done(addr, -errno.EIO)
+            return
 
         try:
             if handle == BLOCK_DEVICE_HANDLE:
@@ -2387,6 +2395,11 @@ class UdpfsServer:
                 addr, result=-errno.EACCES if resolved is None else -errno.ENOENT)
             return
 
+        if resolved is None:
+            # The entry is there but leads outside the root (a symlink).
+            self._send_getstat_reply(addr, result=-errno.EACCES)
+            return
+
         try:
             st = os.stat(resolved)
             stat_info = self._stat_to_bytes(st)
@@ -2424,7 +2437,7 @@ class UdpfsServer:
             return
 
         try:
-            os.mkdir(resolved, mode if mode else 0o755)
+            os.mkdir(resolved, (mode & 0o777) or 0o755)
             self._print_event(f"[{addr[0]}:{addr[1]}] MKDIR '{path}'")
             self._send_result_reply(addr, 0)
         except OSError as e:
@@ -2569,7 +2582,7 @@ class UdpfsServer:
                 data = fh.obj.read(total_size)
         except OSError as e:
             self._print_event(f"[{addr[0]}:{addr[1]}] BREAD error: {e}")
-            self._send_read_result(addr, -e.errno, b'')
+            self._send_read_result(addr, -(e.errno or errno.EBADF), b'')
             return
 
         self.stats['bytes_read'] += len(data)
