@@ -282,6 +282,66 @@ func TestBatchedMultiWindowRead(t *testing.T) {
 	}
 }
 
+func TestBReadResumesOnPartialWindowACK(t *testing.T) {
+	const sectors = 32
+	const ackInterval = 6 // Neutrino's receive window ACK cadence.
+	content := make([]byte, sectors*DefaultSectorSize)
+	for i := range content {
+		content[i] = byte(i ^ (i >> 8))
+	}
+	for _, tc := range []struct {
+		name  string
+		start func(*testing.T, string) *net.UDPAddr
+	}{
+		{"per-packet", func(t *testing.T, root string) *net.UDPAddr {
+			return startServerAt(t, root, true)
+		}},
+		{"batched", startBatchServer},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, "game.iso"), content, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			c := dial(t, tc.start(t, root))
+			handle := openForWriteOK(t, c, "game.iso", fioRead)
+			c.sendNoReply(blockMsg(protocol.BReadRequest, handle, 0, sectors))
+			var received []byte
+			for packets := 1; ; {
+				packet, from := recvPacket(t, c.conn)
+				h, dh, payload, err := protocol.ParseDataPacket(packet)
+				if err != nil || len(payload) == 0 {
+					continue
+				}
+				// OPEN is sequence zero. A retransmit of an already received
+				// packet here means the server stopped despite the partial ACK.
+				if h.Sequence != uint16(packets) {
+					t.Fatalf("BREAD stalled after %d packets: got sequence %d, want %d", packets-1, h.Sequence, packets)
+				}
+				if packets == 1 && (dh.HeaderWords != 2 ||
+					protocol.MessageType(payload[0]) != protocol.ResultReply ||
+					result(payload) != int32(len(content))) {
+					t.Fatalf("BREAD reply header = %x, want a %d-byte read", payload[:int(dh.HeaderWords)*4], len(content))
+				}
+				received = append(received, payload[int(dh.HeaderWords)*4:]...)
+				fin := dh.Flags&protocol.FlagFIN != 0
+				if packets%ackInterval == 0 || fin {
+					if _, err := c.conn.WriteToUDP(ackPacket(h.Sequence), from); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if fin {
+					break
+				}
+				packets++
+			}
+			if !bytes.Equal(received, content) {
+				t.Fatalf("BREAD returned %d bytes or wrong content, want %d matching bytes", len(received), len(content))
+			}
+		})
+	}
+}
+
 func TestBatchedFlushPrunesAcknowledgedPackets(t *testing.T) {
 	server, _, peer, _ := newUDPWriteTestServer(t, true)
 	server.batchWriteConn = server.data
