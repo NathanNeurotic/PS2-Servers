@@ -56,11 +56,10 @@ COLOR_ERROR = "#d23c3c"
 APP_WINDOW_WIDTH = 1024     # preferred opening width; the window resizes freely
 APP_INITIAL_HEIGHT = 760
 APP_MIN_WIDTH = 780
+# The page notebook with its tab row hidden; the side panel lists the pages.
+# The name keeps "Server.TNotebook" as its parent so the page colours carry over.
+SIDE_NOTEBOOK_STYLE = "Side.Server.TNotebook"
 APP_MIN_HEIGHT = 420
-# The tab strip's right-hand tail: the notebook's right tabmargin and border, which
-# sit past the last tab and so are not included when the strip is measured, plus a
-# few pixels of slack so the last tab keeps its whole border at the minimum width.
-TAB_STRIP_TAIL = 20
 
 # The window resizes in both directions and the scroll canvas hands its full width
 # to the content, so nothing may carry a hard-coded wraplength: every wrapping label
@@ -670,6 +669,7 @@ class ServerCard(ttk.LabelFrame):
                     self.server.key, running, fallback=self.server.label)))
         except tk.TclError:
             pass
+        self.app._refresh_nav()
 
     def _add_help(self, parent, text, row, column, indent, reserve, siblings=()):
         # Own row, so help never overlaps the entry or Browse button. columnspan
@@ -1098,69 +1098,20 @@ class LauncherApp:
         self.root.minsize(min(APP_MIN_WIDTH, screen_width - 40), self._min_height)
         self.root.resizable(True, True)
 
-    def _tab_strip_width(self):
-        """How much width the tab row actually uses, measured rather than guessed.
-
-        ttk offers no query for it, so probe the row: identify() names an element
-        while x is over a tab and returns nothing past the last one. Binary search,
-        so it costs about ten calls instead of one per pixel. Returns 0 if the
-        notebook is not laid out or the probe finds no tab -- callers keep their
-        default rather than act on a measurement that did not happen.
-        """
-        nb = getattr(self, "nb", None)
-        if nb is None:
-            return 0
-        try:
-            width = nb.winfo_width()
-            if width <= 1:
-                return 0
-            # Start inside the first tab, past the notebook's own left tabmargin.
-            probe = 20
-            row = next((y for y in (10, 14, 18, 22, 6) if nb.identify(probe, y)),
-                       None)
-            if row is None:
-                return 0
-            if nb.identify(width - 2, row):
-                return width              # already filling the notebook, or clipped
-            low, high = probe, width - 2  # low is over a tab; high is past the last
-            while high - low > 2:
-                mid = (low + high) // 2
-                if nb.identify(mid, row):
-                    low = mid
-                else:
-                    high = mid
-            return high
-        except tk.TclError:
-            return 0
-
     def _apply_tab_minimum_width(self):
-        """Never let the window shrink past its own tab strip.
+        """Never let the window shrink past what the page needs.
 
-        The tabs are the one thing on the page that cannot reflow -- ttk neither
-        wraps nor scrolls them, so a window narrower than the strip simply hides
-        the last tab (ABOUT). Measuring beats a constant here: the strip's width
-        follows the theme's tab padding, the user's font and DPI, and how many
-        servers this build ships, none of which are known when writing a number.
+        The side panel and the widest page set the floor. Measured rather than
+        written down, because it follows the font, the DPI and which servers
+        this build ships.
         """
-        strip = self._tab_strip_width()
-        if strip <= 0:
-            return
-        # Everything the window spends before the notebook starts -- page padding,
-        # window border, and the page scrollbar when it is out -- measured rather
-        # than added up from the padx values, which would miss the scrollbar and
-        # go stale the moment any of them changes.
+        # Everything the window spends outside the notebook -- side panel, page
+        # padding, window border, and the page scrollbar when it is out.
         chrome = max(0, self.root.winfo_width() - self.nb.winfo_width())
         if not self._scrollbar.winfo_ismapped():
             chrome += self._scrollbar.winfo_reqwidth()
         screen_width = max(640, self.root.winfo_screenwidth())
-        # The probe binary-searches to a 2px tolerance, so `strip` can land just
-        # under the true edge; TAB_STRIP_TAIL covers that, but only while the
-        # slop stays smaller than the tail. Adding a seventh tab (HTTP) was
-        # enough to put the measurement one pixel short of what ttk then asked
-        # for, which showed up as a notebook wanting more width than it had.
-        # The notebook's own reqwidth is exact, so take whichever is larger and
-        # let the count of servers stop mattering.
-        needed = max(strip + TAB_STRIP_TAIL, self.nb.winfo_reqwidth()) + chrome
+        needed = self.nb.winfo_reqwidth() + chrome
         minimum = min(max(APP_MIN_WIDTH, needed), screen_width - 40)
         try:
             self.root.minsize(minimum, self._min_height)
@@ -1389,11 +1340,21 @@ class LauncherApp:
             self._direct_check = None
             self._direct_status = None
 
-        # main tabs: one server per tab, plus a shared terminal tab. expand=True so
-        # a taller window grows the tab body (mainly the TERMINAL log) instead of
-        # leaving empty page below it.
-        self.nb = ttk.Notebook(parent)
-        self.nb.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+        # main pages: one per server, plus library, terminal, sessions and about.
+        # They are still notebook pages, so everything that selects or relabels a
+        # page keeps working; the notebook's own tab row is hidden and the side
+        # panel on the left lists the pages instead. expand=True so a taller
+        # window grows the page (mainly the TERMINAL log).
+        body = ttk.Frame(parent)
+        body.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+        self.nav = ttk.Frame(body)
+        self.nav.pack(side="left", fill="y", padx=(0, 10))
+        self._nav_buttons = {}
+        self._style_side_panel()
+        self.nb = ttk.Notebook(body, style=SIDE_NOTEBOOK_STYLE)
+        self.nb.pack(side="left", fill="both", expand=True)
+        self.nb.bind("<<NotebookTabChanged>>", self._refresh_nav, add="+")
+        self.root.bind("<<ThemeChanged>>", self._style_side_panel, add="+")
         self.server_tabs = {}
         self._init_tab_dots()
 
@@ -1456,10 +1417,10 @@ class LauncherApp:
 
         self._build_about_tab()
 
-        # Control bar: packed above the notebook (before=self.nb) so all controls
+        # Control bar: packed above the side panel and pages so all controls
         # -- LAN IP, admin panel, and these actions -- sit together at the top.
         footer = ttk.Frame(parent, style="Footer.TFrame", padding=(12, 10))
-        footer.pack(fill="x", padx=16, pady=(0, 8), before=self.nb)
+        footer.pack(fill="x", padx=16, pady=(0, 8), before=self.nb.master)
         footer.columnconfigure(2, weight=1)
         # These two manage named WINDOWS Firewall rules. On other OSes there is
         # nothing for them to do, so rather than show them permanently greyed --
@@ -1660,6 +1621,7 @@ class LauncherApp:
         text.config(state="disabled")
 
         self.nb.add(about, text="ABOUT")
+        self._refresh_nav()
 
     def _offer_ps2_setup_guide(self):
         """Ask once on a fresh install; declining has no configuration effects."""
@@ -1847,6 +1809,55 @@ class LauncherApp:
             webbrowser.open_new_tab(url)
         except Exception as e:
             messagebox.showerror("Cannot open link", str(e))
+
+    # -- side panel -------------------------------------------------------- #
+    def _style_side_panel(self, _event=None):
+        """Hide the notebook's tab row and style the side panel's buttons.
+
+        Re-run on <<ThemeChanged>>: a ttk layout belongs to the theme in use.
+        """
+        p = theme.PALETTE
+        try:
+            style = ttk.Style(self.root)
+            style.layout(SIDE_NOTEBOOK_STYLE + ".Tab", [])
+            style.configure(SIDE_NOTEBOOK_STYLE, tabmargins=0)
+            for name, fill, text in (("Nav.TButton", p["panel"], p["muted"]),
+                                     ("NavSelected.TButton", p["panel3"], p["accent2"])):
+                style.configure(name, anchor="w", padding=(10, 8), relief="flat",
+                                font=("", 10, "bold"), background=fill,
+                                foreground=text, bordercolor=p["edge"],
+                                lightcolor=fill, darkcolor=fill)
+                style.map(name,
+                          background=[("active", p["panel3"] if name.startswith(
+                              "NavSelected") else p["panel2"])],
+                          foreground=[("active", p["accent2"] if name.startswith(
+                              "NavSelected") else p["text"])])
+        except tk.TclError:
+            pass
+
+    def _refresh_nav(self, _event=None):
+        """Make the side panel match the notebook: one button per page, carrying
+        that page's label and image (the running/stopped dot), current one lit."""
+        nav = getattr(self, "nav", None)
+        if nav is None:
+            return
+        try:
+            current = self.nb.select()
+            for tab_id in self.nb.tabs():
+                button = self._nav_buttons.get(tab_id)
+                if button is None:
+                    button = ttk.Button(
+                        nav, compound="left",
+                        command=lambda t=tab_id: self.nb.select(t))
+                    button.pack(fill="x", pady=(0, 2))
+                    self._nav_buttons[tab_id] = button
+                button.configure(
+                    text=self.nb.tab(tab_id, "text").strip(),
+                    image=self.nb.tab(tab_id, "image") or "",
+                    style="NavSelected.TButton" if tab_id == current
+                    else "Nav.TButton")
+        except tk.TclError:
+            pass
 
     # -- per-tab running/stopped dots ------------------------------------- #
     def _init_tab_dots(self):

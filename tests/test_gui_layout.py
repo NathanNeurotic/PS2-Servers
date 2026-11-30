@@ -202,12 +202,24 @@ class LauncherLayout(unittest.TestCase):
                                      self.app.nb.winfo_width() + 2,
                                      "the notebook wants more width than it has")
 
-    def test_the_window_cannot_shrink_past_its_own_tab_strip(self):
-        strip = self.app._tab_strip_width()
-        if strip <= 0:
-            self.skipTest("tab strip could not be measured on this theme")
-        self.assertGreaterEqual(self.min_width, strip,
-                                "a narrower window would hide the last tab")
+    def test_the_side_panel_lists_every_page_and_follows_the_selection(self):
+        tabs = self.app.nb.tabs()
+        self.assertEqual(set(self.app._nav_buttons), set(tabs))
+        for tab_id, button in self.app._nav_buttons.items():
+            self.assertEqual(button.cget("text"),
+                             self.app.nb.tab(tab_id, "text").strip())
+        self.app._nav_buttons[str(self.app.terminal_tab)].invoke()
+        self._settle()
+        self.assertEqual(self.app.nb.select(), str(self.app.terminal_tab))
+        for tab_id, button in self.app._nav_buttons.items():
+            self.assertEqual(str(button.cget("style")),
+                             "NavSelected.TButton" if tab_id == str(self.app.terminal_tab)
+                             else "Nav.TButton")
+        self.app.nb.select(0)  # leave a server tab selected for the other tests
+        self._settle()
+
+    def test_the_notebook_shows_no_tab_row_of_its_own(self):
+        self.assertFalse(self.app.nb.identify(20, 10))
 
     # -- scrollbars -------------------------------------------------------- #
     def test_the_terminal_fits_the_window_without_a_page_scrollbar(self):
