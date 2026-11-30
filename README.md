@@ -43,12 +43,12 @@ optional root TCP 445 redirect and NAT bridge). See [editions](docs/EDITIONS.md)
 
 ## Optional desktop game library
 
-Desktop now has a **LIBRARY** tab: a searchable SQLite catalogue of PS2 images,
+Desktop now has a **LIBRARY** page: a searchable SQLite catalogue of PS2 images,
 a safe CD/DVD folder scan, optional ISO/CSO/ZSO/CHD imports, editable game titles
 and disc IDs, and 8-bit PNG artwork conversion to the chosen `ART/` folder.
 Use **Setup guide** for a six-step LAN/share/console walkthrough. The companion
 also supports JSON metadata import/export and online SQLite backups.
-**RiptOPL settings…** (ABOUT tab) shows a server card's values as the exact
+**RiptOPL settings…** (ABOUT page) shows a server card's values as the exact
 `conf_network.cfg` / `settings_riptopl.cfg` lines RiptOPL reads, to type in on the console
 or copy into those files. It never includes the PS2's own address or a password.
 
@@ -199,7 +199,7 @@ settings so a service log can identify the running configuration.
 
 ## External-drive access
 
-The optional Library tab can index root-level and nested images when **Include
+The optional Library page can index root-level and nested images when **Include
 root and subfolders** is selected. Scanning remains top-level `CD/` and `DVD/`
 by default. See [library indexing](docs/LIBRARY-INDEXING.md) for depth/work
 limits, cancellation, unknown media, and console launch limitations.
@@ -393,7 +393,7 @@ deeper investigation after the simple setup checks.
 For a dedicated PS2-to-PC cable, enable **PS2 is plugged directly into this PC**.
 The helper selects a suitable interface, temporarily configures its address,
 and offers DHCP to one console. This requires administrator/root permission.
-Use the DIRECT tab's reported values; do not enable the helper on a router LAN.
+Use the DIRECT page's reported values; do not enable the helper on a router LAN.
 
 Windows also attempts to accommodate a console using a static IP. Linux/macOS
 direct-link setup is experimental and may require changing the console to DHCP

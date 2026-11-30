@@ -747,7 +747,9 @@ def h_session_setup(conn, r):
         expected = users.get(account.casefold())
         # compare_digest, not ==: a byte-at-a-time comparison leaks how much of
         # the password was right through its timing.
-        if expected is None or not hmac.compare_digest(password, expected):
+        # As bytes: compare_digest refuses str operands with non-ASCII letters.
+        if expected is None or not hmac.compare_digest(
+                password.encode("utf-8"), expected.encode("utf-8")):
             log("session setup refused for account %r" % account)
             conn.logged_on = False
             return None, None, STATUS_LOGON_FAILURE
@@ -1215,7 +1217,8 @@ def h_rename(conn, r):
 
 def h_check_directory(conn, r):
     sh = _share_for_tid(conn, r)
-    d = r.data
+    # BufferFormat 0x04 comes before the name, as in h_create_directory.
+    d = r.data[1:] if r.data[:1] == b"\x04" else r.data
     end = d.index(0) if 0 in d else len(d)
     name = d[:end].decode("ascii", "ignore")
     if sh is None:
@@ -1642,7 +1645,8 @@ def serve_conn(server, sock, addr):
             conn.send(hdr + build_body(params, data))
             if r.cmd == SMB_COM_READ_ANDX and data:
                 _session_record(conn, "bytes", len(data))  # after the send succeeded
-    except (ConnectionError, OSError) as e:
+    except (ConnectionError, OSError, struct.error) as e:
+        # struct.error: a request shorter than its command needs.
         conn.errors += 1
         _session_record(conn, "errors")
         activity(conn.peer, "connection error", type(e).__name__, str(e),

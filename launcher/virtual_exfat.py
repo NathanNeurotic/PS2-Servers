@@ -226,10 +226,14 @@ class VirtualExfat:
         return self.size // SECTOR
 
     def seek(self, sector, sector_count=None):
-        self._position = sector * SECTOR
-        self._request_end = self.size if sector_count is None else self._position + sector_count * SECTOR
-        if not 0 <= self._position <= self._request_end <= self.size:
+        # Checked before anything is stored: a refused seek must not move the
+        # position the next read serves from.
+        position = sector * SECTOR
+        request_end = self.size if sector_count is None else position + sector_count * SECTOR
+        if not 0 <= position <= request_end <= self.size:
             raise OSError(errno.EINVAL, "Virtual disk request is out of bounds")
+        self._position = position
+        self._request_end = request_end
 
     def _fat(self, offset, count):
         first = offset // 4

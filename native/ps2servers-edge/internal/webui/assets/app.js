@@ -175,7 +175,7 @@ const formActions = {
             
             // Type conversions
             if (input.type === 'number') {
-                val = val === '' ? 0 : parseInt(val, 10);
+                val = val === '' ? 0 : (input.name === 'tx_delay_ms' ? parseFloat(val) : parseInt(val, 10));
             }
             if (input.name === 'sector_size') val = parseInt(val, 10);
             
@@ -199,7 +199,8 @@ const formActions = {
         
         try {
             const fullConfig = await api('/api/config');
-            fullConfig[service] = data;
+            // Keep saved settings this form has no field for.
+            fullConfig[service] = Object.assign({}, fullConfig[service], data);
             
             await api('/api/config', {
                 method: 'POST',

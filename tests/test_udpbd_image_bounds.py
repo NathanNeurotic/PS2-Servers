@@ -1,0 +1,51 @@
+"""A UDPBD image file keeps its size, and one too big to announce is refused."""
+
+import os
+import struct
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "udpbd_server"))
+
+import udpbd_server as UDPBD  # noqa: E402
+
+
+class ImageBounds(unittest.TestCase):
+    def _image(self, size):
+        fd, path = tempfile.mkstemp()
+        os.close(fd)
+        self.addCleanup(os.unlink, path)
+        with open(path, "r+b") as f:
+            f.truncate(size)
+        return path
+
+    def test_a_write_past_the_end_is_refused_and_the_image_does_not_grow(self):
+        path = self._image(4 * 512)
+        device = UDPBD.BlockDevice(path)
+        self.addCleanup(device._f.close)
+        server = UDPBD.UdpbdServer.__new__(UDPBD.UdpbdServer)
+        server.bd, server.verbose, server.stats = device, False, None
+        server._total_write = server._write_left = 0
+        server.sock = Mock()
+        peer = ("127.0.0.1", 1234)
+        server._handle_write(peer, UDPBD.pack_header(UDPBD.CMD_WRITE, 3, 0)
+                             + struct.pack("<IH", 100, 1))
+        self.assertEqual(struct.unpack_from("<i", server.sock.sendto.call_args.args[0], 2)[0], -1)
+        self.assertEqual(server._write_left, 0)
+        self.assertEqual(os.path.getsize(path), 4 * 512)
+
+    def test_an_image_over_2_tib_is_refused_at_start(self):
+        try:
+            path = self._image((0xFFFFFFFF + 2) * 512)
+        except OSError:
+            self.skipTest("filesystem cannot hold a sparse 2 TiB file")
+        with self.assertRaises(ValueError):
+            UDPBD.BlockDevice(path)
+
+
+if __name__ == "__main__":
+    unittest.main()

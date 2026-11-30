@@ -306,6 +306,16 @@ class SignedSessions(SigningFixture):
         c.sign_requests = True
         self.assertEqual(c.tree_connect("games"), 0)
 
+    def test_an_unsigned_new_login_does_not_leave_the_old_session_open(self):
+        c = self.signed_client((wire.DIALECT_302,))
+        c.sign_requests = False
+        negotiate = (spnego.NTLMSSP_SIGNATURE + struct.pack("<I", 1)
+                     + struct.pack("<I", spnego.CHALLENGE_FLAGS)
+                     + struct.pack("<HHI", 0, 0, 32) + struct.pack("<HHI", 0, 0, 32))
+        head, _ = c._session_blob(negotiate)
+        self.assertEqual(head.status, wire.STATUS_MORE_PROCESSING_REQUIRED)
+        self.assertNotEqual(c.tree_connect("games"), 0)
+
     def test_a_tampered_signature_is_refused(self):
         c = self.signed_client((wire.DIALECT_302,))
         self.assertEqual(c.tree_connect("games"), 0)

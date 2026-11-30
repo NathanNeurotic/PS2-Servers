@@ -415,7 +415,7 @@ class LibraryWindow(tk.Toplevel):
 
     def guide(self):
         messagebox.showinfo("Game and achievement setup",
-            "1. Choose the OPL folder you also selected in your game-server tab.\n\n"
+            "1. Choose the OPL folder you also selected in your game-server page.\n\n"
             "2. Import PS2 images into CD/DVD or POPStarter PS1 VCDs into POPS, or import a Caduceus catalogue. Catalogue backups contain metadata, not images or saves.\n\n"
             "3. Start your game server and RetroAchievements. Sign in and enter your Web API key on the account page.\n\n"
             "4. Use the matching achievements-enabled OPL on the PS2. Test the PC connection and check game support before launch.\n\n"

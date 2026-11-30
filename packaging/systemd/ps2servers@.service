@@ -2,9 +2,8 @@
 # A template: %i is the server key -- smbv1, udpfs or udpbd.
 #   systemctl enable --now ps2servers@smbv1
 #
-# Separate from ps2servers-edge.service, which runs the Go build and serves
-# only UDPFS and UDPBD. Edge has no SMB at all, so a user who needs SMB -- the
-# OPL/POPSTARTER case -- cannot use that unit and needs this one.
+# Separate from ps2servers-edge.service and ps2servers-edge@.service, which
+# run the Go build. This unit runs the Python servers.
 Description=PS2 Servers (%i)
 Documentation=https://github.com/NathanNeurotic/PS2-Servers/blob/main/packaging/systemd/README.md
 After=network-online.target local-fs.target

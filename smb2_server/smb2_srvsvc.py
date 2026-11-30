@@ -149,6 +149,9 @@ class SrvsvcPipe:
          call_id) = struct.unpack_from("<BBBB4sHHI", data, 0)
         if ver != 5 or minor not in (0, 1) or frag_len > len(data) or frag_len < 16:
             raise RpcError("not a DCE/RPC v5 PDU")
+        if auth_len > frag_len - 16:
+            # Otherwise the slice below goes negative and reads past the PDU.
+            raise RpcError("auth trailer longer than the PDU")
         body = data[16:frag_len - auth_len if auth_len else frag_len]
         if ptype in (PTYPE_BIND, PTYPE_ALTER_CONTEXT):
             return self._bind(ptype, call_id, body)
