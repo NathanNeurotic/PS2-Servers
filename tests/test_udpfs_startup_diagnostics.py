@@ -79,7 +79,7 @@ class StartupDiagnosticsTests(unittest.TestCase):
         ]
         with tempfile.TemporaryDirectory() as root, socket.socket(
                 socket.AF_INET, socket.SOCK_DGRAM) as owner:
-            owner.bind(("", 0))
+            owner.bind(("127.0.0.1", 0))
             port = owner.getsockname()[1]
             for command in commands:
                 with self.subTest(command=command):
@@ -103,7 +103,7 @@ class StartupDiagnosticsTests(unittest.TestCase):
             try:
                 contender.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 with self.assertRaises(OSError):
-                    contender.bind(server.sock.getsockname())
+                    contender.bind(("127.0.0.1", server.sock.getsockname()[1]))
             finally:
                 server.sock.close()
 
