@@ -6,6 +6,13 @@ on:
       - "native/ps2servers-edge/**"
       - "packaging/docker/**"
       - "conformance/integration/udpfs_probe.py"
+      - "build/build_libchdr.py"
+      - "tests/fixtures/cd_chd/**"
+      - "tests/fixtures/ra_hash/synthetic-identity.chd"
+      - "tests/test_disc_identity.py"
+      - "launcher/disc_identity.py"
+      - "tools/version_source.py"
+      - "launcher/release_metadata.py"
       - "LICENSE"
       - "NOTICE.md"
       - "THIRD_PARTY_NOTICES.md"
@@ -19,35 +26,31 @@ permissions:
 
 jobs:
   smoke:
-    name: Build the image and read a file over UDPFS
+    name: Qualify Edge container (${{ matrix.arch }})
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the local image
-        run: docker build -f packaging/docker/Dockerfile.edge -t ps2servers-edge:test .
-      - name: Test the default entrypoint on host networking
-        shell: bash
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: matrix.arch == 'arm64'
+        with:
+          platforms: arm64
+      - name: Build and test the local image
+        env:
+          PLATFORM: linux/${{ matrix.arch }}
         run: |
           set -euo pipefail
-          root="$(mktemp -d)"
-          chmod 755 "$root"
-          python3 - "$root/probe.iso" <<'PY'
-          import pathlib
-          import sys
-          pathlib.Path(sys.argv[1]).write_bytes(bytes(i % 256 for i in range(1024)))
-          PY
-          chmod 644 "$root/probe.iso"
-          container="$(docker run --detach --network host \
-            --mount "type=bind,src=$root,dst=/games,readonly" ps2servers-edge:test)"
-          trap 'docker logs "$container"; docker rm -f "$container"' EXIT
-          for _ in $(seq 1 50); do
-            if ss -lun | grep -q ':62966\b'; then break; fi
-            sleep 0.2
-          done
-          python3 conformance/integration/udpfs_probe.py \
-            --host 127.0.0.1 --port 62966 --root "$root" --path probe.iso
+          version="$(python3 tools/version_source.py --print-display)"
+          docker buildx build --platform "$PLATFORM" --load \
+            --file packaging/docker/Dockerfile.edge --build-arg "VERSION=$version" \
+            --tag ps2servers-edge:test .
+          bash packaging/docker/smoke-test.sh ps2servers-edge:test "$PLATFORM" "$version"
 
   publish:
     name: Publish versioned amd64 and arm64 images to GHCR
@@ -63,6 +66,9 @@ jobs:
           persist-credentials: false
       - name: Verify the version tag
         run: python3 tools/version_source.py --check-tag "$GITHUB_REF_NAME"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
       - name: Log in to GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

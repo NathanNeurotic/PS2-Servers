@@ -2,6 +2,12 @@
 !native/
 !native/ps2servers-edge/
 !native/ps2servers-edge/**
+!build/
+!build/build_libchdr.py
+!packaging/
+!packaging/docker/
+!packaging/docker/licenses/
+!packaging/docker/licenses/**
 !LICENSE
 !NOTICE.md
 !THIRD_PARTY_NOTICES.md

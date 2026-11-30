@@ -210,10 +210,9 @@ Each archive also carries `README.md`, `EDGE.md`, this guide, a
 `BUILD-METADATA.txt` recording the exact toolchain, and a `.sha256` file
 alongside the download for verification.
 
-**CHD note:** Generic static Edge builds support **CSO and ZSO** but not CHD.
-Source builds can opt into CHD with `-tags chd`, CGO, and libchdr; that native
-library is intentionally excluded from these portable downloads. CHD-enabled
-source builds also expose virtual `.cue`/`.bin` pairs for supported raw CD track
-layouts. Cooked CD CHDs and legacy binary CD metadata are not exposed through
-that pair. If you need CHD support without CGO and libchdr, use the Desktop
-server or convert the images.
+**CHD note:** These generic CGO-free downloads support **CSO and ZSO**. The
+[standard Edge Docker image](../packaging/docker/README.md) bundles libchdr for
+CHD. Standalone source builds can include CHD with `-tags chd`, CGO, and
+libchdr. Both CHD-enabled builds expose virtual `.cue`/`.bin` pairs for
+supported raw CD track layouts. Cooked CD CHDs and legacy binary CD metadata
+are not exposed as CUE/BIN.

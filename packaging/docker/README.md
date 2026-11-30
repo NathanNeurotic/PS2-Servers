@@ -6,7 +6,7 @@ release is tagged, starting with the first release after v0.9.9.
 | Image | What it serves | Size |
 | --- | --- | --- |
 | `ghcr.io/nathanneurotic/ps2-servers` (Core) | Everything the desktop app serves: UDPFS, SMBv1, SMBv2, SMBv3, HTTP, NFS, UDPBD and RetroAchievements, with ISO, CSO, ZSO and CHD games. Several servers in one container. | about 220 MB |
-| `ghcr.io/nathanneurotic/ps2-servers-edge` (Edge) | UDPFS, guest SMBv1 or UDPBD, one per container, with ISO, CSO and ZSO games. | about 10 MB |
+| `ghcr.io/nathanneurotic/ps2-servers-edge` (Edge) | UDPFS, guest SMBv1 or UDPBD, one per container, with ISO, CSO, ZSO and CHD games over UDPFS. | about 11 MB |
 
 Pick Core unless the host is very small. Both run as UID and GID `65532`, and
 both refuse writes until you set `RO=0`.
@@ -203,7 +203,11 @@ write saves and virtual memory cards, set `-e RO=0`, drop `readonly` from the
 mount, and add `--user UID:GID` for an account that can write to the games
 directory. On Unraid shares that is usually `--user 99:100`.
 
-The Edge image serves ISO, CSO and ZSO games. It does not serve CHD; the Core image does.
+The Edge image serves CHD over UDPFS alongside ISO, CSO and ZSO. It provides a
+decoded `.chd.iso` view and, for supported raw CD CHD v5 tracks, virtual `.cue`
+and `.bin` files. The BIN contains 2352-byte sectors without subchannel data.
+Direct opens of a `.chd` path serve the original container. See the
+[Edge compression matrix](../../docs/EDGE.md#compression-matrix).
 
 The default command is `udpfs`. Put another Edge command after the image name
 to run it in place of UDPFS, for example `smb` (TCP `1111`) or
@@ -227,3 +231,8 @@ Run this from the repository root, then use the same run command with
 ```sh
 docker build -f packaging/docker/Dockerfile.edge -t ps2servers-edge:local .
 ```
+
+The image uses a single musl-linked executable in `scratch`, with libchdr and
+its codecs linked statically. The builder uses the same libchdr revision as
+the Core packaging script. Buildx needs QEMU registered for a non-native target
+architecture.

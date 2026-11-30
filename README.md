@@ -146,7 +146,7 @@ does not add VMC support to a loader that lacks it.
 | macOS Apple Silicon / Intel | `PS2Servers-macos-arm64.zip` / `PS2Servers-macos-x64.zip` |
 | Android 5.0+ phone or tablet | `PS2Servers-android.apk` (universal APK; see [Android setup](docs/ANDROID.md)) |
 | ARM/MIPS/router/headless systems | See the [Edge build picker](docs/EDGE-WHICH-BUILD.md), or run Core with Python |
-| Docker or Unraid (Linux amd64/arm64) | Core image `ghcr.io/nathanneurotic/ps2-servers` (every server, CHD included) or the small Edge image `ghcr.io/nathanneurotic/ps2-servers-edge`, both published with each tagged release starting with the first release after v0.9.9; see the [Docker setup](packaging/docker/README.md) |
+| Docker or Unraid (Linux amd64/arm64) | Core image `ghcr.io/nathanneurotic/ps2-servers` (every server) or the small Edge image `ghcr.io/nathanneurotic/ps2-servers-edge`, both with CHD support over UDPFS and published with each tagged release; see the [Docker setup](packaging/docker/README.md) |
 
 Packaged Desktop includes Python; a separate Python installation is unnecessary.
 The x64 packages need Windows 10 or 11. The x86 package is built with Python 3.8,
@@ -447,8 +447,9 @@ Desktop/Core UDPFS exposes supported CHD/CSO/ZSO images as virtual `.iso` files.
 CSO uses the standard library, ZSO needs `lz4`, and CHD needs native `libchdr`.
 Release builds bundle the optional libraries; use the **Compression support**
 panel to check the running build. Missing libraries leave those UDPFS formats
-unadvertised. Edge supports CSO/ZSO but not CHD. HTTP decodes CHD/CSO on the
-server. Its default flat game list passes ZSO through for the client to decode;
+unadvertised. Edge supports CSO/ZSO, and its Docker image includes CHD support
+through libchdr. Generic CGO-free Edge downloads omit CHD. HTTP decodes CHD/CSO
+on the server. Its default flat game list passes ZSO through for the client to decode;
 the RiptOPL path-aware list decodes ZSO too, because RiptOPL cannot.
 
 See [compression dependencies](docs/optional-compression-dependencies.md).

@@ -1,20 +1,54 @@
 # syntax=docker/dockerfile:1
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS test
 WORKDIR /src
 COPY native/ps2servers-edge/ ./
 RUN CGO_ENABLED=0 go test ./...
 
-ARG TARGETOS
-ARG TARGETARCH
-ARG TARGETVARIANT
+# Build and test the native decoder on the target platform. Buildx uses QEMU
+# when the builder and target architectures differ.
+FROM golang:1.26-alpine AS build
+RUN apk add --no-cache build-base cmake git python3
+COPY build/build_libchdr.py /libchdr/build/
+WORKDIR /libchdr/build
+RUN python3 -c 'from build_libchdr import clone_source; clone_source()' && \
+    cmake -S libchdr-src -B libchdr-cmake \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/libchdr \
+      -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DINSTALL_STATIC_LIBS=ON \
+      -DCHDR_WANT_RAW_DATA_SECTOR=ON -DCHDR_WANT_SUBCODE=ON && \
+    cmake --build libchdr-cmake --target chdr-static --parallel "$(nproc)" && \
+    cmake --install libchdr-cmake && \
+    cp -r libchdr-src/include /opt/libchdr/
+
+# Package the vendored codecs with libchdr so Go's existing -lchdr resolves
+# everything from one archive.
+RUN cd /opt/libchdr/lib && \
+    printf '%s\n' 'create libchdr.a' 'addlib libchdr-static.a' \
+      'addlib libchdr-lzma.a' 'addlib libminiz.a' 'addlib libzstd.a' 'save' 'end' | ar -M
+
+WORKDIR /src
+COPY --from=test /src/ ./
+ENV CGO_ENABLED=1 CGO_CFLAGS="-I/opt/libchdr/include" CGO_LDFLAGS="-L/opt/libchdr/lib"
+RUN go test -tags chd -ldflags='-linkmode=external -extldflags=-static' \
+      ./internal/compression ./internal/udpfs -count=1
+
 ARG VERSION=container
-RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
-    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+RUN go build -tags chd -trimpath \
+      -ldflags="-s -w -linkmode=external -extldflags=-static -X main.version=${VERSION}" \
       -o /out/ps2servers-edge ./cmd/ps2servers-edge && \
     mkdir -p /out/licenses && \
     cp "$(go env GOROOT)/LICENSE" /out/licenses/Go-LICENSE && \
     cp "$(go list -m -f '{{.Dir}}' golang.org/x/net)/LICENSE" /out/licenses/x-net-LICENSE && \
     cp "$(go list -m -f '{{.Dir}}' golang.org/x/sys)/LICENSE" /out/licenses/x-sys-LICENSE
+
+WORKDIR /libchdr/build/libchdr-src
+RUN cp LICENSE.txt /out/licenses/libchdr-LICENSE && \
+    cp deps/lzma-25.01/LICENSE /out/licenses/lzma-LICENSE && \
+    sed -n '/^    Copyright Aaron Giles/,/^\*\*\*\*/{ /^\*\*\*\*/!p; }' \
+      src/libchdr_chd.c > /out/licenses/libchdr-MAME-LICENSE && \
+    sed -n '/^\/\*\*\*\*/,/^ \*\*\*\*/p' \
+      deps/miniz-3.1.1/miniz.c > /out/licenses/miniz-LICENSE && \
+    sed -n '/^This software is available/,/^\*\//{ /^\*\//!p; }' \
+      include/dr_libs/dr_flac.h > /out/licenses/dr_flac-LICENSE
 
 FROM scratch
 ARG VERSION=container
@@ -24,6 +58,7 @@ LABEL org.opencontainers.image.source="https://github.com/NathanNeurotic/PS2-Ser
       org.opencontainers.image.version="$VERSION"
 COPY --from=build /out/ps2servers-edge /usr/local/bin/ps2servers-edge
 COPY --from=build /out/licenses/ /licenses/
+COPY packaging/docker/licenses/ /licenses/
 COPY LICENSE NOTICE.md THIRD_PARTY_NOTICES.md /licenses/
 USER 65532:65532
 ENV FSROOT=/games \

@@ -78,7 +78,7 @@
   <li><b>A phone or tablet:</b> Android.</li>
   <li><b>A Linux server where you are happy with a terminal and Python:</b> Core.</li>
   <li><b>A router, Raspberry Pi, NAS, Docker host or very small computer:</b> Edge.</li>
-  <li><b>CHD games:</b> Desktop or Core.</li>
+  <li><b>CHD games:</b> Desktop, Core, Android or the Edge Docker image.</li>
   <li><b>SMB2/3, HTTP or NFS:</b> Desktop, Core or Android (not Edge).</li>
 </ul>
 </div>
@@ -108,10 +108,10 @@ python ps2servers.py serve udpbd /srv/images/ps2.img --read-only</code></pre>
 <h2 id="edge">3. Edge</h2>
 <p>Edge is a separate, small program written in Go. It needs no Python and no desktop, and is built for many kinds of processor. See <a href="edge.html">Edge overview</a>.</p>
 <ul>
-  <li><b>Serves:</b> UDPFS, guest SMBv1 and UDPBD (image file), plus CSO and ZSO games.</li>
+  <li><b>Serves:</b> UDPFS, guest SMBv1 and UDPBD (image file), plus CSO and ZSO games. The Docker image includes CHD support over UDPFS.</li>
   <li><b>Web dashboard</b> for status, settings and logs.</li>
   <li><b>Runs on:</b> OpenWrt routers, Raspberry Pi, NAS boxes, Docker (including Unraid) and plain Linux, Windows or macOS from a terminal.</li>
-  <li><b>Does not have:</b> SMB2/3, the HTTP game server, NFS, or CHD in the ready-made downloads.</li>
+  <li><b>Does not have:</b> SMB2/3, the HTTP game server, NFS, or CHD in the generic CGO-free downloads.</li>
 </ul>
 
 <h2 id="android">4. Android</h2>
@@ -139,7 +139,7 @@ python ps2servers.py serve udpbd /srv/images/ps2.img --read-only</code></pre>
     <tr><td><b>NFS 4.0</b> (TCP 2049)</td><td>Yes</td><td>Yes</td><td>No</td><td>Yes</td></tr>
     <tr><td><b>UDPBD</b> (UDP 48573)</td><td>Image, raw drive, virtual exFAT folder</td><td>Image, raw drive, virtual exFAT folder</td><td>Image</td><td>Image, virtual exFAT folder</td></tr>
     <tr><td><b>ISO / CSO / ZSO</b></td><td>Yes</td><td>Yes (ZSO needs the <code>lz4</code> package)</td><td>Yes</td><td>Yes</td></tr>
-    <tr><td><b>CHD</b></td><td>Yes</td><td>Yes, with libchdr installed</td><td>Only in a source build with <code>-tags chd</code></td><td>Yes, as <code>.iso</code></td></tr>
+    <tr><td><b>CHD</b></td><td>Yes</td><td>Yes, with libchdr installed</td><td>Docker image or a CGO source build with <code>-tags chd</code></td><td>Yes, as <code>.iso</code></td></tr>
     <tr><td><b>Game library</b></td><td>Yes</td><td>No</td><td>No</td><td>Read-only list and disc ID check</td></tr>
     <tr><td><b>RetroAchievements</b> (experimental)</td><td>Yes</td><td>Docker image, or a source checkout with the engine built</td><td>No</td><td><code>xeRAbora</code> mode only</td></tr>
     <tr><td><b>Mobile data sharing help</b></td><td>No</td><td>No</td><td>No</td><td>Yes</td></tr>
