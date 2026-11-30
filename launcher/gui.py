@@ -1870,7 +1870,8 @@ class LauncherApp:
             try:
                 over = str(self.root.winfo_containing(
                     event.x_root, event.y_root) or "")
-                if not over.startswith(str(panel)) or canvas.yview() == (0.0, 1.0):
+                inside = over == str(panel) or over.startswith(str(panel) + ".")
+                if not inside or canvas.yview() == (0.0, 1.0):
                     return None
                 up = event.num == 4 or getattr(event, "delta", 0) > 0
                 canvas.yview_scroll(-1 if up else 1, "units")
