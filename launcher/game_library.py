@@ -292,7 +292,7 @@ class Library:
             return read_index(self.directory / "catalog.sqlite3", folder, cancel=cancel)
         except FileNotFoundError as exc:
             if not (self.directory / "catalog.sqlite3").exists():
-                raise ValueError("Scan your games in the Desktop LIBRARY tab before enabling its shared index.") from exc
+                raise ValueError("Scan your games in the Desktop LIBRARY page before enabling its shared index.") from exc
             raise
 
     @staticmethod

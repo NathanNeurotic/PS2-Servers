@@ -183,7 +183,7 @@ SESSION http client=192.168.1.30 seconds=412 connections=3 list=1 open=1 read=51
   dropped connections.
 - HTTP is read-only, so `write` is always 0.
 - These are counts of what the PC served. They do not prove that a game ran.
-- The launcher's **SESSIONS** tab shows every `SESSION` line from every running
+- The launcher's **SESSIONS** page shows every `SESSION` line from every running
   server as one row (newest first, 200 kept), so you do not have to find them
   in the terminal.
 - **Stop** in the launcher prints the final lines on every OS. It asks the
@@ -196,7 +196,7 @@ The format is shared with the SMBv1, UDPFS and UDPBD servers
 ## Direct PS2-to-PC link
 
 The same server configuration can be used over a direct cable — enable
-**PS2 is plugged directly into this PC** and use the address the DIRECT tab reports.
+**PS2 is plugged directly into this PC** and use the address the DIRECT page reports.
 The direct-link helper works at the DHCP level and does not care which protocol you
 then run over it.
 

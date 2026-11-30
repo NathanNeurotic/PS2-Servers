@@ -1,6 +1,6 @@
 # Consolidated desktop test candidate
 
-This candidate combines the desktop startup repair, the general Library tab,
+This candidate combines the desktop startup repair, the general Library page,
 and the RetroAchievements feature branch. Keep an existing working download
 and back up launcher settings before testing. It remains a prerelease; host
 checks do not prove console compatibility or legitimate achievement unlocks.
@@ -20,7 +20,7 @@ checks do not prove console compatibility or legitimate achievement unlocks.
 
 ## Library and achievement catalogue
 
-- Open the general LIBRARY tab and the achievement catalogue through
+- Open the general LIBRARY page and the achievement catalogue through
   RetroAchievements > Manage game library. Both must open with the same profile.
   Their metadata databases are separate; image folders can be shared.
 - Scan an existing CD/DVD layout, search, edit metadata, back up and restore/import

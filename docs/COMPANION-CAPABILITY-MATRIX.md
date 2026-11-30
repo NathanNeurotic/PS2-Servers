@@ -50,7 +50,7 @@ descriptors. The cases are:
 | Stale serial withheld after an image changes | present | `Catalog._current_identity` | `test_library_identity.py` | host-tested |
 | Shared read-only index for the Desktop and achievements libraries | present | `launcher/library_index.py`, `Catalog.indexed_games` | `test_library_index.py`, `test_game_library.py` | host-tested |
 | Duplicate basename, serial, case and Unicode collisions reported, not collapsed | present | `launcher/library_index.py` | `test_library_index.py`, `test_companion_fixtures.py` | host-tested |
-| PS1 VCD and Ember descriptors kept apart from PS2 identity | partial | `launcher/ps1_index.py` (read-only; not shown in the Library tab yet) | `test_companion_fixtures.py` | host-tested |
+| PS1 VCD and Ember descriptors kept apart from PS2 identity | partial | `launcher/ps1_index.py` (read-only; not shown in the Library page yet) | `test_companion_fixtures.py` | host-tested |
 | HTTP legacy flat list, the default and unchanged | present | `http_server/http_server.py` | `test_http_server.py`, `conformance/integration/opl_http` | host-tested |
 | HTTP RiptOPL path-aware list (`--catalog-profile riptopl-path-aware`) | present | `http_server/http_server.py` | `test_http_path_aware.py`, `conformance/integration/riptopl_http` | host-tested against the client's own C parser |
 | Artwork import and Repair ART into 8-bit palette PNG | present | `Catalog.write_art`, `migrate_legacy_art` | `test_library_catalog.py` | host-tested |
@@ -60,7 +60,7 @@ descriptors. The cases are:
 | Library root bound to server profiles (opt-in, with preview and rollback) | missing | none | none | none |
 | Guided setup | present | `launcher/setup_guide.py` (read-only text guide) | `test_setup_guide.py` | host-tested |
 | RiptOPL settings export (versioned, read-only) | present | `launcher/riptopl_profile.py`, `launcher/riptopl_export.py`, ABOUT **RiptOPL settings…** | `test_riptopl_profile.py` | host-tested; keys checked against RiptOPL `settingsio.cpp`; SMB2/SMB3 refused |
-| Cross-service session telemetry | present | Shared `SESSION` line format (`launcher/session_stats.py`), opt-in (`--session-summary`) on HTTP, SMBv1, SMBv2/SMBv3, UDPFS (Desktop/Core) and UDPBD, and on Edge udpfs/smb/udpbd (`internal/sessionstats`); final lines also on Windows Stop; UDPFS stall report | `test_session_summary.py`, `test_session_view.py`, `test_cooperative_stop.py`, `test_udpfs_stall_report.py` | host-tested; the launcher's SESSIONS tab shows the lines from every service |
+| Cross-service session telemetry | present | Shared `SESSION` line format (`launcher/session_stats.py`), opt-in (`--session-summary`) on HTTP, SMBv1, SMBv2/SMBv3, UDPFS (Desktop/Core) and UDPBD, and on Edge udpfs/smb/udpbd (`internal/sessionstats`); final lines also on Windows Stop; UDPFS stall report | `test_session_summary.py`, `test_session_view.py`, `test_cooperative_stop.py`, `test_udpfs_stall_report.py` | host-tested; the launcher's SESSIONS page shows the lines from every service |
 | Offline VMC creation | intentionally missing for now | none | none | RiptOPL already creates per-game VMCs; HTTP and virtual exFAT stay read-only |
 
 ## Known limits found by the fixture

@@ -3251,12 +3251,12 @@ class LauncherApp:
             elif code == 3:  # a safety refusal; the helper said why in the log
                 self._set_direct_status(
                     "The DHCP helper stopped itself for safety — see the "
-                    "TERMINAL tab. Untick and tick the box to retry.")
+                    "TERMINAL page. Untick and tick the box to retry.")
                 self._finish_direct_exit()
             else:
                 self._set_direct_status(
                     "The DHCP helper stopped (code {}) — see the TERMINAL "
-                    "tab. Untick and tick the box to retry.".format(code))
+                    "page. Untick and tick the box to retry.".format(code))
                 self._finish_direct_exit()
         self._update_discord_modes()
         if not self._shutting_down:
@@ -3467,7 +3467,7 @@ class LauncherApp:
             self._set_direct_status(
                 "The helper stopped without cleaning up: '{}' may still hold "
                 "the temporary address {} until you reboot or remove it "
-                "manually (see the TERMINAL tab).".format(
+                "manually (see the TERMINAL page).".format(
                     cfg.get("adapter") or adapter_id, cfg.get("server_ip")))
             self._append_log(
                 "directlink",
@@ -3506,7 +3506,7 @@ class LauncherApp:
                                  self._direct_rehomes))
             self._set_direct_status(
                 "Couldn't find a clear address to share this link — see the "
-                "TERMINAL tab. Untick and tick to retry.")
+                "TERMINAL page. Untick and tick to retry.")
             self._finish_direct_exit()
             return
         self._direct_rehomes += 1
@@ -3541,7 +3541,7 @@ class LauncherApp:
                          "[launcher] could not move the direct-link address: "
                          "{}\n".format(err))
         self._set_direct_status(
-            "Couldn't move the direct-link address — see the TERMINAL tab. "
+            "Couldn't move the direct-link address — see the TERMINAL page. "
             "Untick and tick to retry.")
         # Route through the recovery path: it returns the port to DHCP and
         # clears the saved direct-link state.
