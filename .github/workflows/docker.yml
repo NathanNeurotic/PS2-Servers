@@ -1,0 +1,60 @@
+name: Docker image
+
+# Builds the Core image (packaging/docker/Dockerfile). A release tag publishes
+# ghcr.io/<owner>/<repo>:<version> and :latest; a manual run publishes :main.
+# Pull requests only build and smoke test.
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - packaging/docker/Dockerfile
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and smoke test
+        run: |
+          docker build -f packaging/docker/Dockerfile -t ps2-servers:test .
+          docker run --rm --entrypoint python ps2-servers:test /app/ps2servers.py --list
+          mkdir -p "$RUNNER_TEMP/games"
+          docker run -d --name smoke -v "$RUNNER_TEMP/games:/games:ro" ps2-servers:test
+          sleep 5
+          docker logs smoke
+          test "$(docker inspect -f '{{.State.Running}}' smoke)" = true
+          docker logs smoke 2>&1 | grep -q "Listening"
+          docker rm -f smoke
+
+      - name: Build x86-64 and ARM64, publish outside pull requests
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y qemu-user-static
+          docker buildx create --use
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          args=()
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              args=(-t "$image:${GITHUB_REF_NAME#v}" -t "$image:latest" --push)
+            else
+              args=(-t "$image:main" --push)
+            fi
+          fi
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            -f packaging/docker/Dockerfile "${args[@]}" .
