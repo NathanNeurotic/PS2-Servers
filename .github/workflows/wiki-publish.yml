@@ -1,0 +1,71 @@
+name: Publish Wiki
+
+# Copies the pages in wiki/ to the GitHub wiki with this repository's token.
+# Edit wiki pages in wiki/ on main, not on the wiki itself: a page edited on
+# the wiki is overwritten by the next publish. Pages and images that exist only
+# on the wiki are left alone; nothing is deleted and nothing is force-pushed.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "wiki/**"
+      - ".github/workflows/wiki-publish.yml"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and check, but do not push
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: src
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Clone wiki
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki
+
+      - name: Copy pages
+        run: |
+          set -euo pipefail
+          cp src/wiki/*.md wiki/
+
+      - name: Commit and push
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || github.ref != 'refs/heads/main' }}
+        run: |
+          set -euo pipefail
+          cd wiki
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Wiki already up to date."
+            exit 0
+          fi
+          git diff --cached --stat | tail -n 1
+          src_sha=$(git -C ../src rev-parse --short=8 HEAD)
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Sync wiki from main ${src_sha}"
+          if [ "$DRY_RUN" = "true" ]; then
+            git push --dry-run origin HEAD
+            echo "Dry run: not pushed."
+          else
+            git push origin HEAD
+          fi
