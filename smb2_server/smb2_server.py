@@ -852,6 +852,9 @@ def h_session_setup(srv, conn, hdr, body):
                                       client_flags=spnego.negotiate_flags(token))
         conn.ntlm_negotiate = spnego.trim(token)
         conn.ntlm_challenge = chal
+        # A new login starts here, so the old one ends here: otherwise an
+        # unsigned round one would drop the key and leave the session open.
+        conn.authenticated = False
         conn.signing_key = None
         conn.signing_required = False
         if raw:
