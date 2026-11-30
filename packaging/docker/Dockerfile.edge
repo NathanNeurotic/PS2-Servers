@@ -27,6 +27,7 @@ COPY --from=build /out/licenses/ /licenses/
 COPY LICENSE NOTICE.md THIRD_PARTY_NOTICES.md /licenses/
 USER 65532:65532
 ENV FSROOT=/games \
+    RO=1 \
     BIND=0.0.0.0 \
     PORT=62966 \
     DATA_PORT=62967 \
@@ -36,4 +37,5 @@ ENV FSROOT=/games \
 VOLUME ["/games"]
 EXPOSE 62966/udp 62967/udp
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD ["/usr/local/bin/ps2servers-edge", "--version"]
-ENTRYPOINT ["/usr/local/bin/ps2servers-edge", "udpfs", "--read-only"]
+ENTRYPOINT ["/usr/local/bin/ps2servers-edge"]
+CMD ["udpfs"]

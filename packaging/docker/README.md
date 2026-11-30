@@ -6,14 +6,14 @@ must be readable by that user, and directories must be traversable.
 
 ## Run a release image
 
-Use a published version tag from the
+Replace `/path/to/games` with your host games directory. `latest` follows the
+newest release; version tags such as `vX.Y.Z` are listed on the
 [Edge container package](https://github.com/NathanNeurotic/PS2-Servers/pkgs/container/ps2-servers-edge).
-Replace `vX.Y.Z` with that tag and `/path/to/games` with your host games directory.
 
 ```sh
 docker run -d --name ps2-edge --restart unless-stopped --network host \
   --mount type=bind,src=/path/to/games,dst=/games,readonly \
-  ghcr.io/nathanneurotic/ps2-servers-edge:vX.Y.Z
+  ghcr.io/nathanneurotic/ps2-servers-edge:latest
 ```
 
 Use Linux host networking so the server receives PS2 broadcast discovery on
@@ -30,10 +30,23 @@ The image accepts the `PORT`, `DATA_PORT`, `PROTOCOL_MODE`, `PEER_TIMEOUT`, and
 `LOG_FORMAT` environment variables. Keep discovery on `62966` for stock PS2
 clients.
 
+## Saves and the other servers
+
+The image defaults to `RO=1`, which refuses every write. To let the console
+write saves and virtual memory cards, set `-e RO=0`, drop `readonly` from the
+mount, and add `--user UID:GID` for an account that can write to the games
+directory.
+
+The default command is `udpfs`. Put another Edge command after the image name
+to run it in place of UDPFS, for example `smb` (TCP `1111`) or
+`udpbd --image /games/ps2.img` (UDP `48573`). See the
+[Edge setup](../../docs/EDGE.md) for their options. Run one container per
+server.
+
 ## Set up on Unraid
 
 In **Docker → Add Container**, set **Repository** to
-`ghcr.io/nathanneurotic/ps2-servers-edge:vX.Y.Z` using a published version tag.
+`ghcr.io/nathanneurotic/ps2-servers-edge:latest`.
 Set **Network Type** to **Host**. Add a read-only path mapping from your games
 share on the host, such as `/mnt/user/ps2-games`, to `/games` in the container.
 Check the container log and confirm discovery on the PS2.
@@ -46,7 +59,3 @@ Run this from the repository root, then use the same run command with
 ```sh
 docker build -f packaging/docker/Dockerfile.edge -t ps2servers-edge:local .
 ```
-
-The container workflow builds the amd64 and arm64 variants for version tags.
-The repository owner must set the GHCR package visibility to **Public** after
-the first successful publication to enable anonymous pulls.
