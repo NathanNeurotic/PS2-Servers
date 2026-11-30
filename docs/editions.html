@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Editions &amp; Architecture · PS2 Servers Docs</title>
-<meta name="description" content="Comparison and architecture guide for PS2 Servers Desktop, Core, and Edge editions.">
+<title>Editions · PS2 Servers Docs</title>
+<meta name="description" content="Desktop, Core, Edge and Android compared: what each PS2 Servers edition runs on and which servers it has.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html" class="active"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html" class="active"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -67,197 +69,91 @@
     <a href="https://nathanneurotic.github.io/POPSLoader/"><span class="icon icon-book"></span>POPStarter Docs ↗</a>
   </nav>
   <main class="content">
-<h1>PS2 Servers Editions &amp; Architecture</h1>
-<p class="lead">PS2 Servers is a unified server ecosystem delivered in four deployment shapes: <b>Desktop</b>, <b>Core</b>, <b>Edge</b>, and <b>Android</b>. Each is engineered for specific operational environments, from gaming workstations and phones to embedded routers.</p>
+<h1>PS2 Servers Editions</h1>
+<p class="lead">PS2 Servers comes in four shapes: <b>Desktop</b>, <b>Core</b>, <b>Edge</b> and <b>Android</b>. They speak the same protocols to the PS2, so pick the one that suits the machine you want to serve from.</p>
 
-<div class="callout info"><div class="h">One Architecture, Three Shapes</div>
-All three editions share identical protocol wire-specifications and compatibility goals. A PS2 loader running OPL, RiptOPL, or Neutrino interacts seamlessly whether connected to Desktop on Windows, Core on Ubuntu, or Edge on an OpenWrt router.
+<div class="callout info"><div class="h">Which one do I want?</div>
+<ul>
+  <li><b>A Windows, macOS or Linux PC with a screen:</b> Desktop.</li>
+  <li><b>A phone or tablet:</b> Android.</li>
+  <li><b>A Linux server where you are happy with a terminal and Python:</b> Core.</li>
+  <li><b>A router, Raspberry Pi, NAS, Docker host or very small computer:</b> Edge.</li>
+  <li><b>CHD games:</b> Desktop or Core.</li>
+  <li><b>SMB2/3, HTTP or NFS:</b> Desktop, Core or Android (not Edge).</li>
+</ul>
 </div>
 
-<h2 id="desktop">1. PS2 Servers Desktop</h2>
-<p>Desktop is the graphical workstation package designed for Windows, macOS, and Linux desktop environments. Built with Python and Tkinter, it provides an intuitive multi-card interface for immediate operation.</p>
-
-<div class="cards">
-  <article class="card">
-    <h3>Key Desktop Features</h3>
-    <ul>
-      <li><b>6 Dedicated Server Cards:</b> SMBv1, UDPFS, UDPBD, SMB2, SMB3, and HTTP game streaming.</li>
-      <li><b>Integrated Network Selector:</b> Detects active network interfaces and automatically populates IP setup hints.</li>
-      <li><b>Firewall Helper:</b> Automatic creation and cleanup of Windows Defender Firewall rules for each server port.</li>
-      <li><b>Zero Setup Runtime:</b> Distributed as standalone portable executables with bundled Python; no pre-existing runtime required.</li>
-      <li><b>Compression Engine:</b> Full support for on-the-fly decompression of CHD, CSO, and ZSO disc images when optional native libraries (such as <code>libchdr</code>) are detected.</li>
-    </ul>
-  </article>
-</div>
-
-<h2 id="core">2. PS2 Servers Core</h2>
-<p>Core exposes the full Python server implementations from the terminal without launching a graphical window. It is the premier choice for headless servers, developer workflows, remote SSH sessions, container environments, and CI/CD automated testing.</p>
-
-<pre><code># Serve UDPFS games from a directory
-python ps2servers.py serve udpfs --root-dir /srv/ps2 --read-only
-
-# Serve SMBv1 guest share
-python ps2servers.py serve smbv1 --share games=/srv/ps2 --port 1111
-
-# Serve raw disk image over UDPBD
-python ps2servers.py serve udpbd /srv/images/game.iso --read-only
-
-# Serve HTTP games for OPL-HTTP
-python ps2servers.py serve http --root-dir /srv/ps2 --port 1100</code></pre>
-
-<p>Packaged standalone executables also support identical subcommands: <code>ps2servers.exe serve udpfs ...</code>. Core includes extensive diagnostic flags like <code>--verbose</code>, structured JSON logging, and connection inactivity telemetry.</p>
-
-<h2 id="edge">3. PS2 Servers Edge</h2>
-<p>Edge is a high-speed, native Go rewrite engineered specifically for headless and embedded environments where Python is either unavailable, too heavy, or slow to start. Edge compiles to a compact, statically linked binary with zero shared-library dependencies.</p>
-
-<div class="cards">
-  <article class="card">
-    <h3>Target Environments for Edge</h3>
-    <ul>
-      <li><b>Home Routers &amp; OpenWrt:</b> Run directly on MIPS, ARM, or x86 router hardware beside your console.</li>
-      <li><b>Single Board Computers:</b> Raspberry Pi (Pi 1/2/3/4/5, Zero, Zero 2W), Orange Pi, Rockchip boards.</li>
-      <li><b>NAS Appliances:</b> Synology, QNAP, TrueNAS, unRAID, and Asustor storage servers.</li>
-      <li><b>Minimal Footprint:</b> Consumes under 20 MB of RAM under full gigabit streaming load; suitable for 32MB / 64MB embedded devices.</li>
-      <li><b>Embedded Web UI:</b> Includes a built-in browser management dashboard (<code>webui</code>) for monitoring throughput, clients, and service states.</li>
-    </ul>
-  </article>
-</div>
-
-<h2 id="android">4. PS2 Servers Android</h2>
-<p>Android (<code>PS2Servers-android.apk</code>) brings a native Kotlin launcher and all seven game servers directly to Android 5.0+ (API 21+) phones and tablets over Wi-Fi, hotspot, or USB-Ethernet tethering, alongside Mobile Data internet sharing for PS2 online play. See the <a href="android.html">Android &amp; Mobile Data Guide</a>.</p>
-
-<div class="cards">
-  <article class="card">
-    <h3>Key Android Capabilities</h3>
-    <ul>
-      <li><b>All Seven Protocols:</b> Pure-Kotlin engines for UDPFS, SMBv1, SMBv2/v3, HTTP, NFSv4, and UDPBD (Virtual exFAT or raw image).</li>
-      <li><b>Storage Access Framework:</b> Native <code>ACTION_OPEN_DOCUMENT_TREE</code> folder picker plus fallback filesystem path support.</li>
-      <li><b>Background Stability:</b> Foreground service with persistent notification, wake lock, low-latency Wi-Fi lock, and UDP multicast lock.</li>
-      <li><b>Mobile Data Internet Bridge:</b> Live <code>NETCNF</code> DHCP/Static guidance, Custom PS2 DNS field, Tethering shortcut, and optional root NAT / TCP 445 redirect.</li>
-    </ul>
-  </article>
-</div>
-
-<h2 id="matrix">Feature &amp; Edition Comparison Matrix</h2>
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Feature</th>
-      <th>Desktop (GUI)</th>
-      <th>Core (CLI)</th>
-      <th>Edge (Go Native)</th>
-      <th>Android (APK)</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><b>Language / Runtime</b></td>
-      <td>Python 3.12 (Bundled)</td>
-      <td>Python 3.12 (CLI / Bundled)</td>
-      <td>Go 1.22+ (Static Native Binary)</td>
-      <td>Kotlin (Android 5.0 / API 21+)</td>
-    </tr>
-    <tr>
-      <td><b>User Interface</b></td>
-      <td>Desktop Tkinter GUI</td>
-      <td>Terminal / CLI Flags</td>
-      <td>CLI + Embedded Web UI Dashboard</td>
-      <td>Android Material UI + Foreground Service</td>
-    </tr>
-    <tr>
-      <td><b>Typical RAM Usage</b></td>
-      <td>60 &ndash; 120 MB</td>
-      <td>40 &ndash; 80 MB</td>
-      <td><b>8 &ndash; 25 MB</b> (Sub-32MB Capable)</td>
-      <td>30 &ndash; 65 MB</td>
-    </tr>
-    <tr>
-      <td><b>UDPFS Protocol</b></td>
-      <td><span class="icon icon-good"></span> Yes (Auto Modulo/Standard)</td>
-      <td><span class="icon icon-good"></span> Yes (Auto Modulo/Standard)</td>
-      <td><span class="icon icon-good"></span> Yes (High-Throughput Native)</td>
-      <td><span class="icon icon-good"></span> Yes (Auto Modulo/Standard)</td>
-    </tr>
-    <tr>
-      <td><b>SMBv1 Sharing</b></td>
-      <td><span class="icon icon-good"></span> Yes (Port 1025)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 1111)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 1111)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 1025 / Root 445)</td>
-    </tr>
-    <tr>
-      <td><b>SMB2 / SMB3 Sharing</b></td>
-      <td><span class="icon icon-good"></span> Yes (Port 1445)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 1445)</td>
-      <td><span class="icon icon-bad"></span> No (SMBv1 Only)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 1445 / Root 445)</td>
-    </tr>
-    <tr>
-      <td><b>UDPBD Block Device</b></td>
-      <td><span class="icon icon-good"></span> Yes (Port 48573)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 48573)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 48573)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 48573, Virtual exFAT/Image)</td>
-    </tr>
-    <tr>
-      <td><b>HTTP Game Streaming</b></td>
-      <td><span class="icon icon-good"></span> Yes (Port 1100)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 1100)</td>
-      <td><span class="icon icon-bad"></span> No (Web UI is Management Only)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 1100)</td>
-    </tr>
-    <tr>
-      <td><b>NFSv4 Sharing</b></td>
-      <td><span class="icon icon-good"></span> Yes (Port 2049)</td>
-      <td><span class="icon icon-good"></span> Yes (Port 2049)</td>
-      <td><span class="icon icon-bad"></span> No</td>
-      <td><span class="icon icon-good"></span> Yes (Port 2049)</td>
-    </tr>
-    <tr>
-      <td><b>ISO / CSO / ZSO Support</b></td>
-      <td><span class="icon icon-good"></span> Yes</td>
-      <td><span class="icon icon-good"></span> Yes</td>
-      <td><span class="icon icon-good"></span> Yes (CSO/ZSO Decompressed Cache)</td>
-      <td><span class="icon icon-good"></span> Yes (ISO / CSO / ZSO)</td>
-    </tr>
-    <tr>
-      <td><b>CHD Format Support</b></td>
-      <td><span class="icon icon-good"></span> Yes (via <code>libchdr</code>)</td>
-      <td><span class="icon icon-good"></span> Yes (via <code>libchdr</code>)</td>
-      <td><span class="icon icon-bad"></span> No (Excluded from static builds)</td>
-      <td><span class="icon icon-bad"></span> No (Use Desktop / Core)</td>
-    </tr>
-    <tr>
-      <td><b>OpenWrt / Router Packages</b></td>
-      <td><span class="icon icon-bad"></span> No</td>
-      <td><span class="icon icon-bad"></span> No</td>
-      <td><span class="icon icon-good"></span> <b>Yes (Official <code>.ipk</code> packages)</b></td>
-      <td><span class="icon icon-bad"></span> No (Mobile APK only)</td>
-    </tr>
-    <tr>
-      <td><b>Docker &amp; systemd Integration</b></td>
-      <td><span class="icon icon-bad"></span> No</td>
-      <td><span class="icon icon-good"></span> Yes</td>
-      <td><span class="icon icon-good"></span> <b>Yes (Minimal scratch image)</b></td>
-      <td><span class="icon icon-bad"></span> Android Foreground Service</td>
-    </tr>
-  </tbody>
-</table>
-
-<h2 id="picker">Which Edition Should You Choose?</h2>
-<ul class="checklist">
-  <li><b>Choose Desktop</b> if you are playing on Windows, macOS, or a Linux workstation and want a simple visual launcher with start/stop buttons and automatic configuration saving.</li>
-  <li><b>Choose Android</b> if you want to serve games from a phone or tablet over Wi-Fi, hotspot, or USB-Ethernet tethering, or share Mobile Data internet with your console.</li>
-  <li><b>Choose Core</b> if you have an existing Linux server with Python installed, run games from Docker containers, or want to script headless background services.</li>
-  <li><b>Choose Edge</b> if you want to run servers 24/7 on an OpenWrt router, Raspberry Pi, home NAS, or old low-power hardware without a monitor or desktop environment.</li>
-  <li><b>Choose Desktop/Core</b> if you have disc images in <b>CHD format</b>.</li>
+<h2 id="desktop">1. Desktop</h2>
+<p>The windowed app for Windows, macOS and Linux. It is written in Python with Tkinter and ships with Python inside, so there is nothing else to install. See the <a href="desktop.html">Desktop app guide</a>.</p>
+<ul>
+  <li><b>Seven server pages:</b> SMBv1, SMBv2, SMBv3, UDPFS, HTTP, NFS and UDPBD, each with its own settings, Start/Stop button and <b>Check access</b>.</li>
+  <li><b>LAN IP selector</b> that shows which address to type into the loader.</li>
+  <li><b>Windows Firewall buttons</b> that add or remove only rules named <code>PS2 Servers - ...</code>.</li>
+  <li><b>LIBRARY</b> page: a searchable list of your games, disc ID checks and cover-art conversion.</li>
+  <li><b>RetroAchievements</b> page for achievement-enabled loaders (experimental).</li>
+  <li><b>CHD, CSO and ZSO</b> games served as plain <code>.iso</code> files where the protocol supports it.</li>
+  <li><b>Check for updates</b> on the ABOUT page.</li>
 </ul>
 
+<h2 id="core">2. Core</h2>
+<p>Core is the same Python servers without the window, started from a terminal. Use it for servers, services and scripts. Every server Desktop has is available.</p>
+<pre><code>python ps2servers.py serve udpfs --root-dir /srv/ps2 --read-only
+python ps2servers.py serve smbv1 --share games=/srv/ps2 --port 1111
+python ps2servers.py serve smbv2 --share games=/srv/ps2 --user ps2:yourpassword
+python ps2servers.py serve http --root-dir /srv/ps2 --port 1100
+python ps2servers.py serve nfs --root-dir /srv/ps2
+python ps2servers.py serve udpbd /srv/images/ps2.img --read-only</code></pre>
+<p>The packaged Desktop program takes the same commands, for example <code>PS2Servers.exe serve udpfs ...</code>. See the <a href="cli.html">Core CLI reference</a>.</p>
+
+<h2 id="edge">3. Edge</h2>
+<p>Edge is a separate, small program written in Go. It needs no Python and no desktop, and is built for many kinds of processor. See <a href="edge.html">Edge overview</a>.</p>
+<ul>
+  <li><b>Serves:</b> UDPFS, guest SMBv1 and UDPBD (image file), plus CSO and ZSO games.</li>
+  <li><b>Web dashboard</b> for status, settings and logs.</li>
+  <li><b>Runs on:</b> OpenWrt routers, Raspberry Pi, NAS boxes, Docker (including Unraid) and plain Linux, Windows or macOS from a terminal.</li>
+  <li><b>Does not have:</b> SMB2/3, the HTTP game server, NFS, or CHD in the ready-made downloads.</li>
+</ul>
+
+<h2 id="android">4. Android</h2>
+<p><code>PS2Servers-android.apk</code> runs the servers on an Android 5.0 or newer phone or tablet, over Wi-Fi, a hotspot or USB-Ethernet tethering. It can also help share the phone's mobile data with the PS2. See the <a href="android.html">Android guide</a>.</p>
+<ul>
+  <li><b>Serves:</b> UDPFS, SMBv1, SMBv2/3, HTTP, NFS and UDPBD (virtual exFAT folder or image file), plus CSO and ZSO games. No CHD.</li>
+  <li><b>Folder access</b> through Android's own folder picker, or a typed path.</li>
+  <li><b>Keeps running</b> in the background as a foreground service with a notification.</li>
+  <li><b>Ports:</b> without root Android cannot use ports below 1024, so SMB uses 1025 and 1445. A rooted device can redirect port 445.</li>
+</ul>
+
+<h2 id="comparison-matrix">Side by side</h2>
+<div style="overflow-x:auto;">
+<table>
+  <thead>
+    <tr><th>Feature</th><th>Desktop</th><th>Core</th><th>Edge</th><th>Android</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><b>Made with</b></td><td>Python, bundled</td><td>Python</td><td>Go, single file</td><td>Kotlin</td></tr>
+    <tr><td><b>How you use it</b></td><td>Window</td><td>Terminal</td><td>Terminal, web dashboard</td><td>App</td></tr>
+    <tr><td><b>UDPFS</b> (UDP 62966)</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td><b>SMBv1</b></td><td>Yes, TCP 1025</td><td>Yes, TCP 1111</td><td>Yes, TCP 1111</td><td>Yes, TCP 1025</td></tr>
+    <tr><td><b>SMB2 / SMB3</b> (TCP 1445)</td><td>Yes</td><td>Yes</td><td>No</td><td>Yes</td></tr>
+    <tr><td><b>HTTP games</b> (TCP 1100)</td><td>Yes</td><td>Yes</td><td>No</td><td>Yes</td></tr>
+    <tr><td><b>NFS 4.0</b> (TCP 2049)</td><td>Yes</td><td>Yes</td><td>No</td><td>Yes</td></tr>
+    <tr><td><b>UDPBD</b> (UDP 48573)</td><td>Image, raw drive, virtual exFAT folder</td><td>Image, raw drive, virtual exFAT folder</td><td>Image</td><td>Image, virtual exFAT folder</td></tr>
+    <tr><td><b>ISO / CSO / ZSO</b></td><td>Yes</td><td>Yes (ZSO needs the <code>lz4</code> package)</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td><b>CHD</b></td><td>Yes</td><td>Yes, with libchdr installed</td><td>Only in a source build with <code>-tags chd</code></td><td>No</td></tr>
+    <tr><td><b>Game library and RetroAchievements pages</b></td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td><b>Mobile data sharing help</b></td><td>No</td><td>No</td><td>No</td><td>Yes</td></tr>
+    <tr><td><b>Service files</b></td><td>No</td><td>systemd, OpenRC</td><td>systemd, OpenWrt package source, Docker image</td><td>Android foreground service</td></tr>
+    <tr><td><b>Updates itself</b></td><td>Yes, Check for updates</td><td>No</td><td>No</td><td>Yes, Check for updates</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>What has and has not been tested on a real PS2 is stated on each protocol's page. A server being available here does not add that protocol to a loader that lacks it.</p>
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Planned Features: NBD &amp; ps2client · PS2 Servers Docs</title>
-<meta name="description" content="Roadmap and architecture plan for Network Block Device (NBD) internal HDD management and ps2client integration in PS2 Servers.">
+<title>NBD &amp; ps2client (not implemented) · PS2 Servers Docs</title>
+<meta name="description" content="Design notes for NBD and ps2client support. Neither is implemented in PS2 Servers.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html" class="active"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html" class="active"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -67,43 +69,26 @@
     <a href="https://nathanneurotic.github.io/POPSLoader/"><span class="icon icon-book"></span>POPStarter Docs ↗</a>
   </nav>
   <main class="content">
-<h1>Planned Features: NBD &amp; ps2client</h1>
-<p class="lead">Architectural vision for extending PS2 Servers with <b>Network Block Device (NBD)</b> capabilities and <b>ps2client</b> developer instrumentation.</p>
+<h1>Not Implemented: NBD &amp; ps2client</h1>
+<p class="lead">NBD and ps2client support are ideas that have been written up, not features you can use. Nothing on this page exists in any PS2 Servers download.</p>
 
-<div class="callout info"><div class="h">Roadmap Feature</div>
-This specification defines planned integrations currently undergoing prototyping and architectural evaluation.
+<div class="callout warn"><div class="h">Not implemented</div>
+These are design notes only. There is no NBD page, no ps2client page and no release date. For what PS2 Servers does today, see the <a href="index.html#servers">server list</a>.
 </div>
 
-<h2 id="two-directions-nbd">1. The Two Directions of NBD</h2>
-<p>The standard Linux Network Block Device (NBD) protocol enables block devices to be served over TCP port <b>10809</b>. Within the PS2 ecosystem, this serves two transformative workflows:</p>
+<h2 id="two-directions-nbd">1. NBD</h2>
+<p>OPL can already export the PS2's internal hard drive over the network with its built-in NBD server (lwNBD, TCP port 10809). In that arrangement the <b>PS2 is the server</b> and the PC connects to it, the opposite way round from every server on this site.</p>
+<p>The idea under discussion is a PC-side NBD <b>client</b>, mainly for Windows, where reaching OPL's NBD export currently needs extra tools such as WSL. A PC-side NBD server is not planned, because OPL has no NBD client to connect to one.</p>
 
-<div class="cards">
-  <article class="card">
-    <h3>Direction 1: PS2 HDD Export to PC (Internal HDD Management)</h3>
-    <p>The PS2 console boots a dedicated NBD server ELF, exposing its internal APA / exFAT 3.5" or 2.5" hard drive over Ethernet. A PC mounts the PS2's internal drive as a native block device using <b>WinNBD</b> (Windows) or <code>nbd-client</code> (Linux).<br>
-    <b>Key Benefit:</b> Allows users to copy ISOs, manage partitions, and backup saves at full 100Mbps Ethernet speeds without ever having to physically unscrew the network adapter or risk damaging 24-year-old IDE/SATA connector pins.</p>
-  </article>
+<h2 id="ps2client">2. ps2client / ps2link</h2>
+<p><b>ps2client</b> is the PC tool homebrew developers use with <code>ps2link</code> to send an ELF to the console and read its text output. A page for it in Desktop has been proposed. It has not been built.</p>
 
-  <article class="card">
-    <h3>Direction 2: PC Block Image Export to PS2</h3>
-    <p>PS2 Servers serves raw disc images and virtual drives over standard NBD (TCP 10809) as an alternative to UDPBD. Loaders with an NBD client driver mount remote PC storage directly with TCP flow control.</p>
-  </article>
-</div>
-
-<h2 id="ps2client">2. ps2client Integration</h2>
-<p><b>ps2client</b> is the standard CLI utility for communicating with <code>ps2link</code> over Ethernet for homebrew developers. Integrating ps2client into the PS2 Servers Desktop launcher will allow:</p>
-
-<ul>
-  <li>One-click remote execution of ELFs directly on the console over LAN.</li>
-  <li>Live in-app streaming of PS2 kernel `printf` debugging logs (TTY output).</li>
-  <li>Remote console reboot and power management.</li>
-</ul>
-
+<p>The full notes are in <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/PLAN-NBD-AND-PS2CLIENT.md">PLAN-NBD-AND-PS2CLIENT.md</a> and <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/NETWORK-TOOLS-ROADMAP.md">NETWORK-TOOLS-ROADMAP.md</a>.</p>
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Router &amp; Server Status · PS2 Servers Docs</title>
-<meta name="description" content="Technical guide to the UDP status discovery protocol and remote server observability in PS2 Servers.">
+<meta name="description" content="The small status service Edge and Core can answer, and how a PS2 or PC reads it.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html" class="active"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -68,68 +70,110 @@
   </nav>
   <main class="content">
 <h1>Router &amp; Server Status</h1>
-<p class="lead">PS2 Servers includes a lightweight, broadcast-based status discovery protocol. This allows desktop management tools, monitoring scripts, and client launchers to detect running server instances and query real-time operational telemetry across the local network.</p>
+<p class="lead">A launcher, a loader or a script can ask a PS2 Servers box "are you ready?" and get an answer, instead of finding out by trying a transfer and waiting for it to fail. It was added for hardware like <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>, where the server is a router that powers up with the console.</p>
 
-<div class="callout info"><div class="h">Discovery Protocol Summary</div>
-By broadcasting a small probe packet to UDP port <b>62966</b>, any device on the LAN can identify active Edge routers, active server services (SMB, UDPFS, UDPBD), and current streaming throughput without needing SSH credentials.
+<div class="callout info"><div class="h">In short</div>
+The query is a 10-byte UDP packet sent to the UDPFS discovery port (UDP <b>62966</b>). The reply is a small binary packet with the server's state (<code>ready</code>, <code>busy</code> and so on), which services it runs, how many sessions are open, its uptime and its name. No new port and no new firewall rule are needed. A server that predates this feature ignores the query.
 </div>
 
-<h2 id="protocol-spec">1. Protocol Specification</h2>
-<p>The status discovery protocol operates over raw UDP datagrams:</p>
+<h2 id="protocol-spec">1. The query</h2>
+<p>The query is shaped like a UDPFS discovery packet with a different service ID, so an older server drops it on the path it already has. All fields are little-endian.</p>
 
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Field</th>
-      <th>Specification</th>
-    </tr>
-  </thead>
+<table>
+  <thead><tr><th>Offset</th><th>Size</th><th>Field</th><th>Value</th></tr></thead>
   <tbody>
-    <tr>
-      <td><b>Port</b></td>
-      <td>UDP <b>62966</b> (or configured status port)</td>
-    </tr>
-    <tr>
-      <td><b>Probe Format</b></td>
-      <td>Short magic broadcast query</td>
-    </tr>
-    <tr>
-      <td><b>Reply Format</b></td>
-      <td>JSON / structured telemetry payload containing hostname, version, running subcommands, and active client counts</td>
-    </tr>
+    <tr><td>0</td><td>2</td><td>Header</td><td>type 0 (DISCOVERY), sequence 0</td></tr>
+    <tr><td>2</td><td>2</td><td>Service ID</td><td><code>0xF5F7</code></td></tr>
+    <tr><td>4</td><td>2</td><td>Port</td><td><code>0</code> (unused; the reply goes to the sender)</td></tr>
+    <tr><td>6</td><td>4</td><td>Magic</td><td><code>PS2S</code></td></tr>
   </tbody>
 </table>
 
-<h2 id="querying-status">2. Querying Status from the Terminal</h2>
-<p>You can query any PS2 Servers instance using a simple Python snippet or netcat:</p>
+<p>Send it to the server's discovery port, unicast or broadcast. The server answers each query once and keeps no state for it. A status query never creates a session and never disturbs a transfer.</p>
 
-<pre><code>python -c "
-import socket
+<h2 id="reply">2. The reply</h2>
+<table>
+  <thead><tr><th>Offset</th><th>Size</th><th>Field</th></tr></thead>
+  <tbody>
+    <tr><td>0</td><td>2</td><td>Header: type 1 (INFORM), sequence 0</td></tr>
+    <tr><td>2</td><td>2</td><td>Service ID, echoed: <code>0xF5F7</code></td></tr>
+    <tr><td>4</td><td>4</td><td>Magic, echoed: <code>PS2S</code></td></tr>
+    <tr><td>8</td><td>1</td><td>Payload version: <code>1</code></td></tr>
+    <tr><td>9</td><td>1</td><td>State</td></tr>
+    <tr><td>10</td><td>2</td><td>Service flags</td></tr>
+    <tr><td>12</td><td>2</td><td>Active sessions</td></tr>
+    <tr><td>14</td><td>4</td><td>Uptime in seconds</td></tr>
+    <tr><td>18</td><td>1</td><td>Name length in bytes</td></tr>
+    <tr><td>19</td><td>&hellip;</td><td>Name, UTF-8, not NUL-terminated</td></tr>
+  </tbody>
+</table>
+
+<p>A reply shorter than 19 bytes, or one whose service ID or magic does not match, must be discarded. A client that does not know the payload version should report the server as unknown.</p>
+
+<h3 id="states">States</h3>
+<table>
+  <thead><tr><th>Value</th><th>Name</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>0</td><td><code>starting</code></td><td>The process is up but cannot serve yet.</td></tr>
+    <tr><td>1</td><td><code>ready</code></td><td>Serving, with no transfer seen in flight at the moment of the reply.</td></tr>
+    <tr><td>2</td><td><code>busy</code></td><td>At least one transfer is in flight. Do not cut power.</td></tr>
+    <tr><td>3</td><td><code>degraded</code></td><td>Serving, but something is wrong (for example the share cannot be read).</td></tr>
+    <tr><td>4</td><td><code>stopping</code></td><td>Shutting down.</td></tr>
+  </tbody>
+</table>
+<p>Treat an unknown value as <code>degraded</code>, not as <code>ready</code>. A <code>ready</code> reply is a snapshot, not a promise: traffic can start right after it.</p>
+
+<h3 id="flags">Service flags</h3>
+<table>
+  <thead><tr><th>Bit</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>0</td><td>UDPFS is being served</td></tr>
+    <tr><td>1</td><td>UDPBD is being served</td></tr>
+    <tr><td>2</td><td>SMB is being served</td></tr>
+    <tr><td>3</td><td>Read-only</td></tr>
+    <tr><td>4</td><td>Compressed images (CSO/ZSO) will be decompressed</td></tr>
+  </tbody>
+</table>
+
+<h2 id="querying-status">3. Asking from a PC</h2>
+<p>Replace the address with the server's. This script was run against Core's UDPFS server on the same PC; it has not been run against a router.</p>
+
+<pre><code>import socket, struct
+
+SERVER = "192.168.1.100"
+
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
 s.settimeout(2.0)
-s.sendto(b'PS2S_STATUS_PROBE', ('255.255.255.255', 62966))
+s.sendto(struct.pack("&lt;HHH4s", 0, 0xF5F7, 0, b"PS2S"), (SERVER, 62966))
 try:
-    data, addr = s.recvfrom(2048)
-    print(f'Server reply from {addr}: {data.decode()}')
+    data, addr = s.recvfrom(512)
 except socket.timeout:
-    print('No server response on LAN')
-"</code></pre>
+    raise SystemExit("no reply: the server is off, older, or unreachable")
+if len(data) &lt; 19:
+    raise SystemExit("reply too short to be a status reply")
+hdr, svc, magic, ver, state, flags, sessions, uptime, n = struct.unpack_from("&lt;HH4sBBHHIB", data)
+if svc != 0xF5F7 or magic != b"PS2S" or ver != 1:
+    raise SystemExit("not a status reply this script understands")
+names = ["starting", "ready", "busy", "degraded", "stopping"]
+print(addr[0], names[state] if state &lt; len(names) else "degraded",
+      "sessions:", sessions, "uptime:", uptime, "s",
+      data[19:19 + n].decode("utf-8", "replace"))</code></pre>
 
-<h2 id="edge-configuration">3. Edge Status Configuration</h2>
-<p>In Edge, status replies are enabled by default on the discovery port. If multiple processes share a machine, or if you wish to disable telemetry replies, use the following options:</p>
+<p>No reply means "unknown", not "down": the server may simply be older than this feature. Poll about once a second while someone is waiting; the server does not broadcast changes.</p>
 
+<h2 id="edge-configuration">4. Which service answers</h2>
 <ul>
-  <li><code>--status-port -1</code> &mdash; Default: uses primary UDPFS port 62966.</li>
-  <li><code>--status-port 0</code> &mdash; Completely disables status discovery replies on this process.</li>
-  <li><code>--status-port PORT</code> &mdash; Binds status replies to a dedicated custom UDP port.</li>
+  <li><b>UDPFS</b> (Desktop, Core and Edge) answers on its own discovery port. There is nothing to turn on.</li>
+  <li><b>Edge <code>smb</code> and <code>udpbd</code></b> can answer too, with <code>--status-port</code>: <code>-1</code> (the default) uses the standard discovery port 62966, <code>0</code> turns it off, and any other number uses that UDP port.</li>
+  <li>Only one service on a machine should claim the port. The OpenWrt package therefore ships <code>status_port '0'</code> for <code>smb</code> and <code>udpbd</code>, because <code>udpfs</code> already answers there. Set <code>-1</code> on <code>smb</code> or <code>udpbd</code> only when it is the one service running on that board.</li>
 </ul>
 
+<p>The full specification is in <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/ROUTER-STATUS.md">docs/ROUTER-STATUS.md</a>.</p>
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

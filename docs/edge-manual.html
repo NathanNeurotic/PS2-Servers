@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Edge Operator Manual · PS2 Servers Docs</title>
-<meta name="description" content="Complete command-line manual and configuration guide for PS2 Servers Edge subcommands: udpfs, smb, udpbd, and webui.">
+<meta name="description" content="Commands, flags, settings file and service setup for PS2 Servers Edge.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -68,225 +70,104 @@
   </nav>
   <main class="content">
 <h1>Edge Operator Manual</h1>
-<p class="lead">Complete operational handbook for <code>ps2servers-edge</code>, detailing command-line options, security modes, and configuration parameters across all four subcommands.</p>
+<p class="lead">Every command and flag of <code>ps2servers-edge</code>. For the installed version, <code>ps2servers-edge &lt;command&gt; --help</code> is always the final word.</p>
 
-<div class="callout info"><div class="h">Invocation Model</div>
-Edge operates on a one-command-per-process model. To run multiple services concurrently (e.g. UDPFS and the Web UI), invoke each as a distinct background daemon or systemd / procd service.
+<div class="callout info"><div class="h">One command per process</div>
+To run several services (for example UDPFS and the dashboard), start each as its own process, systemd or procd service, or container. Most flags can also be set with an environment variable, shown in the tables; a flag on the command line wins.
 </div>
 
-<h2 id="subcommand-udpfs">1. Subcommand: <code>udpfs</code></h2>
-<p>Serves a games directory tree and optional block devices over the UDPFS protocol.</p>
-
+<h2 id="udpfs-subcommand">1. <code>udpfs</code></h2>
+<p>Serves a games folder, and optionally one disk image, over UDPFS.</p>
 <pre><code>ps2servers-edge udpfs --root /srv/ps2 [flags]</code></pre>
 
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Flag</th>
-      <th>Default</th>
-      <th>Description</th>
-    </tr>
-  </thead>
+<table>
+  <thead><tr><th>Flag</th><th>Default</th><th>Env</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr>
-      <td><code>--root PATH</code></td>
-      <td><i>(Required unless <code>--block-device</code> is set)</i></td>
-      <td>Root folder holding your <code>DVD/</code> and <code>CD/</code> collections.</td>
-    </tr>
-    <tr>
-      <td><code>--block-device PATH</code></td>
-      <td><code>""</code> (disabled)</td>
-      <td>Serve this disk image through UDPFS BREAD/BWRITE. May be used without <code>--root</code>; empty-path GETSTAT reports sector-aligned image capacity.</td>
-    </tr>
-    <tr>
-      <td><code>--bind IP</code></td>
-      <td><code>0.0.0.0</code></td>
-      <td>Local IP address to bind <b>both</b> discovery and data sockets.</td>
-    </tr>
-    <tr>
-      <td><code>--port PORT</code></td>
-      <td><code>62966</code></td>
-      <td>Discovery UDP port (standard is <code>62966</code> / <code>0xF5F6</code>).</td>
-    </tr>
-    <tr>
-      <td><code>--data-port PORT</code></td>
-      <td><code>0</code> (dynamic)</td>
-      <td>Pin a dedicated data port (e.g. <code>62967</code>) for restrictive firewall policies.</td>
-    </tr>
-    <tr>
-      <td><code>--single-port</code></td>
-      <td><code>false</code></td>
-      <td>Serve both discovery and data out of the single primary UDP port.</td>
-    </tr>
-    <tr>
-      <td><code>--protocol-mode</code></td>
-      <td><code>auto</code></td>
-      <td>Negotiation mode: <code>auto</code>, <code>standard</code>, or <code>modulo</code>.</td>
-    </tr>
-    <tr>
-      <td><code>--peer-timeout</code></td>
-      <td><code>1h</code></td>
-      <td>Inactivity duration before closing peer handles (accepts <code>1m</code> to <code>24h</code>).</td>
-    </tr>
-    <tr>
-      <td><code>--udp-batch</code></td>
-      <td><code>false</code></td>
-      <td>Opt-in Linux UDP window batching. Used only when pacing is zero; partial batches fall back to individual sends.</td>
-    </tr>
-    <tr>
-      <td><code>--read-only</code></td>
-      <td><code>false</code></td>
-      <td>Disallow console file modifications (saves/configs).</td>
-    </tr>
-    <tr>
-      <td><code>--no-compression</code></td>
-      <td><code>false</code></td>
-      <td>Diagnostic flag: expose raw compressed containers without decoding.</td>
-    </tr>
-    <tr>
-      <td><code>--metrics</code></td>
-      <td><code>false</code></td>
-      <td>Log periodic transfer rate statistics to stdout.</td>
-    </tr>
+    <tr><td><code>--root PATH</code></td><td>none</td><td><code>FSROOT</code></td><td>Games folder (the one holding <code>DVD/</code> and <code>CD/</code>). Required unless <code>--block-device</code> is set.</td></tr>
+    <tr><td><code>--block-device PATH</code></td><td>off</td><td><code>BDPATH</code></td><td>Also serve this disk image through UDPFS block reads and writes. Can be used without <code>--root</code>.</td></tr>
+    <tr><td><code>--sector-size N</code></td><td>512</td><td><code>SECTOR_SIZE</code></td><td>Sector size for <code>--block-device</code>: a multiple of 512, at most 65536.</td></tr>
+    <tr><td><code>--bind IP</code></td><td>0.0.0.0</td><td><code>BIND</code></td><td>Local IPv4 address for <b>both</b> the discovery and data sockets. No <code>:port</code> suffix.</td></tr>
+    <tr><td><code>--port N</code></td><td>62966</td><td><code>PORT</code></td><td>Discovery UDP port. Keep 62966 for stock PS2 clients.</td></tr>
+    <tr><td><code>--data-port N</code></td><td>0 (automatic)</td><td><code>DATA_PORT</code></td><td>Fixed data UDP port, for strict firewalls.</td></tr>
+    <tr><td><code>--single-port</code></td><td>off</td><td><code>SINGLE_PORT</code></td><td>Carry all traffic on the discovery port.</td></tr>
+    <tr><td><code>--protocol-mode</code></td><td>auto</td><td><code>PROTOCOL_MODE</code></td><td><code>auto</code>, <code>standard</code> or <code>modulo</code>. Leave on auto; the others are for diagnosis. <code>--modulo-mode</code> is an old alias for <code>modulo</code>.</td></tr>
+    <tr><td><code>--peer-timeout D</code></td><td>1h</td><td><code>PEER_TIMEOUT</code></td><td>Close a quiet console's files after this long (<code>1m</code> to <code>24h</code>).</td></tr>
+    <tr><td><code>--read-only</code></td><td>off</td><td><code>RO</code></td><td>Refuse every write. Without it the console can write saves and settings.</td></tr>
+    <tr><td><code>--tx-delay-ms N</code></td><td>0</td><td><code>TX_DELAY_MS</code></td><td>Pause between packets. Raise it if a slow link drops packets.</td></tr>
+    <tr><td><code>--udp-batch</code></td><td>off</td><td><code>UDP_BATCH</code></td><td>Experimental batching of outgoing packets on Linux. Only used when the delay above is zero.</td></tr>
+    <tr><td><code>--compression-cache-size N</code></td><td>32</td><td><code>COMPRESSION_CACHE_SIZE</code></td><td>Decompressed blocks kept per open CSO/ZSO image (0 to 4096; 0 turns the cache off).</td></tr>
+    <tr><td><code>--no-compression</code></td><td>off</td><td><code>NO_COMPRESSION</code></td><td>Diagnostic: serve CSO/ZSO as the raw bytes on disk. Compressed games will not load this way.</td></tr>
+    <tr><td><code>--metrics</code></td><td>off</td><td><code>METRICS</code></td><td>Log transfer counters every <code>--metrics-period</code> (default <code>1m</code>).</td></tr>
+    <tr><td><code>--session-summary</code></td><td>off</td><td><code>SESSION_SUMMARY</code></td><td>Print one <code>SESSION</code> line per console when it goes quiet for a minute or the server stops.</td></tr>
+    <tr><td><code>--log-format</code></td><td>text</td><td><code>LOG_FORMAT</code></td><td><code>text</code> or <code>json</code>.</td></tr>
+    <tr><td><code>--verbose</code> / <code>--quiet</code></td><td>off</td><td><code>VERBOSE</code></td><td>More, or less, logging.</td></tr>
   </tbody>
 </table>
 
-<h2 id="subcommand-smb">2. Subcommand: <code>smb</code></h2>
-<p>Serves guest-authenticated SMBv1 shares for standard OPL clients.</p>
-
+<h2 id="smb-subcommand">2. <code>smb</code></h2>
+<p>Serves guest SMBv1 shares for OPL and POPSTARTER.</p>
 <pre><code>ps2servers-edge smb --share games=/srv/ps2 --port 1111 [flags]</code></pre>
 
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Flag</th>
-      <th>Default</th>
-      <th>Description</th>
-    </tr>
-  </thead>
+<table>
+  <thead><tr><th>Flag</th><th>Default</th><th>Env</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr>
-      <td><code>--share NAME=PATH</code></td>
-      <td>&mdash;</td>
-      <td>Define a share name and target path. May be repeated for multiple shares.</td>
-    </tr>
-    <tr>
-      <td><code>--root PATH</code></td>
-      <td>&mdash;</td>
-      <td>Shorthand alias defining the <code>games</code> share directly.</td>
-    </tr>
-    <tr>
-      <td><code>--port PORT</code></td>
-      <td><code>1111</code></td>
-      <td>TCP listening port. Configure your loader to match this number.</td>
-    </tr>
-    <tr>
-      <td><code>--read-only</code></td>
-      <td><code>false</code></td>
-      <td>Prevent writes to the share from connected clients.</td>
-    </tr>
-    <tr>
-      <td><code>--status-port PORT</code></td>
-      <td><code>-1</code> (62966)</td>
-      <td>UDP port for router status discovery replies. Set to <code>0</code> to disable.</td>
-    </tr>
+    <tr><td><code>--share NAME=PATH</code></td><td>none</td><td></td><td>A share and its folder. Can be repeated.</td></tr>
+    <tr><td><code>--root PATH</code></td><td>none</td><td><code>FSROOT</code></td><td>Shorthand for <code>--share games=PATH</code>.</td></tr>
+    <tr><td><code>--bind IP</code></td><td>0.0.0.0</td><td><code>BIND</code></td><td>Local IPv4 address to listen on.</td></tr>
+    <tr><td><code>--port N</code></td><td>1111</td><td><code>SMB_PORT</code></td><td>TCP port. Set the loader's SMB port to match. Ports below 1024 need root.</td></tr>
+    <tr><td><code>--read-only</code></td><td>off</td><td><code>RO</code></td><td>Refuse writes.</td></tr>
+    <tr><td><code>--status-port N</code></td><td>-1</td><td><code>STATUS_PORT</code></td><td>UDP port answering <a href="router-status.html">status queries</a>. <code>-1</code> is the standard port 62966; <code>0</code> turns it off. Turn it off when a <code>udpfs</code> process on the same machine already owns that port.</td></tr>
+    <tr><td><code>--session-summary</code>, <code>--log-format</code>, <code>--verbose</code>, <code>--quiet</code></td><td></td><td></td><td>As for <code>udpfs</code>.</td></tr>
   </tbody>
 </table>
 
-<h2 id="subcommand-udpbd">3. Subcommand: <code>udpbd</code></h2>
-<p>Serves one disc image as a raw block device over UDP port 48573.</p>
+<h2 id="udpbd-subcommand">3. <code>udpbd</code></h2>
+<p>Serves one disk image as a block device.</p>
+<pre><code>ps2servers-edge udpbd --image /srv/images/ps2.img --read-only [flags]</code></pre>
 
-<pre><code>ps2servers-edge udpbd --image /srv/images/game.iso --read-only [flags]</code></pre>
-
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Flag</th>
-      <th>Default</th>
-      <th>Description</th>
-    </tr>
-  </thead>
+<table>
+  <thead><tr><th>Flag</th><th>Default</th><th>Env</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr>
-      <td><code>--image PATH</code></td>
-      <td><i>(Required)</i></td>
-      <td>Path to the target <code>.iso</code> or raw disc image.</td>
-    </tr>
-    <tr>
-      <td><code>--port PORT</code></td>
-      <td><code>48573</code></td>
-      <td>UDPBD listening port (default <code>48573</code> / <code>0xBDBD</code>).</td>
-    </tr>
-    <tr>
-      <td><code>--bind IP</code></td>
-      <td><code>0.0.0.0</code></td>
-      <td>Bind address on the host system.</td>
-    </tr>
-    <tr>
-      <td><code>--read-only</code></td>
-      <td><code>false</code></td>
-      <td>Prevent raw block write requests from modifying the backing image.</td>
-    </tr>
+    <tr><td><code>--image PATH</code></td><td>required</td><td><code>BDPATH</code></td><td>The disk image to serve.</td></tr>
+    <tr><td><code>--bind IP</code></td><td>0.0.0.0</td><td><code>BIND</code></td><td>Local IPv4 address to listen on.</td></tr>
+    <tr><td><code>--port N</code></td><td>48573</td><td><code>UDPBD_PORT</code></td><td>UDP port. Change it only if the console's client uses the same custom port; otherwise it will not find the server.</td></tr>
+    <tr><td><code>--read-only</code></td><td>off</td><td><code>RO</code></td><td>Refuse writes to the image.</td></tr>
+    <tr><td><code>--status-port N</code></td><td>-1</td><td><code>STATUS_PORT</code></td><td>As for <code>smb</code>.</td></tr>
+    <tr><td><code>--session-summary</code>, <code>--log-format</code>, <code>--verbose</code>, <code>--quiet</code></td><td></td><td></td><td>As for <code>udpfs</code>.</td></tr>
   </tbody>
 </table>
 
-<h2 id="subcommand-webui">4. Subcommand: <code>webui</code></h2>
-<p>Starts the embedded web management dashboard.</p>
+<h2 id="webui-subcommand">4. <code>webui</code></h2>
+<p>Starts the web dashboard.</p>
+<pre><code>ps2servers-edge webui --bind 0.0.0.0 --auth-pass 'something long' [flags]</code></pre>
 
-<pre><code>ps2servers-edge webui --bind 0.0.0.0 --auth-pass 'mypassword' [flags]</code></pre>
-
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Flag</th>
-      <th>Default</th>
-      <th>Description</th>
-    </tr>
-  </thead>
+<table>
+  <thead><tr><th>Flag</th><th>Default</th><th>Env</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr>
-      <td><code>--bind IP</code></td>
-      <td><code>127.0.0.1</code></td>
-      <td>Listening address. Use <code>0.0.0.0</code> to access from other LAN devices.</td>
-    </tr>
-    <tr>
-      <td><code>--port PORT</code></td>
-      <td><code>8082</code></td>
-      <td>HTTP web server port.</td>
-    </tr>
-    <tr>
-      <td><code>--auth-pass PASS</code></td>
-      <td><i>(Required for 0.0.0.0)</i></td>
-      <td>Password required to authenticate in the browser dashboard.</td>
-    </tr>
-    <tr>
-      <td><code>--insecure</code></td>
-      <td><code>false</code></td>
-      <td>Auto-generates a temporary random password if none is supplied.</td>
-    </tr>
-    <tr>
-      <td><code>--browse-anywhere</code></td>
-      <td><code>false</code></td>
-      <td>Permit directory navigation outside configured game directories.</td>
-    </tr>
-    <tr>
-      <td><code>--no-browse</code></td>
-      <td><code>false</code></td>
-      <td>Completely disable the file browser view in the web dashboard.</td>
-    </tr>
+    <tr><td><code>--bind IP</code></td><td>127.0.0.1</td><td><code>WEBUI_BIND</code></td><td>Address to listen on. Anything other than this computer needs <code>--auth-pass</code> or <code>--insecure</code>.</td></tr>
+    <tr><td><code>--webui-port N</code></td><td>8082</td><td><code>WEBUI_PORT</code></td><td>HTTP port.</td></tr>
+    <tr><td><code>--auth-user NAME</code></td><td>admin</td><td><code>WEBUI_USER</code></td><td>Login name.</td></tr>
+    <tr><td><code>--auth-pass PASS</code></td><td>empty</td><td><code>WEBUI_PASS</code></td><td>Login password. Empty means no login, which is only accepted on this computer's own address.</td></tr>
+    <tr><td><code>--insecure</code></td><td>off</td><td><code>WEBUI_INSECURE</code></td><td>Allow a LAN address with no password given: a random one is made up and printed in the log at each start.</td></tr>
+    <tr><td><code>--config-file PATH</code></td><td><code>/etc/ps2servers-edge/config.json</code></td><td><code>CONFIG_FILE</code></td><td>Settings file used on generic Linux, systemd and Docker. OpenWrt uses <code>/etc/config/ps2servers-edge</code> instead.</td></tr>
+    <tr><td><code>--no-browse</code></td><td>off</td><td><code>NO_BROWSE</code></td><td>Turn the file browser off.</td></tr>
+    <tr><td><code>--browse-anywhere</code></td><td>off</td><td><code>BROWSE_ANYWHERE</code></td><td>Let the file browser leave the folders the servers share.</td></tr>
+    <tr><td><code>--log-lines N</code></td><td>1000</td><td><code>LOG_LINES</code></td><td>Log lines kept for the Logs view.</td></tr>
+    <tr><td><code>--max-log-clients N</code></td><td>8</td><td><code>MAX_LOG_CLIENTS</code></td><td>Browsers that can follow the log at once.</td></tr>
   </tbody>
 </table>
 
-<h2 id="schema">5. Inspecting the Configuration Contract</h2>
-<p>Edge provides a built-in schema dumper to assist with configuration automation, OpenWrt LuCI generation, and container orchestration:</p>
+<h2 id="dump-schema">5. Version and settings schema</h2>
+<pre><code>ps2servers-edge --version
+ps2servers-edge --dump-schema</code></pre>
+<p><code>--dump-schema</code> prints every section and option of the OpenWrt settings file as JSON, with its type, default and range. Tools that generate that file should check against the output of the exact binary they ship.</p>
 
-<pre><code>ps2servers-edge --dump-schema</code></pre>
-
+<p>More detail on each server: <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/EDGE.md">docs/EDGE.md</a>.</p>
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

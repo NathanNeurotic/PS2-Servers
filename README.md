@@ -11,7 +11,10 @@
 
 *in collaboration with https://github.com/FatBaldDad/PS2-EtherDrive*
 
-📖 **Documentation Site:** [https://nathanneurotic.github.io/PS2-Servers/](https://nathanneurotic.github.io/PS2-Servers/)  
+📖 **Documentation Site:** [https://nathanneurotic.github.io/PS2-Servers/](https://nathanneurotic.github.io/PS2-Servers/)
+([Getting started](https://nathanneurotic.github.io/PS2-Servers/getting-started.html) ·
+[Desktop app](https://nathanneurotic.github.io/PS2-Servers/desktop.html) ·
+[Troubleshooting](https://nathanneurotic.github.io/PS2-Servers/troubleshooting.html))  
 🎮 **Console Loader Docs:** [RiptOPL Documentation](https://nathanneurotic.github.io/RiptOPL/)
 
 
@@ -34,7 +37,10 @@ does not add that protocol to a PS2 application.
 | UDPBD | UDP 48573 (`0xBDBD`) | Image, raw drive or virtual exFAT folder served as a block device |
 
 Desktop has seven game/file server cards plus [RetroAchievements](docs/RETROACHIEVEMENTS.md)
-with xeRAbora and Caduceus console modes. Edge provides UDPFS, SMBv1, UDPBD, and a separate
+with xeRAbora and Caduceus console modes and an experimental
+[network gamepad](docs/RETROACHIEVEMENTS.md#network-gamepad-experimental). Each has its
+own page, opened from the side panel on the left of the window (a row of tabs in
+v0.9.9 and earlier). Edge provides UDPFS, SMBv1, UDPBD, and a separate
 HTTP **management dashboard**; it does not provide the HTTP game server, NFS or SMB2/3.
 Android provides all seven server modes (UDPFS, SMBv1, SMBv2/3, HTTP, NFSv4, and UDPBD),
 Storage Access Framework folder access, and Mobile Data internet sharing guidance (including an
@@ -100,9 +106,10 @@ the library does not need a server to be running.
 
 ## Quick start
 
-1. Download from [GitHub Releases](https://github.com/NathanNeurotic/PS2-Servers/releases).
-   Use the newest **pre-release** for current development builds; a tagged release
-   may be older. Read that release's download table for the assets actually built.
+1. Download the latest stable release from
+   [GitHub Releases](https://github.com/NathanNeurotic/PS2-Servers/releases/latest).
+   The newest **pre-release** on the releases page is the current development build:
+   newer, but less tested. Read that release's download table for the assets actually built.
 2. Extract the Desktop package and launch `PS2Servers.exe` on Windows, the
    executable on Linux, or the `.app` on macOS. Keep a portable build's files together.
 3. Choose the **protocol your PS2 client actually supports**. For **UDPFS, SMB,
@@ -139,7 +146,7 @@ does not add VMC support to a loader that lacks it.
 | macOS Apple Silicon / Intel | `PS2Servers-macos-arm64.zip` / `PS2Servers-macos-x64.zip` |
 | Android 5.0+ phone or tablet | `PS2Servers-android.apk` (universal APK; see [Android setup](docs/ANDROID.md)) |
 | ARM/MIPS/router/headless systems | See the [Edge build picker](docs/EDGE-WHICH-BUILD.md), or run Core with Python |
-| Docker or Unraid (Linux amd64/arm64) | See the [Edge container setup](packaging/docker/README.md) |
+| Docker or Unraid (Linux amd64/arm64) | Edge image `ghcr.io/nathanneurotic/ps2-servers-edge`, published with each tagged release starting with the first release after v0.9.9; see the [Edge container setup](packaging/docker/README.md) |
 
 Packaged Desktop includes Python; a separate Python installation is unnecessary.
 The x64 packages need Windows 10 or 11. The x86 package is built with Python 3.8,
@@ -388,6 +395,17 @@ See [protocol compatibility](docs/PROTOCOL-COMPATIBILITY.md) for the Core/Edge
 differences and [handoff diagnostics](docs/UDPFS-HANDOFF-DIAGNOSTICS.md) for optional
 deeper investigation after the simple setup checks.
 
+## Troubleshooting
+
+Start with the [troubleshooting page](https://nathanneurotic.github.io/PS2-Servers/troubleshooting.html):
+no connection, empty game list, games that list but do not start, ports in use,
+saves that do not write, and antivirus. Test with a plain `.iso` first.
+
+If UDPFS will not start on Windows with socket error 10013 or 10048, another
+program holds the port or Windows has reserved it. See
+[Core troubleshooting](docs/UDPFS-CORE-TROUBLESHOOTING.md) and
+[UDPFS diagnostics](https://nathanneurotic.github.io/PS2-Servers/udpfs-diagnostics.html#wont-start).
+
 ## Direct cable and saved settings
 
 For a dedicated PS2-to-PC cable, enable **PS2 is plugged directly into this PC**.
@@ -496,7 +514,7 @@ Please read this before using PS2 Servers.
   trademarks of Sony Interactive Entertainment. This is an independent, unofficial
   fan/homebrew project with no affiliation, sponsorship, or endorsement from Sony,
   the Open PS2 Loader team, or any other rights holder. See [`NOTICE.md`](NOTICE.md).
-- **Trusted networks only.** SMBv1, UDPFS, UDPBD, and HTTP serving are unauthenticated and designed
+- **Trusted networks only.** SMBv1, UDPFS, UDPBD, HTTP and NFS serving are unauthenticated and designed
   for a private home LAN. Do not expose them to the internet or run them on
   untrusted networks.
 - **Data-loss risk.** Writable modes let the PlayStation 2 write to the folders and

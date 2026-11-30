@@ -1,0 +1,155 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Troubleshooting · PS2 Servers Docs</title>
+<meta name="description" content="What to check when the PS2 cannot connect, the game list is empty, games do not start, or a server will not start.">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<meta property="og:site_name" content="PS2 Servers Docs">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://nathanneurotic.github.io/PS2-Servers/assets/ps2servers-banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://nathanneurotic.github.io/PS2-Servers/assets/ps2servers-banner.png">
+<link rel="stylesheet" href="assets/style.css">
+</head><body data-base="">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Menu">☰</button>
+  <a class="brand" href="index.html">
+    <span class="psbtns"><i class="tri">&#9651;</i><i class="cir">&#9711;</i><i class="cro">&#10005;</i><i class="squ">&#9633;</i></span>
+    PS2 Servers <small>DOCS</small></a>
+  <div class="topbar-actions">
+    <a class="topbar-btn primary" href="releases.html" title="Downloads &amp; Releases"><span class="icon icon-releases"></span>Downloads</a>
+    <a class="topbar-btn" href="https://github.com/NathanNeurotic/PS2-Servers" target="_blank" rel="noopener" title="GitHub Repository"><span class="icon icon-github"></span>GitHub</a>
+  </div>
+  <div class="search">
+    <span class="ico"></span>
+    <input id="q" type="search" placeholder="Search servers, protocols, Edge, CLI…  ( / )" autocomplete="off">
+    <kbd>/</kbd>
+    <div id="results"></div>
+  </div>
+</header>
+<canvas id="ps2-orbs" class="ps2-orbs-canvas" aria-hidden="true"></canvas>
+<div class="layout">
+  <nav class="sidebar">
+    <div class="sidebar-brand-sub">PLAYSTATION 2 // SERVERS</div>
+    <a href="index.html"><span class="icon icon-home"></span>Home</a>
+
+    <h4>Start</h4>
+    <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
+    <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
+    <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
+
+    <h4>Protocols</h4>
+    <a href="udpfs.html"><span class="icon icon-netboot"></span>UDPFS Server</a>
+    <a href="smb.html"><span class="icon icon-smb"></span>SMB (v1 / v2 / v3)</a>
+    <a href="nfs.html"><span class="icon icon-server"></span>NFS Server</a>
+    <a href="udpbd.html"><span class="icon icon-hdd"></span>UDPBD Server</a>
+    <a href="http.html"><span class="icon icon-http"></span>HTTP Game Streaming</a>
+
+    <h4>Edge &amp; Headless</h4>
+    <a href="edge.html"><span class="icon icon-router"></span>Edge Overview &amp; Web UI</a>
+    <a href="edge-builds.html"><span class="icon icon-cpu"></span>Which Build Do I Need?</a>
+    <a href="edge-manual.html"><span class="icon icon-book"></span>Edge Operator Manual</a>
+    <a href="openwrt.html"><span class="icon icon-router"></span>OpenWrt Router Setup</a>
+    <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
+
+    <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html" class="active"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
+    <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
+    <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
+    <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
+    <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
+
+    <h4>Reference</h4>
+    <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
+    <a href="https://nathanneurotic.github.io/RiptOPL/"><span class="icon icon-play"></span>RiptOPL Docs ↗</a>
+    <a href="https://nathanneurotic.github.io/POPSLoader/"><span class="icon icon-book"></span>POPStarter Docs ↗</a>
+  </nav>
+  <main class="content">
+<h1>Troubleshooting</h1>
+<p class="lead">Find the line that matches what you see, then follow the steps. If you are setting up for the first time, do <a href="getting-started.html">Getting Started</a> first.</p>
+
+<div class="callout info"><div class="h">Three checks that solve most problems</div>
+<ol>
+  <li>The console and the PC are on the same network, and the console has its own unused IP address.</li>
+  <li>The loader's protocol matches the server you started (see <a href="getting-started.html#choose-server">choosing a server</a>).</li>
+  <li>You are testing with a plain <code>.iso</code>, not a compressed game.</li>
+</ol>
+</div>
+
+<h2 id="no-connection">1. The console cannot find or connect to the server</h2>
+<ul>
+  <li><b>Wrong address.</b> Type the PC address shown in the <b>LAN IP</b> box into the loader. On a PC with Ethernet and Wi-Fi, pick the one on the PS2's network.</li>
+  <li><b>Wrong port.</b> Use the port shown on the server's page. SMBv1 is 1025 in Desktop and Android, and 1111 in Core and Edge. HTTP needs the same port typed on the console (1100 by default).</li>
+  <li><b>Firewall.</b> On Windows, click <b>Allow through firewall</b> and accept the prompt. On Linux, allow the ports listed on the protocol's page.</li>
+  <li><b>Different networks.</b> A guest Wi-Fi network or a second router usually keeps devices apart. UDPFS and UDPBD discovery also do not cross routers.</li>
+  <li><b>Cable.</b> A PC on Ethernet is more reliable than one on Wi-Fi.</li>
+</ul>
+
+<h2 id="empty-list">2. Connected, but the game list is empty</h2>
+<ul>
+  <li>Share the <b>parent</b> folder, the one that contains <code>DVD/</code> and <code>CD/</code>, not the <code>DVD</code> folder itself.</li>
+  <li>Click <b>Check access</b> on the server page. On Linux, an external drive may need its mount options changed before the app can read it.</li>
+  <li>SMBv1 in OPL: share name <code>games</code>, user <code>guest</code>, empty password.</li>
+  <li>An SMBv1-only loader cannot use the SMBv2 or SMBv3 page, and the other way round.</li>
+  <li>UDPBD does not list a folder at all. It serves one disk; see <a href="udpbd.html#troubleshooting">UDPBD troubleshooting</a> for <code>mass0:</code> and "cannot open folder" messages.</li>
+</ul>
+
+<h2 id="wont-launch">3. Games list, but do not start</h2>
+<ul>
+  <li><b>UDPFS:</b> set <b>Bind address (PC)</b> with <b>Use LAN IP</b>, then stop and start the server. Steps are in <a href="udpfs-diagnostics.html#checklist">UDPFS Diagnostics</a>.</li>
+  <li>Try a plain <code>.iso</code>. Which compressed formats work depends on the protocol; see <a href="compression.html">Compressed Disc Formats</a>.</li>
+  <li>If the game stops partway through loading over UDPFS, see <a href="udpfs-diagnostics.html#inactivity-telemetry">a game stops partway through loading</a>.</li>
+  <li>Some games do not run from a network loader whatever the server. Try the same game from USB to tell the two apart.</li>
+</ul>
+
+<h2 id="port-in-use">4. A server will not start: port in use</h2>
+<ul>
+  <li><b>A second copy is running.</b> Check the tray, or use <b>Stop all</b>.</li>
+  <li><b>UDPFS on Windows, socket error 10013 or 10048:</b> see <a href="udpfs-diagnostics.html#wont-start">UDPFS will not start on Windows</a>.</li>
+  <li><b>SMB on port 445:</b> Windows File Sharing already uses it. Use the default ports (1025 or 1445), or the optional <b>Take port 445</b>, which needs administrator rights.</li>
+  <li><b>NFS on port 2049:</b> stop any other NFS server on the PC. Every PS2 NFS client uses 2049, so it cannot be moved.</li>
+  <li><b>RetroAchievements:</b> only one achievement program can use UDP 18194. Close the other one.</li>
+</ul>
+
+<h2 id="saves">5. Saves or VMC do not write</h2>
+<ul>
+  <li>Untick <b>Read-only</b> on the server page. NFS needs <b>Allow writes</b>.</li>
+  <li>HTTP is read-only. Compressed games served as <code>.iso</code>, and virtual exFAT folders, are read-only too.</li>
+  <li>The server allowing writes does not add VMC support to a loader that lacks it.</li>
+</ul>
+
+<h2 id="antivirus">6. Antivirus removed the download</h2>
+<p>The builds are not code-signed and are sometimes flagged. Use the portable download, and read <a href="antivirus.html">Antivirus &amp; Trust</a> for how to check a file before trusting it.</p>
+
+<h2 id="edge-android">7. Edge and Android</h2>
+<ul>
+  <li><b>Edge on a router:</b> see the <a href="edge-manual.html">Edge manual</a> and <a href="openwrt.html">OpenWrt</a> pages for the service log and settings file.</li>
+  <li><b>Docker:</b> the container must use host networking so the console's broadcast search reaches it. See <a href="edge.html#docker">Edge on Docker</a>.</li>
+  <li><b>Android:</b> keep the app's notification running, and see the <a href="android.html">Android guide</a> for port 445 and hotspot notes.</li>
+</ul>
+
+<h2 id="report">8. Still stuck</h2>
+<p>Open an <a href="https://github.com/NathanNeurotic/PS2-Servers/issues">issue</a> and include:</p>
+<ul>
+  <li>The PS2 Servers version (ABOUT page) and edition, and your PC's system.</li>
+  <li>The loader and its version, and the protocol.</li>
+  <li>The text from the <b>TERMINAL</b> page from Start to the failure.</li>
+  <li>Whether a plain <code>.iso</code> fails the same way.</li>
+</ul>
+</main>
+  <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
+</div>
+<footer>
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
+  In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
+  See <a href="credits.html">Credits &amp; Sources</a>.</p>
+  <p class="prov-inline">Sister documentation projects:
+  <a href="https://nathanneurotic.github.io/RiptOPL/">RiptOPL Docs</a> &middot;
+  <a href="https://nathanneurotic.github.io/POPSLoader/">POPStarter Docs</a>.</p>
+</footer>
+<script src="assets/app.js"></script>
+</body></html>

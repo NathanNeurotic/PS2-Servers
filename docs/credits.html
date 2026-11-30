@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Credits &amp; Sources · PS2 Servers Docs</title>
-<meta name="description" content="Acknowledgments, upstream sources, and credits for PS2 Servers, Open PS2 Loader, and the homebrew community.">
+<title>Credits &amp; Thanks · PS2 Servers Docs</title>
+<meta name="description" content="The people and projects PS2 Servers builds on.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html" class="active"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -67,74 +69,97 @@
     <a href="https://nathanneurotic.github.io/POPSLoader/"><span class="icon icon-book"></span>POPStarter Docs ↗</a>
   </nav>
   <main class="content">
-<h1>Credits, Sources &amp; Acknowledgments</h1>
-<p class="lead">PS2 Servers is built on the collective achievements, reverse engineering efforts, and code contributions of the PlayStation 2 homebrew development community.</p>
+<h1>Credits &amp; Thanks</h1>
+<p class="lead">PS2 Servers builds on the work of the PlayStation 2 homebrew community. This page lists the people and projects it depends on.</p>
 
-<h2 id="collaborators">Core Contributors &amp; Collaborators</h2>
+<h2 id="collaborators">Project</h2>
 <div class="cards">
   <article class="card">
     <h3><a href="https://github.com/NathanNeurotic">NathanNeurotic (Ripto)</a></h3>
-    <p>Creator and maintainer of <a href="https://github.com/NathanNeurotic/PS2-Servers">PS2 Servers</a> (Desktop, Core, Edge), the <a href="https://github.com/NathanNeurotic/RiptOPL">RiptOPL</a> loader fork, and comprehensive PlayStation 2 documentation systems.</p>
+    <p>Maintainer of <a href="https://github.com/NathanNeurotic/PS2-Servers">PS2 Servers</a> and the <a href="https://github.com/NathanNeurotic/RiptOPL">RiptOPL</a> loader.</p>
   </article>
 
   <article class="card">
     <h3><a href="https://github.com/FatBaldDad">FatBaldDad</a></h3>
-    <p>Author of <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>. In direct collaboration, co-architecting unified server foundations, networking standards, and hardware testing methodologies.</p>
+    <p>Author of <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>. PS2 Servers is made in collaboration with that project.</p>
   </article>
 </div>
 
-<h2 id="upstream-pioneers">Upstream Projects &amp; Specifications</h2>
+<h2 id="upstream-pioneers">Protocols, servers and clients</h2>
 <div class="cards">
   <article class="card">
+    <h3><a href="https://github.com/rickgaiser">Rick Gaiser (Maximus32)</a></h3>
+    <p>Designed the <b>UDPBD</b> and <b>UDPFS</b> network protocols and wrote the original servers, alongside <a href="https://github.com/ps2max32/neutrino">Neutrino</a>. The UDPFS engine here is his server from Neutrino's host tools, and the UDPBD server is a Python re-implementation of his UDPBD v2 protocol. Network game loading here would not exist without his work.</p>
+  </article>
+
+  <article class="card">
     <h3><a href="https://github.com/pcm720">pcm720</a></h3>
-    <p>Pioneer of the <b>udpfsd</b> protocol specification and original server implementation, establishing high-speed UDP-based network game loading on the PS2.</p>
+    <p>Neutrino contributor and author of <a href="https://github.com/pcm720/udpfsd">udpfsd</a>, a UDPFS server written in Go. It is a good alternative when you would rather not run a Python server. Thanks as well for reviewing the network-boot documentation.</p>
   </article>
 
   <article class="card">
-    <h3>ps2homebrew Team</h3>
-    <p>The maintainers of the canonical <a href="https://github.com/ps2homebrew/Open-PS2-Loader">Open-PS2-Loader</a> repository and the open-source <b>ps2sdk</b> toolchain.</p>
-  </article>
-
-  <article class="card">
-    <h3><a href="https://github.com/dnunezx">darkladark (dnunezx)</a></h3>
-    <p>Author of <a href="https://github.com/dnunezx/LUNA">LUNA</a> (Lightweight Unified Neutrino Access) and key contributor to Neutrino network loading, Modulo protocol integration, and RiptOPL improvements.</p>
-  </article>
-
-  <article class="card">
-    <h3><a href="https://github.com/Docmine17">Docmine17</a></h3>
-    <p>Creator of <a href="https://github.com/Docmine17/Open-PS2-Loader-HTTP">Open-PS2-Loader-HTTP</a>, introducing ISO streaming via standard HTTP Range headers.</p>
-  </article>
-
-  <article class="card">
-    <h3><a href="https://github.com/rickgaiser">Maximus32</a></h3>
-    <p>Creator of the modular <b>Neutrino</b> external game loader core and driver architecture.</p>
+    <h3><a href="https://github.com/israpps">El_isra (israpps)</a> and <a href="https://github.com/parrado">Alex Parrado</a></h3>
+    <p>El_isra maintains <a href="https://github.com/israpps/udpbd-server">udpbd-server</a>, the reference the UDPBD port was written from. Alex Parrado wrote its Windows port.</p>
   </article>
 
   <article class="card">
     <h3><a href="https://github.com/sahlberg">Ronnie Sahlberg</a></h3>
-    <p>Author of <a href="https://github.com/sahlberg/unfs4">unfs4</a>, the PS2 NFS client in RiptOPL&rsquo;s NFS protocol, Neutrino&rsquo;s NFS mode and Launchstation&rsquo;s <code>nfs:</code> driver, which the NFS card serves; of <a href="https://github.com/sahlberg/usmb2">usmb2</a>, the SMB client in Neutrino&rsquo;s SMB mode (<a href="https://github.com/ps2max32/neutrino/pull/236">ps2max32/neutrino PR #236</a>), which the SMBv3 card serves; and of <a href="https://github.com/sahlberg/libsmb2">libsmb2</a>. The NFS and SMB conformance tests build these clients and run them against PS2 Servers.</p>
+    <p>Author of <a href="https://github.com/sahlberg/unfs4">unfs4</a>, the PS2 NFS client in RiptOPL, Neutrino's NFS mode and Launchstation, which the NFS server serves; of <a href="https://github.com/sahlberg/usmb2">usmb2</a>, the PS2 SMB2/3 client; and of <a href="https://github.com/sahlberg/libsmb2">libsmb2</a>. The NFS and SMB conformance tests build these clients and run them against PS2 Servers.</p>
+  </article>
+
+  <article class="card">
+    <h3><a href="https://github.com/ps2homebrew">ps2homebrew</a></h3>
+    <p>The team behind <a href="https://github.com/ps2homebrew/Open-PS2-Loader">Open PS2 Loader</a> and the ps2sdk toolchain that PS2 homebrew is built with.</p>
+  </article>
+
+  <article class="card">
+    <h3><a href="https://github.com/Docmine17">Docmine17</a></h3>
+    <p>Author of <a href="https://github.com/Docmine17/Open-PS2-Loader-HTTP">Open-PS2-Loader-HTTP</a>, the loader the HTTP server was first written for.</p>
+  </article>
+
+  <article class="card">
+    <h3><a href="https://github.com/hacan359/xerabora">xeRAbora</a> and <a href="https://github.com/Rian6/caduceus-opl">Caduceus OPL</a></h3>
+    <p>The achievement-enabled loaders the RetroAchievements page works with. The bundled achievement engine is built from xeRAbora's MIT-licensed desktop client and rcheevos.</p>
+  </article>
+
+  <article class="card">
+    <h3><a href="https://github.com/snapsapnap2">snapsapnap2</a></h3>
+    <p>Proposed CHD over SMBv1 and wrote its first version, which the <b>Decompress CHD/CSO</b> option grew from.</p>
+  </article>
+
+  <article class="card">
+    <h3>Testers</h3>
+    <p><b>Aerosol</b> tested UDPFS on Linux, Windows and direct cable, and found the bind-address fix. <b>v_txl</b> tested Modulo UDPFS and direct cable connections on real hardware.</p>
+  </article>
+
+  <article class="card">
+    <h3><a href="https://github.com/dnunezx">darkladark (dnunezx)</a></h3>
+    <p>Author of <a href="https://github.com/dnunezx/LUNA">LUNA</a> and contributor to Neutrino network loading and the Modulo UDPFS variant.</p>
   </article>
 
   <article class="card">
     <h3><a href="https://github.com/uyjulian">uyjulian</a></h3>
-    <p>Longtime contributor to OPL network drivers, lwIP integration, and high-performance SMB protocol improvements.</p>
+    <p>Longtime contributor to OPL's network drivers.</p>
   </article>
 </div>
 
-<h2 id="open-source-libraries">Open-Source Technologies</h2>
+<h2 id="open-source-libraries">Software it uses</h2>
 <ul>
-  <li><b>Python Software Foundation</b> &mdash; Python 3 runtime and Tkinter GUI engine.</li>
-  <li><b>Go (Golang) Project</b> &mdash; High-concurrency static binary compilation for Edge.</li>
-  <li><b>OpenWrt Project</b> &mdash; Embedded Linux router operating system and package ecosystem.</li>
-  <li><b>libchdr</b> &mdash; Fast, portable CHD compressed disc image decoding.</li>
-  <li><b>maxcso &amp; LZ4</b> &mdash; High-speed compressed ZSO disc image containers.</li>
+  <li><b>Python</b> and Tkinter, for Desktop and Core.</li>
+  <li><b>Go</b>, for Edge.</li>
+  <li><b>Kotlin</b>, for the Android app.</li>
+  <li><a href="https://github.com/rtissera/libchdr"><b>libchdr</b></a> (and MAME's CHD format) for CHD images.</li>
+  <li><b>OpenWrt Project</b>, the router system the Edge package is made for.</li>
+  <li><b>maxcso</b>, the tool used to make CSO and ZSO images.</li>
+  <li><b>LZ4</b> for ZSO images, and <a href="https://github.com/prodeveloper0/pyudpbd">pyudpbd</a>, a Python UDPBD port read while writing this one.</li>
+  <li><a href="https://github.com/awaken1ng/udpbd-vexfat">udpbd-vexfat</a>, the established server the virtual exFAT folder mode is compared against. Its code is not copied.</li>
 </ul>
-
+<p>Licences and exact sources are listed in <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/NOTICE.md">NOTICE.md</a> and <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/THIRD-PARTY.md">docs/THIRD-PARTY.md</a>. PS2 Servers itself is under the Academic Free License 3.0.</p>
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

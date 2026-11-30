@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Core CLI Reference · PS2 Servers Docs</title>
-<meta name="description" content="Command-line reference, daemon options, systemd service units, and Docker recipes for PS2 Servers Core.">
+<meta name="description" content="Every serve mode and flag of the PS2 Servers Core command line.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html" class="active"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -68,172 +70,138 @@
   </nav>
   <main class="content">
 <h1>PS2 Servers Core CLI Reference</h1>
-<p class="lead"><b>PS2 Servers Core</b> provides terminal-based server execution without a graphical display. Powered by the full Python engine, it supports automation, daemonization under systemd, container deployment, and extensive debugging telemetry.</p>
+<p class="lead">Core runs the Desktop servers from a terminal, with no window. Use it on a server, in a service, or in a script.</p>
 
-<div class="callout info"><div class="h">Command Entry Point</div>
-Whether running from source with <code>python ps2servers.py serve &lt;mode&gt;</code> or invoking a packaged binary like <code>PS2Servers.exe serve &lt;mode&gt;</code>, the subcommands and flags are identical. The internal alias <code>--serve</code> is also supported for backward compatibility with existing scripts.
+<div class="callout info"><div class="h">How to start it</div>
+From source: <code>python ps2servers.py serve &lt;mode&gt; ...</code>. With a Desktop download: give the same words to the program, for example <code>PS2Servers.exe serve udpfs ...</code>. The older spelling <code>--serve</code> still works. Put quotes around paths that contain spaces. The built-in <code>--help</code> of the version you run is always the final word.
 </div>
 
-<h2 id="listing-modes">1. Listing Modes &amp; Global Help</h2>
-<pre><code># List available server modes
-python ps2servers.py --list
+<h2 id="global-commands">1. List the modes and get help</h2>
+<pre><code>python ps2servers.py --list
+python ps2servers.py serve udpfs --help</code></pre>
+<p>The modes are <code>udpfs</code>, <code>smbv1</code>, <code>smbv2</code>, <code>smbv3</code>, <code>http</code>, <code>nfs</code> and <code>udpbd</code>.</p>
 
-# Show help for a specific mode
-python ps2servers.py serve udpfs --help
-python ps2servers.py serve smbv1 --help
-python ps2servers.py serve udpbd --help
-python ps2servers.py serve http --help</code></pre>
-
-<h2 id="serve-udpfs">2. <code>serve udpfs</code> Options</h2>
+<h2 id="udpfs-options">2. <code>serve udpfs</code></h2>
 <pre><code>python ps2servers.py serve udpfs --root-dir /srv/ps2 [options]</code></pre>
 
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Flag</th>
-      <th>Default</th>
-      <th>Description</th>
-    </tr>
-  </thead>
+<table>
+  <thead><tr><th>Flag</th><th>Default</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr>
-      <td><code>--root-dir PATH</code></td>
-      <td><i>(Required)</i></td>
-      <td>Path to the root games directory (parent of <code>DVD/</code> and <code>CD/</code>).</td>
-    </tr>
-    <tr>
-      <td><code>--bind IP</code></td>
-      <td><code>0.0.0.0</code></td>
-      <td>Binds Core's <b>data socket</b> to a specific PC LAN address (crucial for multi-adapter PCs).</td>
-    </tr>
-    <tr>
-      <td><code>--port PORT</code></td>
-      <td><code>62966</code></td>
-      <td>Discovery UDP port.</td>
-    </tr>
-    <tr>
-      <td><code>--data-port PORT</code></td>
-      <td><code>0</code> (dynamic)</td>
-      <td>Explicit data port for firewalls.</td>
-    </tr>
-    <tr>
-      <td><code>--single-port</code></td>
-      <td><code>false</code></td>
-      <td>Route both discovery and data through port 62966.</td>
-    </tr>
-    <tr>
-      <td><code>--peer-timeout SECS</code></td>
-      <td><code>3600</code></td>
-      <td>Session inactivity timeout in seconds (accepts 60 to 86400).</td>
-    </tr>
-    <tr>
-      <td><code>--read-only</code></td>
-      <td><code>false</code></td>
-      <td>Disallow write operations.</td>
-    </tr>
-    <tr>
-      <td><code>--verbose</code></td>
-      <td><code>false</code></td>
-      <td>Enable high-verbosity packet telemetry and 45-second inactivity diagnostics.</td>
-    </tr>
+    <tr><td><code>--root-dir PATH</code></td><td>none</td><td>Games folder (the one holding <code>DVD/</code> and <code>CD/</code>).</td></tr>
+    <tr><td><code>--block-device PATH</code></td><td>off</td><td>Also serve this disk image through UDPFS block access. <code>--sector-size</code> sets its sector size.</td></tr>
+    <tr><td><code>--bind IP[:PORT]</code></td><td>all interfaces</td><td>The PC address for the <b>data</b> socket. Discovery still listens on every interface. This is the fix when games list but do not start on a PC with two network connections.</td></tr>
+    <tr><td><code>--port N</code></td><td>62966</td><td>Discovery UDP port.</td></tr>
+    <tr><td><code>--data-port N</code></td><td>automatic</td><td>Fixed data UDP port, for strict firewalls.</td></tr>
+    <tr><td><code>--single-port</code></td><td>off</td><td>Use the discovery port for all traffic.</td></tr>
+    <tr><td><code>--protocol-mode</code></td><td>auto</td><td><code>auto</code>, <code>standard</code> or <code>modulo</code>. Leave on auto.</td></tr>
+    <tr><td><code>--peer-timeout SECONDS</code></td><td>3600</td><td>Close a quiet console's files after this long (60 to 86400). Zero is refused.</td></tr>
+    <tr><td><code>--read-only</code></td><td>off</td><td>Refuse writes.</td></tr>
+    <tr><td><code>--no-compression</code></td><td>off</td><td>Do not present CHD/CSO/ZSO games as <code>.iso</code> files.</td></tr>
+    <tr><td><code>--session-summary</code></td><td>off</td><td>Print one <code>SESSION</code> line per console when it goes quiet for a minute or the server stops.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log each request. When a console that has a file open sends nothing for 45 seconds, print one line saying whether it still answers on the network, or that this could not be told.</td></tr>
   </tbody>
 </table>
 
-<h2 id="serve-smbv1">3. <code>serve smbv1</code> Options</h2>
+<h2 id="smbv1-options">3. <code>serve smbv1</code></h2>
 <pre><code>python ps2servers.py serve smbv1 --share games=/srv/ps2 --port 1111 [options]</code></pre>
 
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Flag</th>
-      <th>Default</th>
-      <th>Description</th>
-    </tr>
-  </thead>
+<table>
+  <thead><tr><th>Flag</th><th>Default</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr>
-      <td><code>--share NAME=PATH</code></td>
-      <td><code>games=...</code></td>
-      <td>Define a share name mapped to a directory path. Can be repeated.</td>
-    </tr>
-    <tr>
-      <td><code>--port PORT</code></td>
-      <td><code>1111</code></td>
-      <td>TCP listening port.</td>
-    </tr>
-    <tr>
-      <td><code>--read-only</code></td>
-      <td><code>false</code></td>
-      <td>Disable writes (saves and VMCs).</td>
-    </tr>
+    <tr><td><code>--share NAME=PATH</code></td><td>none</td><td>A share and its folder. Can be repeated.</td></tr>
+    <tr><td><code>--port N</code></td><td>1111</td><td>TCP port. Set the loader's SMB port to match. (The Desktop window uses 1025.)</td></tr>
+    <tr><td><code>--bind IP</code></td><td>all interfaces</td><td>Address to listen on.</td></tr>
+    <tr><td><code>--read-only</code></td><td>off</td><td>Refuse writes (no saves, no VMC writes).</td></tr>
+    <tr><td><code>--user NAME:PASSWORD</code></td><td>guest, no password</td><td>Require this login instead of the guest one. SMBv1 sends passwords unencrypted.</td></tr>
+    <tr><td><code>--enable-compression</code></td><td>off</td><td>List CHD and CSO games as read-only <code>.iso</code> files. ZSO is always sent as it is.</td></tr>
+    <tr><td><code>--take-445</code></td><td>off</td><td>Windows, as administrator: use port 445 by pausing Windows File Sharing while the server runs.</td></tr>
+    <tr><td><code>--session-summary</code></td><td>off</td><td>Print one <code>SESSION</code> line per console when it goes quiet or the server stops.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log more detail. The check for a console that has gone silent is UDPFS only.</td></tr>
   </tbody>
 </table>
 
-<h2 id="serve-udpbd">4. <code>serve udpbd</code> Options</h2>
-<pre><code>python ps2servers.py serve udpbd /srv/images/game.iso --read-only [options]</code></pre>
+<h2 id="smb2-options">4. <code>serve smbv2</code> and <code>serve smbv3</code></h2>
+<pre><code>python ps2servers.py serve smbv2 --share games=/srv/ps2 --user ps2:yourpassword
+python ps2servers.py serve smbv3 --share games=/srv/ps2 --open</code></pre>
 
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Flag</th>
-      <th>Default</th>
-      <th>Description</th>
-    </tr>
-  </thead>
+<table>
+  <thead><tr><th>Flag</th><th>Default</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr>
-      <td><code>IMAGE_PATH</code></td>
-      <td><i>(Positional)</i></td>
-      <td>Path to one block-image file, <b>not</b> a <code>DVD/</code> library folder; its contents must match the PS2 client expectations.</td>
-    </tr>
-    <tr>
-      <td><b>UDP port (fixed)</b></td>
-      <td><code>48573</code></td>
-      <td>Python UDPBD uses fixed UDP port 48573; <code>--port</code> is <b>not supported</b> here (Edge is separate).</td>
-    </tr>
-    <tr>
-      <td><code>--bind IP</code></td>
-      <td><code>0.0.0.0</code></td>
-      <td>Interface bind address.</td>
-    </tr>
-    <tr>
-      <td><code>--read-only</code></td>
-      <td><code>false</code></td>
-      <td>Prevent write modifications to the backing image.</td>
-    </tr>
+    <tr><td><code>--share NAME=PATH</code></td><td>required</td><td>A share and its folder. Can be repeated.</td></tr>
+    <tr><td><code>--user NAME:PASSWORD</code></td><td>none</td><td>A login that is allowed in. Can be repeated.</td></tr>
+    <tr><td><code>--open</code></td><td>off</td><td>No password at all: anyone who can reach the port gets the share.</td></tr>
+    <tr><td><code>--port N</code></td><td>1445</td><td>TCP port.</td></tr>
+    <tr><td><code>--bind IP</code></td><td>all interfaces</td><td>Address to listen on.</td></tr>
+    <tr><td><code>--read-only</code></td><td>off</td><td>Refuse writes.</td></tr>
+    <tr><td><code>--take-445</code></td><td>off</td><td>Windows, as administrator: use port 445. Windows Explorer cannot connect to any other port.</td></tr>
+    <tr><td><code>--session-summary</code></td><td>off</td><td>Print one <code>SESSION</code> line per console when it goes quiet or the server stops.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log more detail. The check for a console that has gone silent is UDPFS only.</td></tr>
+  </tbody>
+</table>
+<p><code>smbv2</code> offers dialects up to SMB 2.1 and <code>smbv3</code> up to SMB 3.0.2. See the <a href="smb.html">SMB guide</a> for which loader needs which.</p>
+
+<h2 id="http-options">5. <code>serve http</code></h2>
+<pre><code>python ps2servers.py serve http --root-dir /srv/ps2 --port 1100 [options]</code></pre>
+
+<table>
+  <thead><tr><th>Flag</th><th>Default</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--root-dir PATH</code></td><td>required</td><td>Games folder.</td></tr>
+    <tr><td><code>--port N</code></td><td>1100</td><td>TCP port. Set the same number on the console.</td></tr>
+    <tr><td><code>--bind IP</code></td><td>all interfaces</td><td>Address to listen on.</td></tr>
+    <tr><td><code>--catalog-profile</code></td><td>legacy-flat</td><td><code>legacy-flat</code> for Docmine17's OPL-HTTP, or <code>riptopl-path-aware</code> for RiptOPL.</td></tr>
+    <tr><td><code>--recursive</code></td><td>off</td><td>With <code>riptopl-path-aware</code>: also list games up to 4 folders deep.</td></tr>
+    <tr><td><code>--no-compression</code></td><td>off</td><td>Do not decompress CHD/CSO into <code>.iso</code> files.</td></tr>
+    <tr><td><code>--session-summary</code></td><td>off</td><td>Print one <code>SESSION</code> line per console when it goes quiet or the server stops.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log more detail. The check for a console that has gone silent is UDPFS only.</td></tr>
   </tbody>
 </table>
 
-<p>Select exactly one positional <code>IMAGE_PATH</code>, <code>--raw-device DEVICE</code>, or <code>--virtual-exfat FOLDER</code>. Raw mode defaults to read-only. <code>--exclusive</code> unmounts/locks a raw target; <code>--raw-write</code> requires exclusive access and enables writes/VMC saves. Virtual exFAT is always read-only and requires no raw-device privileges. All modes use UDP 48573. Raw and virtual targets must be smaller than 2 TiB. See <a href="udpbd.html#console-setup">storage modes and limits</a>.</p>
-<p>UDPBD uses broadcast discovery and is <b>not</b> UDPFS. For client setup and <code>mass0:</code> / "cannot open folder" diagnostics, see <a href="udpbd.html#troubleshooting">the UDPBD guide</a>.</p>
+<h2 id="nfs-options">6. <code>serve nfs</code></h2>
+<pre><code>python ps2servers.py serve nfs --root-dir /srv/ps2 [--allow-writes]</code></pre>
 
-<h2 id="systemd">5. Running Under systemd</h2>
-<p>Create a service unit file at <code>/etc/systemd/system/ps2servers-udpfs.service</code>:</p>
+<table>
+  <thead><tr><th>Flag</th><th>Default</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--root-dir PATH</code></td><td>required</td><td>Games folder. The PS2 side uses export <code>/</code>.</td></tr>
+    <tr><td><code>--port N</code></td><td>2049</td><td>TCP port. Every PS2 client uses 2049, so leave it.</td></tr>
+    <tr><td><code>--bind IP</code></td><td>all interfaces</td><td>Address to listen on.</td></tr>
+    <tr><td><code>--allow-writes</code></td><td>off</td><td>Let clients create, change, rename and delete files. NFS has no password.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log connections and failed operations.</td></tr>
+  </tbody>
+</table>
 
-<pre><code>[Unit]
-Description=PS2 Servers UDPFS Service
-After=network.target
+<h2 id="udpbd-options">7. <code>serve udpbd</code></h2>
+<pre><code>python ps2servers.py serve udpbd /srv/images/ps2.img --read-only</code></pre>
 
-[Service]
-Type=simple
-User=ps2games
-ExecStart=/usr/bin/python3 /opt/ps2-servers/ps2servers.py serve udpfs --root-dir /srv/ps2games --read-only
-Restart=on-failure
-RestartSec=5s
+<table>
+  <thead><tr><th>Flag</th><th>Default</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>IMAGE</code></td><td></td><td>One disk image file, not a games folder.</td></tr>
+    <tr><td><code>--raw-device DEVICE</code></td><td></td><td>A Linux disk or partition, or a Windows raw disk or volume. Read-only unless <code>--raw-write</code>.</td></tr>
+    <tr><td><code>--virtual-exfat FOLDER</code></td><td></td><td>Present a folder as a read-only virtual exFAT disk.</td></tr>
+    <tr><td><code>--exclusive</code></td><td>off</td><td>Unmount or lock a raw target while the server runs. Needed for writes.</td></tr>
+    <tr><td><code>--raw-write</code></td><td>off</td><td>Allow raw writes and VMC saves. Needs <code>--raw-device</code> and <code>--exclusive</code>.</td></tr>
+    <tr><td><code>--bind IP</code></td><td>all interfaces</td><td>Address to listen on.</td></tr>
+    <tr><td><code>--read-only</code></td><td>off</td><td>Refuse writes to an image.</td></tr>
+    <tr><td><code>--session-summary</code></td><td>off</td><td>Print one <code>SESSION</code> line per console when it goes quiet or the server stops.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log more detail. The check for a console that has gone silent is UDPFS only.</td></tr>
+  </tbody>
+</table>
+<p>Give exactly one of <code>IMAGE</code>, <code>--raw-device</code> or <code>--virtual-exfat</code>. The port is always UDP 48573; there is no <code>--port</code>. Raw and virtual targets must be smaller than 2 TiB. See the <a href="udpbd.html#setup-steps">UDPBD guide</a>.</p>
 
-[Install]
-WantedBy=multi-user.target</code></pre>
-
-<p>Enable and start the service:</p>
-<pre><code>sudo systemctl daemon-reload
-sudo systemctl enable --now ps2servers-udpfs
-sudo journalctl -u ps2servers-udpfs -f</code></pre>
-
+<h2 id="systemd-service">8. Running as a service</h2>
+<p>Ready-made service files are in the repository:</p>
+<ul>
+  <li><b>systemd:</b> <a href="https://github.com/NathanNeurotic/PS2-Servers/tree/main/packaging/systemd"><code>packaging/systemd/</code></a> has a <code>ps2servers@.service</code> template for the packaged Linux program, with a sample settings file for each server.</li>
+  <li><b>Alpine / OpenRC:</b> <a href="https://github.com/NathanNeurotic/PS2-Servers/tree/main/packaging/openrc"><code>packaging/openrc/</code></a> has a UDPFS service example.</li>
+</ul>
+<p>If a game stops partway through loading, see <a href="udpfs-diagnostics.html">UDPFS Diagnostics</a>.</p>
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

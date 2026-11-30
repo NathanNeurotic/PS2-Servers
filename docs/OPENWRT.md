@@ -237,12 +237,19 @@ logread -e ps2servers-edge
 
 ## SDK build outline
 
-1. Install the matching OpenWrt SDK and its Go package infrastructure.
-2. Place or link `packaging/openwrt` under `package/ps2servers-edge`.
-3. Set `PS2SERVERS_REPO_DIR` to the absolute PS2-Servers repository root.
+1. Install the matching OpenWrt SDK and fetch its feeds with
+   `./scripts/feeds update -a`.
+2. Copy `packaging/openwrt` into the SDK's packages feed as
+   `feeds/packages/net/ps2servers-edge`. The Makefile includes
+   `../../lang/golang/golang-package.mk`, so it must sit inside that feed.
+3. Run `./scripts/feeds update -i packages` and
+   `./scripts/feeds install ps2servers-edge`.
+4. Set `PS2SERVERS_REPO_DIR` to the absolute PS2-Servers repository root.
    The package uses that checkout; pin it to the revision you intend to ship.
-4. Run `make package/ps2servers-edge/{clean,compile} V=s`.
-5. Install the resulting `.ipk` whose architecture is assigned by that SDK.
+5. Run `make package/ps2servers-edge/{clean,compile} V=s`.
+6. Install the resulting `.ipk` whose architecture is assigned by that SDK.
+
+This outline follows the package Makefile; it has not been run against an SDK.
 
 Releases provide the package source and generic Edge executables, not a
 prebuilt package for every OpenWrt target. Build the package with the matching
