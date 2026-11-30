@@ -265,6 +265,17 @@ def _parse_level1(response):
     return list(zip(names, types))
 
 
+class SrvsvcBounds(unittest.TestCase):
+    def test_an_auth_trailer_longer_than_the_pdu_is_refused(self):
+        pipe = srvsvc.SrvsvcPipe([], "PS2SERVERS")
+        # frag_len 28 with auth_len 200: the body slice used to go negative and
+        # take the bind from bytes past the declared PDU.
+        pdu = bytearray(_bind() + b"\x00" * 200)
+        struct.pack_into("<HH", pdu, 8, 28, 200)
+        with self.assertRaises(srvsvc.RpcError):
+            pipe.transact(bytes(pdu))
+
+
 class ShareList(ServerFixture):
     def _ipc(self):
         c = self.connected()
