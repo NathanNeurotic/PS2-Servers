@@ -4,6 +4,8 @@ import contextlib
 import importlib.util
 import io
 import pathlib
+import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -68,6 +70,42 @@ class StartupDiagnosticsTests(unittest.TestCase):
         self.assertEqual(discovery, data)
         self.assertIn(f"Discovery bind: {discovery[0]}:{discovery[1]}", text)
         self.assertIn(f"Data bind: {data[0]}:{data[1]}", text)
+
+    def test_discovery_conflict_reports_the_endpoint_in_each_entry_point(self):
+        commands = [
+            [str(ROOT / "ps2servers.py"), "--serve", "udpfs"],
+            [str(ROOT / "ps2servers.py"), "--serve", "udpfs", "--protocol-mode", "modulo"],
+            [str(UDPFS_DIR / "udpfs_server.py")],
+        ]
+        with tempfile.TemporaryDirectory() as root, socket.socket(
+                socket.AF_INET, socket.SOCK_DGRAM) as owner:
+            owner.bind(("", 0))
+            port = owner.getsockname()[1]
+            for command in commands:
+                with self.subTest(command=command):
+                    result = subprocess.run(
+                        [sys.executable] + command + [
+                            "--root-dir", root, "--port", str(port), "--no-compression"],
+                        capture_output=True, text=True, timeout=10, cwd=ROOT)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"discovery socket on 0.0.0.0:{port} (UDP)", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    if sys.platform == "win32":
+                        self.assertIn(f"Get-NetUDPEndpoint -LocalPort {port}", result.stderr)
+                        self.assertIn("excludedportrange protocol=udp", result.stderr)
+                        self.assertNotIn("Data Port", result.stderr)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows Winsock bind semantics")
+    def test_discovery_socket_rejects_a_second_listener_using_reuse(self):
+        with tempfile.TemporaryDirectory() as root, socket.socket(
+                socket.AF_INET, socket.SOCK_DGRAM) as contender:
+            server = CORE.AutoUdpfsServer(root_dir=root, port=0, single_port=True)
+            try:
+                contender.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                with self.assertRaises(OSError):
+                    contender.bind(server.sock.getsockname())
+            finally:
+                server.sock.close()
 
 
 if __name__ == "__main__":
