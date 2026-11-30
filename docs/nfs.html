@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -68,7 +70,7 @@
   </nav>
   <main class="content">
 <h1>NFS Server</h1>
-<p class="lead">The <b>NFS</b> card shares a games folder over NFS version 4.0 for the PS2 clients built on <a href="https://github.com/sahlberg/unfs4">unfs4</a> by Ronnie Sahlberg &mdash; <a href="https://github.com/sahlberg">@sahlberg</a>. It is in Desktop and Core from v0.9.3. Edge has no NFS server.</p>
+<p class="lead">The <b>NFS</b> card shares a games folder over NFS version 4.0 for the PS2 clients built on <a href="https://github.com/sahlberg/unfs4">unfs4</a> by Ronnie Sahlberg &mdash; <a href="https://github.com/sahlberg">@sahlberg</a>. It is in Desktop and Core from v0.9.3, and in the Android app. Edge has no NFS server.</p>
 
 <div class="callout amber"><div class="h">New and Not Tested on a Console</div>
 This server has been checked only on a PC, with the real PS2 client code built for the PC (see <a href="#nfs-testing">Testing</a>). It has not been tested with a real PS2. NFS adds nothing over SMB or UDPFS for a loader that already speaks those; it is here for clients that speak NFS.
@@ -132,7 +134,7 @@ With writes on, any device that can reach this PC on TCP 2049 has the same right
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

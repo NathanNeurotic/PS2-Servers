@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Downloads &amp; Releases · PS2 Servers Docs</title>
-<meta name="description" content="Download official releases, portable packages, AppImages, and native Edge router binaries for PS2 Servers.">
+<meta name="description" content="Which PS2 Servers file to download for Windows, Linux, macOS, Android, routers and Docker, and how to check and update it.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html" class="active"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -68,167 +70,126 @@
   </nav>
   <main class="content">
 <h1>Downloads &amp; Releases</h1>
-<p class="lead">Official release binaries for Windows, Linux, macOS, Android, and embedded architectures. PS2 Servers binaries are compiled directly from source in automated GitHub Actions workflows with cryptographic attestations.</p>
+<p class="lead">Every download is built from the public source by GitHub Actions and attached to a release on GitHub, with checksums.</p>
 
-<div class="callout info"><div class="h">Pre-Releases vs Tagged Releases</div>
-For active development and the latest compatibility improvements (such as UDPFS handoff resilience and Edge Web UI updates), download the newest <b>pre-release</b> on GitHub. A tagged release may represent an earlier milestone. Always inspect the assets table of the release for the exact packages built.
+<div class="callout info"><div class="h">Stable release or development build?</div>
+The release marked <b>Latest</b> is the stable one, and it is what the app's own <b>Check for updates</b> installs. Builds marked <b>Pre-release</b> are made automatically from the newest code; use one when you want to try a fix early or have been asked to test. Read each release's own asset list: it shows exactly what that build contains.
 </div>
 
 <div class="btn-row">
-  <a class="btn" href="https://github.com/NathanNeurotic/PS2-Servers/releases" target="_blank" rel="noopener"><span class="icon icon-releases"></span>Open GitHub Releases Page ↗</a>
-  <a class="btn ghost" href="edge-builds.html"><span class="icon icon-cpu"></span>Edge Router Build Picker</a>
+  <a class="btn" href="https://github.com/NathanNeurotic/PS2-Servers/releases/latest" target="_blank" rel="noopener"><span class="icon icon-releases"></span>Latest stable release ↗</a>
+  <a class="btn ghost" href="https://github.com/NathanNeurotic/PS2-Servers/releases" target="_blank" rel="noopener"><span class="icon icon-github"></span>All releases ↗</a>
 </div>
 
-<h2 id="desktop-downloads">Desktop &amp; Workstation Packages</h2>
-<p>Desktop packages include the Tkinter graphical launcher, the underlying Core CLI, and all server modules. Portable builds keep all libraries extracted in a folder and avoid single-file decompression overhead.</p>
+<h2 id="desktop-downloads">Desktop (Windows, Linux, macOS)</h2>
+<p>The Desktop download is the windowed app. The same file also runs the servers from a terminal (<a href="cli.html">Core</a>). Python is included; you do not need to install it.</p>
 
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Platform</th>
-      <th>Recommended Package</th>
-      <th>Alternative / Legacy</th>
-      <th>Description</th>
-    </tr>
-  </thead>
+<table>
+  <thead><tr><th>System</th><th>Download</th><th>Notes</th></tr></thead>
   <tbody>
     <tr>
-      <td><b>Windows x64 (64-bit)</b></td>
-      <td><code>PS2Servers-windows-x64-portable.zip</code></td>
-      <td><code>PS2Servers-windows-x64.zip</code></td>
-      <td>Recommended for modern Windows 10/11 PCs. Extract anywhere and launch <code>PS2Servers.exe</code>. Needs Windows 10 or 11.</td>
+      <td><b>Windows 10 / 11 (64-bit)</b></td>
+      <td><code>PS2Servers-windows-x64-portable.zip</code> (recommended)<br><code>PS2Servers-windows-x64.zip</code> (single file)</td>
+      <td>Unzip the portable build anywhere, keep its files together, and run <code>PS2Servers.exe</code>.</td>
     </tr>
     <tr>
-      <td><b>Windows 7 / 8, or 32-bit Windows (x86)</b></td>
-      <td><code>PS2Servers-windows-x86-portable.zip</code></td>
-      <td><code>PS2Servers-windows-x86.zip</code></td>
-      <td>For Windows 7 SP1, 8 and 8.1 (32- or 64-bit), 32-bit Windows 10, older netbooks and thin clients. Built with Python 3.8, the last Python that runs on Windows 7. Windows 7 needs its updates installed, including the Universal C Runtime (KB2999226).</td>
+      <td><b>Windows 7 / 8 / 8.1, or any 32-bit Windows</b></td>
+      <td><code>PS2Servers-windows-x86-portable.zip</code><br><code>PS2Servers-windows-x86.zip</code></td>
+      <td>Built with Python 3.8, the last version that runs on Windows 7. Windows 7 needs its updates installed, including the Universal C Runtime (KB2999226).</td>
     </tr>
     <tr>
-      <td><b>Linux x86_64 (64-bit)</b></td>
-      <td><code>PS2Servers-linux-x64-portable.tar.gz</code></td>
-      <td><code>PS2Servers-x86_64.AppImage</code></td>
-      <td>AppImage offers full desktop menu integration; portable archive works when <code>/tmp</code> has <code>noexec</code> mount flags.</td>
+      <td><b>Linux x86_64</b></td>
+      <td><code>PS2Servers-linux-x64</code><br><code>PS2Servers-linux-x64-portable.tar.gz</code><br><code>PS2Servers-x86_64.AppImage</code></td>
+      <td>Use the portable archive when <code>/tmp</code> is mounted <code>noexec</code>. The AppImage is attached to stable releases.</td>
     </tr>
     <tr>
-      <td><b>macOS Apple Silicon</b></td>
+      <td><b>macOS, Apple Silicon</b></td>
       <td><code>PS2Servers-macos-arm64.zip</code></td>
-      <td>&mdash;</td>
-      <td>Native ARM64 build optimized for Apple M1, M2, M3, and M4 Macs.</td>
+      <td>An <code>.app</code> for M-series Macs.</td>
     </tr>
     <tr>
-      <td><b>macOS Intel x64</b></td>
+      <td><b>macOS, Intel</b></td>
       <td><code>PS2Servers-macos-x64.zip</code></td>
-      <td>&mdash;</td>
-      <td>Universal binary for Intel-based Macs.</td>
+      <td>An <code>.app</code> for Intel Macs.</td>
+    </tr>
+    <tr>
+      <td><b>Source</b></td>
+      <td><code>PS2Servers-source.zip</code></td>
+      <td>The repository as it was built.</td>
     </tr>
   </tbody>
 </table>
 
-<h2 id="android-downloads">Android APK (Phones &amp; Tablets)</h2>
-<p>Run all seven PS2 server protocols on Android 5.0+ phones or tablets over Wi-Fi, hotspot, or USB-Ethernet tethering, and share Mobile Data internet with your console. See the <a href="android.html">Android &amp; Mobile Data setup guide</a>.</p>
+<p>The builds are not code-signed, so antivirus tools sometimes flag them. See <a href="antivirus.html">Antivirus &amp; Trust</a>.</p>
 
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Platform</th>
-      <th>Asset Name</th>
-      <th>Minimum OS</th>
-      <th>Description</th>
-    </tr>
-  </thead>
+<h2 id="android-downloads">Android</h2>
+<table>
+  <thead><tr><th>System</th><th>Download</th><th>Notes</th></tr></thead>
   <tbody>
     <tr>
-      <td><b>Android Phone / Tablet (Universal APK)</b></td>
+      <td><b>Android 5.0 or newer, phone or tablet</b></td>
       <td><code>PS2Servers-android.apk</code></td>
-      <td>Android 5.0 (API 21+)</td>
-      <td>Pure-Kotlin app supporting ARM64, ARMv7, x86, and x86_64 devices. Serves UDPFS, SMBv1/v2/v3, HTTP, NFSv4, and UDPBD (Virtual exFAT or raw image) plus Mobile Data sharing helpers.</td>
+      <td>One APK for ARM64, ARMv7, x86 and x86_64 devices. See the <a href="android.html">Android guide</a>.</td>
     </tr>
   </tbody>
 </table>
 
-<h2 id="edge-downloads">Edge Headless &amp; Router Binaries</h2>
-<p>Edge binaries are compact, standalone Go executables compiled for headless hardware, single-board computers, and network routers. They require zero Python runtime. For device family selection, refer to the <a href="edge-builds.html">Edge Build Picker</a>.</p>
+<h2 id="edge-downloads">Edge (routers, Raspberry Pi, NAS, headless)</h2>
+<p>Edge archives are named <code>PS2ServersEdge-&lt;version&gt;-&lt;device&gt;</code>, ending in <code>.tar.gz</code> (Linux) or <code>.zip</code> (Windows and macOS). Each contains one <code>ps2servers-edge</code> program and a <code>WHICH-DEVICE.txt</code>. Not sure which one? Run <code>uname -m</code> on the device and use the <a href="edge-builds.html">build picker</a>.</p>
 
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Target Architecture</th>
-      <th>Binary Asset Name</th>
-      <th>Target Hardware Examples</th>
-    </tr>
-  </thead>
+<table>
+  <thead><tr><th>Archive name ends in</th><th>For</th></tr></thead>
   <tbody>
-    <tr>
-      <td><b>x86_64 (amd64)</b></td>
-      <td><code>ps2servers-edge-linux-amd64</code></td>
-      <td>Standard PC, Intel/AMD NAS (Synology, QNAP, TrueNAS), Proxmox VM</td>
-    </tr>
-    <tr>
-      <td><b>ARM64 (aarch64)</b></td>
-      <td><code>ps2servers-edge-linux-arm64</code></td>
-      <td>Raspberry Pi 3/4/5 running 64-bit OS, modern ARM NAS, Orange Pi 5</td>
-    </tr>
-    <tr>
-      <td><b>ARMv7 (32-bit)</b></td>
-      <td><code>ps2servers-edge-linux-armv7</code></td>
-      <td>Raspberry Pi 2, Pi 3/4/5 running 32-bit Raspberry Pi OS, ARMv7 routers</td>
-    </tr>
-    <tr>
-      <td><b>ARMv6</b></td>
-      <td><code>ps2servers-edge-linux-armv6</code></td>
-      <td>Raspberry Pi 1, Pi Zero, Pi Zero W</td>
-    </tr>
-    <tr>
-      <td><b>ARMv5</b></td>
-      <td><code>ps2servers-edge-linux-armv5</code></td>
-      <td>Pogoplug, SheevaPlug, Seagate DockStar, legacy Kirkwood NAS</td>
-    </tr>
-    <tr>
-      <td><b>MIPS Big-Endian</b></td>
-      <td><code>ps2servers-edge-linux-mips</code></td>
-      <td>Atheros ath79 home routers, TP-Link, Netgear, GL.iNet</td>
-    </tr>
-    <tr>
-      <td><b>MIPS Little-Endian</b></td>
-      <td><code>ps2servers-edge-linux-mipsel</code></td>
-      <td>MediaTek MT7621 routers, Xiaomi, ASUS, ramips target</td>
-    </tr>
-    <tr>
-      <td><b>RISC-V 64-bit</b></td>
-      <td><code>ps2servers-edge-linux-riscv64</code></td>
-      <td>StarFive VisionFive 2, Milk-V, LicheeRV</td>
-    </tr>
-    <tr>
-      <td><b>OpenWrt Packages</b></td>
-      <td><code>ps2servers-edge_*.ipk</code></td>
-      <td>Native package archives with procd service and UCI configuration files</td>
-    </tr>
+    <tr><td><code>pc-64bit-amd64</code></td><td>64-bit Linux PC, home server, x86 NAS, virtual machine</td></tr>
+    <tr><td><code>pc-32bit-i386</code></td><td>Old 32-bit-only Linux PC</td></tr>
+    <tr><td><code>arm64-pi3-pi4-pi5-nas</code></td><td>Raspberry Pi 3/4/5 on a 64-bit OS, modern ARM NAS and routers</td></tr>
+    <tr><td><code>armv7-pi2-32bit-routers</code></td><td>Raspberry Pi 2, Pi 3/4/5 on a 32-bit OS, 32-bit ARM routers</td></tr>
+    <tr><td><code>armv6-pi1-pi-zero</code></td><td>Raspberry Pi 1, Pi Zero, Pi Zero W</td></tr>
+    <tr><td><code>armv5-pogoplug-sheevaplug-dockstar</code></td><td>Kirkwood plugs and early ARM NAS</td></tr>
+    <tr><td><code>router-mips-little-endian-mt7621</code></td><td>Little-endian MIPS routers (ramips / MT7621)</td></tr>
+    <tr><td><code>router-mips-big-endian-ath79</code></td><td>Big-endian MIPS routers (ath79 / lantiq)</td></tr>
+    <tr><td><code>edgerouter-octeon-mips64</code></td><td>Ubiquiti EdgeRouter Lite / PoE / 4 / 6P</td></tr>
+    <tr><td><code>mips64-little-endian</code></td><td>Little-endian 64-bit MIPS (uncommon)</td></tr>
+    <tr><td><code>riscv64-sbc</code></td><td>64-bit RISC-V boards</td></tr>
+    <tr><td><code>windows-64bit</code>, <code>windows-32bit</code>, <code>windows-arm64</code></td><td>Windows, command line only</td></tr>
+    <tr><td><code>macos-apple-silicon</code>, <code>macos-intel</code></td><td>macOS, command line only</td></tr>
   </tbody>
 </table>
 
-<h2 id="verifying-downloads">Verifying Checksums &amp; Build Attestations</h2>
-<p>Integrity can be confirmed against the published SHA-256 checksums, and cryptographic build provenance can be verified via the GitHub CLI:</p>
+<p>The Windows and macOS Edge archives are the command-line server, not the windowed app. There is no prebuilt OpenWrt <code>.ipk</code>; see <a href="openwrt.html">OpenWrt Router Setup</a>.</p>
 
-<pre><code># 1. Verify SHA-256 on Linux/macOS
-sha256sum -c SHA256SUMS.txt
+<h2 id="docker">Docker and Unraid</h2>
+<p>An Edge container image for Linux amd64 and arm64 is published as <code>ghcr.io/nathanneurotic/ps2-servers-edge</code> when a version is released. It was added after v0.9.9, so the first image arrives with the next release. See <a href="edge.html#docker">Docker and Unraid</a> for how to run it or build it yourself.</p>
 
-# 1b. Verify SHA-256 in Windows PowerShell
+<h2 id="updating">Updating</h2>
+<ul>
+  <li><b>Desktop:</b> open the <b>ABOUT</b> page and press <b>Check for updates</b>. It looks for the latest stable release, downloads the file that matches your build, checks its SHA-256 against the published one, then closes, copies the new files over the old ones and opens again. Your settings and a portable build's <code>data</code> folder are left alone. If the program folder cannot be written to, it says so and points you at the releases page.</li>
+  <li><b>Android:</b> About &rarr; <b>Check for updates</b> downloads the latest stable APK, checks its SHA-256 and hands it to Android's installer. Android accepts it only if it is signed with the same key as the installed app.</li>
+  <li><b>Edge:</b> replace the <code>ps2servers-edge</code> file with the new one and restart the service. For Docker, pull the new image and recreate the container.</li>
+  <li><b>From source:</b> <code>git pull</code>.</li>
+</ul>
+
+<h2 id="verifying-downloads">Checking a download</h2>
+<p>Stable releases attach a checksum file beside each download: <code>&lt;name&gt;.sha256.txt</code> for Desktop and Android files, and <code>&lt;name&gt;.sha256</code> for Edge archives. Development builds attach one <code>SHA256SUMS.txt</code> for everything.</p>
+
+<pre><code># Linux / macOS, stable release:
+sha256sum -c PS2Servers-linux-x64.sha256.txt
+
+# Linux / macOS, development build:
+sha256sum -c SHA256SUMS.txt --ignore-missing
+
+# Windows PowerShell: compare the printed hash with the checksum file
 Get-FileHash .\PS2Servers-windows-x64-portable.zip -Algorithm SHA256
 
-# 2. Verify GitHub Actions build attestation
-gh attestation verify PS2Servers-windows-x64-portable.zip -R NathanNeurotic/PS2-Servers
-gh attestation verify PS2Servers-android.apk -R NathanNeurotic/PS2-Servers</code></pre>
+# Confirm GitHub Actions built the file from this repository:
+gh attestation verify PS2Servers-windows-x64-portable.zip -R NathanNeurotic/PS2-Servers</code></pre>
 
-<div class="callout warn"><div class="h">Antivirus Detections on Windows</div>
-Unsigned executables that bind to network sockets and extract self-contained runtime files are commonly flagged by heuristic antivirus scanners. These are false positives. See our complete <a href="antivirus.html">Antivirus Transparency &amp; Trust Guide</a> for detailed analysis and exclusion instructions.
-</div>
-
+<p>A matching checksum shows the file was not altered after it was built. It does not prove a build works with your loader or console.</p>
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

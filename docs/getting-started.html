@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html" class="active"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -68,7 +70,7 @@
   </nav>
   <main class="content">
 <h1>Getting Started</h1>
-<p class="lead">From zero to streaming your first game over Ethernet in under ten minutes. Follow this guide to prepare your network, organize your disc images, run the server, and connect from your console.</p>
+<p class="lead">This guide takes you from nothing to a first game loaded over the network: connect the PS2, pick a protocol, prepare the games folder, start a server and set up the loader. It uses the Desktop app; for a phone see <a href="android.html">Android</a>, and for a router or NAS see <a href="edge.html">Edge</a>.</p>
 
 <div class="callout info"><div class="h">Console Loader Prerequisite</div>
 You need a PlayStation 2 with an Ethernet network interface (a Fat console with an original or compatible Network Adapter, or any Slim model) and a homebrew loader such as <b>RiptOPL</b>, <b>Open PS2 Loader (OPL)</b>, or <b>Neutrino / NHDDL</b> booted via Free McBoot (FMCB), Free HD Boot (FHDB), or Modchip.
@@ -107,7 +109,7 @@ UDPBD exposes one image as raw sectors. It does not make a <code>DVD/</code> lib
 
   <article class="card">
     <h3>Topology B: Direct Ethernet Cable (PC to PS2)</h3>
-    <p>Connect an Ethernet cable directly between the PC's network jack and the PS2. Modern PC network interfaces support Auto-MDIX (automatic crossover), so a standard patch cable works fine.</p>
+    <p>Connect an Ethernet cable directly between the PC's network port and the PS2. The simplest way is the Desktop app's <b>PS2 is plugged directly into this PC</b> option, which sets the addresses for you (see <a href="desktop.html#direct-cable">direct cable</a>). To set them by hand instead:</p>
     <ul>
       <li>Assign your PC's Ethernet adapter a manual static IP: <code>192.168.0.1</code> (Subnet: <code>255.255.255.0</code>).</li>
       <li>Assign the PS2 a static IP in the same subnet: <code>192.168.0.2</code>.</li>
@@ -143,7 +145,7 @@ For best compatibility, name your games using the standard OPL startup identifie
 
 <div class="callout info"><div class="h">Optional Desktop library and disc IDs</div>
 <p><b>Review indexed paths</b> reports duplicate names, inspected serials and case/Unicode path collisions. In RetroAchievements <b>Manage game library</b>, enable <b>Include Desktop indexed paths and titles</b> to read the same PS2 index and custom titles without merging catalogues. It is off by default; RA compatibility still requires the image hash.</p>
-<p>In the <b>LIBRARY</b> tab, scan your games root, then use <b>Inspect disc IDs</b> to read ISO/CSO/ZSO/CHD boot metadata. <b>Manual ID</b>, <b>Inspected ID</b> and <b>ID status</b> are shown separately; double-click a row or press Enter for conflicts or errors. This preserves your filenames and metadata. Inspection runs in the background with cancellation and a 1,000-entry limit. Compressed inspection has additional resource limits and requires the format's decoder; unavailable decoders and unsupported layouts are reported explicitly.</p>
+<p>In the <b>LIBRARY</b> page, scan your games root, then use <b>Inspect disc IDs</b> to read ISO/CSO/ZSO/CHD boot metadata. <b>Manual ID</b>, <b>Inspected ID</b> and <b>ID status</b> are shown separately; double-click a row or press Enter for conflicts or errors. This preserves your filenames and metadata. Inspection runs in the background with cancellation and a 1,000-entry limit. Compressed inspection has additional resource limits and requires the format's decoder; unavailable decoders and unsupported layouts are reported explicitly.</p>
 <p>Indexed or inspected does not prove console launch compatibility. Recursive discovery does not reconfigure server roots or enable nested paths in a loader. See the <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/LIBRARY-INDEXING.md">library indexing and inspection guide</a> for limits, cached results and supported layouts.</p>
 </div>
 
@@ -151,12 +153,12 @@ For best compatibility, name your games using the standard OPL startup identifie
 <div class="steps">
   <div class="step">
     <h3>Download and Extract</h3>
-    <p>Download the latest release package from the <a href="releases.html">Releases Page</a>. Extract the portable ZIP to a folder on your host machine. Launch <code>PS2Servers.exe</code> on Windows, or invoke <code>python ps2servers.py</code> from source.</p>
+    <p>Download the latest stable release for your system from <a href="releases.html">Downloads</a>. On Windows, extract the portable ZIP to a folder, keep its files together, and run <code>PS2Servers.exe</code>. From source, run <code>python ps2servers.py</code>.</p>
   </div>
 
   <div class="step">
     <h3>Choose Your LAN Interface</h3>
-    <p>In the top bar of PS2 Servers Desktop, ensure the <b>LAN IP</b> dropdown selects the network adapter wired to your PS2. The launcher automatically displays the IP address and helpful setup hints for each card.</p>
+    <p>In the <b>LAN IP</b> box, pick the PC address that is on the same network as your PS2. That is the address to type into the loader. Then open the page for your protocol from the side panel on the left (a row of tabs in v0.9.9 and earlier).</p>
   </div>
 
   <div class="step">
@@ -166,7 +168,7 @@ For best compatibility, name your games using the standard OPL startup identifie
 </div>
 
 <div class="callout good"><div class="h">Firewall Notice</div>
-When starting a server for the first time, Windows Defender Firewall may prompt to allow network traffic. Check <b>Private networks</b> and click <b>Allow access</b>. PS2 Servers also provides an automatic firewall rule creator in the application settings.
+The first time a server starts, Windows Firewall may ask whether to allow it. Tick <b>Private networks</b> and click <b>Allow access</b>. You can also click <b>Allow through firewall</b> in the app, which adds rules named <code>PS2 Servers - ...</code>; <b>Remove PS2 Servers firewall rules</b> deletes exactly those.
 </div>
 
 <div class="callout info"><div class="h">External-drive access</div>
@@ -182,7 +184,7 @@ When starting a server for the first time, Windows Defender Firewall may prompt 
     <tr>
       <th>Setting</th>
       <th>SMBv1 Mode (Standard OPL)</th>
-      <th>UDPFS Mode (Neutrino / RiptOPL)</th>
+      <th>UDPFS Mode (Neutrino / NHDDL / RiptOPL)</th>
       <th>HTTP Mode</th>
     </tr>
   </thead>
@@ -248,7 +250,7 @@ UDPBD clients normally discover the server by broadcast on <b>UDP 48573</b>. The
 </details>
 
 <details class="deep"><summary>The game list is empty after connecting. What should I check?</summary>
-<p>Verify that your games folder has the uppercase <code>DVD</code> and <code>CD</code> subfolders and that file extensions are <code>.iso</code>, <code>.zso</code>, or <code>.cso</code>. If using SMBv1, ensure the share name in OPL is exactly <code>games</code>, address type is set to <b>IP</b> (not NetBIOS), and the port matches the displayed card port (1025 or 1111).</p>
+<p>Verify that your games folder has the uppercase <code>DVD</code> and <code>CD</code> subfolders and that the games are in a format this protocol can serve (start with a plain <code>.iso</code>; see <a href="compression.html">Compressed Disc Formats</a>). If using SMBv1, ensure the share name in OPL is exactly <code>games</code>, address type is set to <b>IP</b> (not NetBIOS), and the port matches the displayed card port (1025 or 1111).</p>
 </details>
 
 <details class="deep"><summary>UDPFS games list correctly, but freeze on a black screen when launching.</summary>
@@ -256,14 +258,14 @@ UDPBD clients normally discover the server by broadcast on <b>UDP 48573</b>. The
 </details>
 
 <details class="deep"><summary>Does PS2 Servers support Virtual Memory Cards (VMC)?</summary>
-<p>Yes. Both SMBv1 and SMB2/3 in PS2 Servers are writable by default. If your loader supports creating and mounting VMC images over the network (such as stock OPL or RiptOPL on SMB), images in <code>VMC/</code> can be written directly over the network.</p>
+<p>Yes, where the loader supports it. The SMB servers allow writes unless <b>Read-only</b> is ticked, so a loader that can use VMC files over SMB can save to <code>VMC/</code>. HTTP is read-only, and NFS needs <b>Allow writes</b>. See <a href="troubleshooting.html#saves">saves do not write</a>.</p>
 </details>
 
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

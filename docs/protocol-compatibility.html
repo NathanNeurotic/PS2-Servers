@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html" class="active"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -67,15 +69,15 @@
     <a href="https://nathanneurotic.github.io/POPSLoader/"><span class="icon icon-book"></span>POPStarter Docs ↗</a>
   </nav>
   <main class="content">
-<h1>Protocol Compatibility &amp; Wire Specs</h1>
-<p class="lead">In-depth technical breakdown of protocol implementations across Desktop/Core (Python) and Edge (Go), packet-level wire specifications, and homebrew client support matrix.</p>
+<h1>Protocol Compatibility</h1>
+<p class="lead">Which PS2 loader speaks which protocol, how the Python servers (Desktop and Core) and the Go server (Edge) differ, and the UDPFS packet layout for the curious.</p>
 
 <div class="callout info"><div class="h">Specifications</div>
-PS2 Servers implements the <b><a href="https://github.com/pcm720/udpfsd">udpfsd</a></b> protocol by <a href="https://github.com/pcm720">pcm720</a> (UDPFS over UDPRDMA), the <b>UDPBD</b> block protocol, the parts of Microsoft's SMBv1, SMB2 and SMB3 specifications that PS2 clients use, NFS version 4.0 (RFC 7530) as unfs4 uses it, and HTTP range requests. The host conformance tests under <code>conformance/</code> run client code against these servers on a PC; for SMB and NFS that is the real PS2 client code (usmb2, unfs4, libsmb2) built for the PC. None of them is a test on a PS2.
+PS2 Servers implements the <b>UDPFS</b> protocol designed by <a href="https://github.com/rickgaiser">Rick Gaiser</a> (UDPFS over UDPRDMA, as <a href="https://github.com/pcm720/udpfsd">udpfsd</a> by pcm720 also serves it), the <b>UDPBD</b> block protocol, the parts of Microsoft's SMBv1, SMB2 and SMB3 specifications that PS2 clients use, NFS version 4.0 (RFC 7530) as unfs4 uses it, and HTTP range requests. The host conformance tests under <code>conformance/</code> run client code against these servers on a PC; for SMB and NFS that is the real PS2 client code (usmb2, unfs4, libsmb2) built for the PC. None of them is a test on a PS2.
 </div>
 
 <h2 id="client-matrix">1. Console Homebrew Compatibility Matrix</h2>
-<p>Loader support varies by project and version. Review this matrix to match your loader to the correct server mode:</p>
+<p>Loader support varies by project and version. Use this table to match your loader to a server. "Yes" means the loader has that protocol. It does not mean every game works, or that the pairing has been tested on a console by this project.</p>
 
 <table data-sortable>
   <thead>
@@ -92,16 +94,16 @@ PS2 Servers implements the <b><a href="https://github.com/pcm720/udpfsd">udpfsd<
   <tbody>
     <tr>
       <td><b>RiptOPL</b></td>
-      <td><span class="icon icon-good"></span> Full Support</td>
-      <td><span class="icon icon-good"></span> Full Support</td>
-      <td><span class="icon icon-good"></span> Full Support</td>
-      <td><span class="icon icon-good"></span> Full Support</td>
-      <td><span class="icon icon-good"></span> Full Support</td>
+      <td><span class="icon icon-good"></span> Yes</td>
+      <td><span class="icon icon-good"></span> Yes</td>
+      <td><span class="icon icon-good"></span> Yes</td>
+      <td><span class="icon icon-good"></span> Yes</td>
+      <td><span class="icon icon-good"></span> Yes</td>
       <td><span class="icon icon-good"></span> <a href="nfs.html">NFS 4.0 via unfs4</a>; OPL core and Ember PS1 games; console validation pending</td>
     </tr>
     <tr>
       <td><b>Official OPL (ps2homebrew)</b></td>
-      <td><span class="icon icon-good"></span> Full Support</td>
+      <td><span class="icon icon-good"></span> Yes</td>
       <td><span class="icon icon-bad"></span> Not in stock</td>
       <td><span class="icon icon-bad"></span> Not in stock</td>
       <td><span class="icon icon-bad"></span> Not in stock</td>
@@ -112,8 +114,8 @@ PS2 Servers implements the <b><a href="https://github.com/pcm720/udpfsd">udpfsd<
       <td><b>Neutrino (Core)</b></td>
       <td><span class="icon icon-bad"></span> No</td>
       <td><span class="icon icon-good"></span> <a href="smb.html#neutrino-smb">SMB 3.0 via usmb2</a> (merged 2026-10-31, not in a release or development build yet); read-only ISO, TCP 445; console validation pending</td>
-      <td><span class="icon icon-good"></span> <b>Native Primary</b></td>
-      <td><span class="icon icon-good"></span> <b>Native Primary</b></td>
+      <td><span class="icon icon-good"></span> Yes</td>
+      <td><span class="icon icon-good"></span> Yes</td>
       <td><span class="icon icon-bad"></span> No</td>
       <td><span class="icon icon-good"></span> <a href="nfs.html">NFS 4.0 via unfs4</a> (merged 2026-11-12, not in a release or development build yet); read-only ISO, TCP 2049; console validation pending</td>
     </tr>
@@ -121,8 +123,8 @@ PS2 Servers implements the <b><a href="https://github.com/pcm720/udpfsd">udpfsd<
       <td><b>NHDDL (Neutrino GUI)</b></td>
       <td><span class="icon icon-bad"></span> No</td>
       <td><span class="icon icon-bad"></span> No</td>
-      <td><span class="icon icon-good"></span> <b>Native Primary</b></td>
-      <td><span class="icon icon-good"></span> <b>Native Primary</b></td>
+      <td><span class="icon icon-good"></span> Yes</td>
+      <td><span class="icon icon-good"></span> Yes</td>
       <td><span class="icon icon-bad"></span> No</td>
       <td><span class="icon icon-bad"></span> No</td>
     </tr>
@@ -132,7 +134,7 @@ PS2 Servers implements the <b><a href="https://github.com/pcm720/udpfsd">udpfsd<
       <td><span class="icon icon-bad"></span> No</td>
       <td><span class="icon icon-bad"></span> No</td>
       <td><span class="icon icon-bad"></span> No</td>
-      <td><span class="icon icon-good"></span> <b>Native Primary</b></td>
+      <td><span class="icon icon-good"></span> Yes</td>
       <td><span class="icon icon-bad"></span> No</td>
     </tr>
   </tbody>
@@ -179,7 +181,7 @@ bits 18-31  data byte count</code></pre>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

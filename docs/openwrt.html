@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OpenWrt Router Setup · PS2 Servers Docs</title>
-<meta name="description" content="Deploy PS2 Servers Edge on OpenWrt home routers for 24/7 always-on PS2 game streaming with USB storage.">
+<meta name="description" content="Run PS2 Servers Edge on an OpenWrt router: build the package, edit its settings and start the service.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -68,92 +70,107 @@
   </nav>
   <main class="content">
 <h1>OpenWrt Router Setup</h1>
-<p class="lead">Turn your home router into a dedicated, 24/7 PlayStation 2 game server. By running <b>PS2 Servers Edge</b> directly on OpenWrt with a USB storage drive, you can play your entire library over Ethernet with zero PC running.</p>
+<p class="lead">PS2 Servers Edge can run on an OpenWrt router with a USB drive, so games are served without a PC switched on. There are two ways to do it: run the plain Edge binary, or build the OpenWrt package from source.</p>
 
-<div class="callout info"><div class="h">Why an OpenWrt Router Server?</div>
-Home routers are always powered on, consume less than 5 Watts of electricity, and feature direct gigabit/fast Ethernet switching to your entertainment center. Edge requires under 20 MB of RAM, leaving plenty of headroom for normal routing and Wi-Fi duties.
+<div class="callout warn"><div class="h">There is no ready-made .ipk download</div>
+Releases contain generic Edge executables and the package <b>source</b>. They do not contain a prebuilt <code>.ipk</code>. An OpenWrt package has to be built with the OpenWrt SDK for your exact router target and OpenWrt release. Do not rename a generic binary to <code>.ipk</code>.
 </div>
 
-<h2 id="prerequisites">1. Prerequisites</h2>
+<h2 id="prerequisites">1. What you need</h2>
 <ul>
-  <li>A home router running modern <b>OpenWrt</b> (version 21.02, 22.03, 23.05, or newer).</li>
-  <li>A USB 2.0 or USB 3.0 port on the router.</li>
-  <li>An external USB flash drive, external SSD, or HDD formatted in <code>ext4</code>, <code>exFAT</code>, or <code>FAT32</code>.</li>
-  <li>Free internal flash storage (approximately 6&ndash;10 MB) to install the package.</li>
+  <li>A router running OpenWrt, with a USB port and a drive holding your games folder.</li>
+  <li>The drive mounted on the router before the service starts (for example at <code>/mnt/sda1</code>). Use OpenWrt's own storage documentation for the kernel modules your drive's filesystem needs.</li>
+  <li>The router's architecture. Run <code>uname -m</code>, and on MIPS routers <code>opkg print-architecture</code> to tell big-endian from little-endian. See <a href="edge-builds.html">Which Build Do I Need?</a></li>
 </ul>
 
-<h2 id="storage-setup">2. Mounting USB Storage on OpenWrt</h2>
-<p>Log in to your router via SSH and install the necessary filesystem kernel modules:</p>
+<h2 id="binary">2. Simplest: run the Edge binary</h2>
+<p>Download the Edge archive for your router from the <a href="releases.html#edge-downloads">downloads page</a>, copy the <code>ps2servers-edge</code> file to the router, and run it:</p>
+<pre><code>chmod +x ./ps2servers-edge
+./ps2servers-edge udpfs --root /mnt/sda1/PS2 --read-only</code></pre>
+<p>On a router with little flash space, keep the binary on the USB drive too. This way does not start at boot by itself; the package below does.</p>
 
-<pre><code># Update package list and install storage drivers
-opkg update
-opkg install kmod-usb-storage block-mount kmod-fs-ext4 kmod-fs-exfat kmod-fs-vfat e2fsprogs
+<h2 id="package">3. Build and install the package</h2>
+<p>The package source is in <a href="https://github.com/NathanNeurotic/PS2-Servers/tree/main/packaging/openwrt"><code>packaging/openwrt/</code></a>.</p>
+<ol>
+  <li>Install the OpenWrt SDK that matches your router's target and release, with its Go package support.</li>
+  <li>Place or link <code>packaging/openwrt</code> under the SDK as <code>package/ps2servers-edge</code>.</li>
+  <li>Set <code>PS2SERVERS_REPO_DIR</code> to the PS2-Servers repository folder.</li>
+  <li>Run <code>make package/ps2servers-edge/{clean,compile} V=s</code>.</li>
+  <li>Copy the resulting <code>.ipk</code> to the router and install it with <code>opkg install</code>.</li>
+</ol>
+<p>The service runs as its own unprivileged user, <code>ps2edge</code>, and restarts if it fails or if the USB drive was not mounted yet.</p>
 
-# Identify your connected USB drive partition
-block info</code></pre>
+<h2 id="uci-config">4. Settings: <code>/etc/config/ps2servers-edge</code></h2>
+<p>A fresh install serves UDPFS, read-only, from <code>/mnt/sda1/PS2</code>. SMB, UDPBD and the web dashboard are off until you turn them on. The main defaults:</p>
 
-<p>Create a mount point (e.g. <code>/mnt/ps2games</code>) and enable auto-mounting via <code>/etc/config/fstab</code> or the LuCI web interface under <b>System &rarr; Mount Points</b>.</p>
-
-<h2 id="install-package">3. Installing the PS2 Servers Edge Package</h2>
-<p>Download the <code>.ipk</code> package matching your router's architecture (e.g. <code>mipsel</code> for MT7621, <code>mips</code> for ath79, or <code>aarch64</code> for modern ARM routers) from the <a href="releases.html">Releases page</a>:</p>
-
-<pre><code># Transfer package to router /tmp folder via scp, then install:
-opkg install /tmp/ps2servers-edge_*.ipk</code></pre>
-
-<h2 id="uci-config">4. Configuring via UCI (<code>/etc/config/ps2servers</code>)</h2>
-<p>The package ships with an integrated OpenWrt UCI configuration file. Edit <code>/etc/config/ps2servers</code>:</p>
-
-<pre><code>config ps2servers 'global'
+<pre><code>config udpfs 'main'
     option enabled '1'
-    option root_dir '/mnt/ps2games'
+    option root '/mnt/sda1/PS2'
+    option port '62966'
+    option data_port '0'
+    option protocol 'auto'
     option read_only '1'
 
-config service 'udpfs'
-    option enabled '1'
-    option port '62966'
-    option protocol_mode 'auto'
-
-config service 'smb'
-    option enabled '1'
+config smb 'smb'
+    option enabled '0'
+    option share 'games=/mnt/sda1/PS2'
     option port '1111'
-    option share_name 'games'
+    option read_only '1'
 
-config service 'webui'
+config udpbd 'udpbd'
+    option enabled '0'
+    option image ''
+    option port '48573'
+    option read_only '1'
+
+config webui 'webui'
     option enabled '0'
     option port '8082'
-    option auth_pass 'changeme'</code></pre>
+    option auth_user 'admin'
+    option auth_pass ''</code></pre>
 
-<div class="callout good"><div class="h">Default Security Profile</div>
-On OpenWrt, PS2 Servers Edge ships with <b><code>read_only</code> set to 1</b> and the <b>Web UI disabled by default</b> to preserve router flash and protect against accidental corruption. Adjust these options in UCI according to your operational needs.
+<p>The file that ships has more options (pacing, logging, compression cache, session summary). See the <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/packaging/openwrt/files/ps2servers-edge.config">full file</a> and the <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/OPENWRT.md">OpenWrt guide</a> for every option.</p>
+
+<p>Change a setting and restart the service like this:</p>
+<pre><code>uci set ps2servers-edge.main.root='/mnt/sda1/PS2'
+uci commit ps2servers-edge
+/etc/init.d/ps2servers-edge restart</code></pre>
+
+<div class="callout info"><div class="h">Saves are off until you allow them</div>
+<code>read_only</code> ships as <code>1</code>. Set <code>option read_only '0'</code> in a section to let the console write saves and settings through that server. The games folder must also be writable by the <code>ps2edge</code> user.
 </div>
 
-<h2 id="service-control">5. Service Control &amp; Monitoring</h2>
-<p>Manage the server via OpenWrt's native <code>procd</code> init system:</p>
+<h2 id="webui">5. The web dashboard</h2>
+<pre><code>uci set ps2servers-edge.webui.enabled='1'
+uci set ps2servers-edge.webui.auth_pass='pick something long'
+uci commit ps2servers-edge
+/etc/init.d/ps2servers-edge restart</code></pre>
+<p>Then open <code>http://&lt;router-ip&gt;:8082</code>. Without a password the dashboard refuses to listen on a LAN address, so on a router it will not start. There is no HTTPS: the password crosses the LAN unencrypted, so keep it on a network you trust.</p>
+<p>Out of the box the dashboard shows status, settings, logs and your shared folders, but its <b>Save</b> and <b>Restart</b> buttons report a permission error. They need root. <code>uci set ps2servers-edge.webui.run_as_root='1'</code> makes them work by running the dashboard as root. That is your choice to make; it is off by default.</p>
 
-<pre><code># Enable service to start on router boot:
-/etc/init.d/ps2servers enable
+<h2 id="service-control">6. Start, stop and logs</h2>
+<pre><code>/etc/init.d/ps2servers-edge enable     # start at boot
+/etc/init.d/ps2servers-edge start
+/etc/init.d/ps2servers-edge restart
+logread -e ps2servers-edge             # what the service printed</code></pre>
+<p>If the service keeps restarting every few seconds, a setting is out of range. Read the log first; it says which one.</p>
 
-# Start the service immediately:
-/etc/init.d/ps2servers start
+<h2 id="firewall">7. Firewall</h2>
+<p>UDPFS discovery is UDP 62966. In the normal two-port mode a second, automatic data port is used as well. With strict firewall rules, set <code>data_port</code> to a fixed number and allow both, or set <code>single_port '1'</code>. Only open these to your own LAN.</p>
 
-# Check service status:
-/etc/init.d/ps2servers status
-
-# View live connection logs from your PS2:
-logread -e ps2servers -f</code></pre>
-
-<h2 id="console-connection">6. Connecting From the PS2</h2>
-<p>Because the router itself is hosting the server, point your loader's <b>PC IP</b> setting directly to your router's LAN gateway address (commonly <code>192.168.1.1</code>):</p>
+<h2 id="ps2-connection">8. On the PS2</h2>
+<p>Point the loader at the router's LAN address (often <code>192.168.1.1</code>):</p>
 <ul>
-  <li><b>SMBv1:</b> IP <code>192.168.1.1</code> &middot; Port <code>1111</code> &middot; Share <code>games</code> &middot; User <code>guest</code></li>
-  <li><b>UDPFS:</b> IP <code>192.168.1.1</code> &middot; Port <code>62966</code> &middot; Auto Mode</li>
+  <li><b>UDPFS:</b> port 62966. Leave the protocol mode on Auto.</li>
+  <li><b>SMBv1</b> (after enabling the <code>smb</code> section): port <b>1111</b>, share <code>games</code>, user <code>guest</code>, empty password. Not 445: the service does not run as root.</li>
+  <li><b>UDPBD</b> (after enabling the <code>udpbd</code> section and naming an image): nothing to enter; the console finds it by broadcast.</li>
 </ul>
-
+<p>The package has not been tested by us on a physical router.</p>
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

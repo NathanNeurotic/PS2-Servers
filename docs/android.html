@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html" class="active"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -94,6 +96,9 @@ sha256sum -c PS2Servers-android.apk.sha256.txt        # tagged releases
 sha256sum -c SHA256SUMS.txt --ignore-missing        # rolling main pre-releases
 gh attestation verify PS2Servers-android.apk -R NathanNeurotic/PS2-Servers</code></pre>
 <p>Tap the APK on your phone (allowing unknown apps when prompted) or install over USB debugging with <code>adb install -r PS2Servers-android.apk</code>.</p>
+
+<h3 id="updating">Updating</h3>
+<p>Open About &rarr; <b>Check for updates</b>. The app asks GitHub for the latest stable release, downloads the APK, checks it against the published SHA-256 and hands it to Android's installer. The first time, Android asks you to allow installs from PS2 Servers. Running servers stop while it installs, and your settings are kept. An APK you built yourself must be uninstalled first, because Android only accepts an update signed with the same key.</p>
 
 <h2 id="storage">2. Shared Games Folder (SAF &amp; Fallback)</h2>
 <ol>
@@ -157,7 +162,7 @@ gh attestation verify PS2Servers-android.apk -R NathanNeurotic/PS2-Servers</code
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI, Edge headless, and Android network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

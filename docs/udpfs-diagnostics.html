@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>UDPFS Diagnostics · PS2 Servers Docs</title>
-<meta name="description" content="Troubleshoot UDPFS handoffs, packet pacing, and connection freezes using PS2 Servers' 45-second inactivity diagnostics.">
+<meta name="description" content="What to check when UDPFS will not start, games list but do not launch, or a game stops partway through loading.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html" class="active"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html" class="active"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -67,69 +69,67 @@
     <a href="https://nathanneurotic.github.io/POPSLoader/"><span class="icon icon-book"></span>POPStarter Docs ↗</a>
   </nav>
   <main class="content">
-<h1>UDPFS Handoff &amp; Diagnostics</h1>
-<p class="lead">Step-by-step diagnostic methodologies for troubleshooting UDPFS connection issues, interpreting server log prefixes, and utilizing the 45-second inactivity telemetry report.</p>
+<h1>UDPFS Diagnostics</h1>
+<p class="lead">What to check, in order, when UDPFS will not start, games list but do not launch, or a game stops partway through loading.</p>
 
-<div class="callout info"><div class="h">Observability First</div>
-A server log that simply goes quiet cannot tell you what failed on its own. PS2 Servers Core includes active network-probing diagnostics that distinguish between console IOP crashes, driver read errors, and packet routing stalls.
+<div class="callout info"><div class="h">Try the simple things first</div>
+Most UDPFS launch problems on a PC are fixed by step 2 below (the bind address). Test with a plain <code>.iso</code> before a compressed game.
 </div>
 
-<h2 id="log-prefixes">1. Decoding Server Log Prefixes</h2>
-<p>Every incoming packet logged in PS2 Servers Core begins with a client endpoint prefix:</p>
-
-<pre><code>[192.168.1.150:62966] Discovery probe received (seq=0)
-[192.168.1.150:62966] Session created -> data socket assigned 62967
-[192.168.1.150:62967] OPEN DVD/SLUS_201.74.Rumble Racing.iso (flags=1)</code></pre>
-
-<div class="cards">
-  <article class="card">
-    <h3>Client IP Changes During Launch</h3>
-    <p>If you see the IP change midway through booting (e.g. from <code>192.168.1.150</code> during game browsing to <code>192.168.0.10</code> on launch), the launched loader or game-specific configuration has a different static IP configured in its network driver. Ensure static IPs match across all configuration screens.</p>
-  </article>
-
-  <article class="card">
-    <h3>Repeated Discovery (seq=0 Loops)</h3>
-    <p>If the server logs repeated <code>seq=0</code> probes without advancing to data reads, the console is broadcasting discovery packets but cannot receive the server's reply. Check that the server's reply is not routed out of a secondary network interface (Wi-Fi).</p>
-  </article>
-</div>
-
-<h2 id="inactivity-telemetry">2. The 45-Second Inactivity Diagnostic</h2>
-<p>When a console with active open files stops communicating for 45 seconds, PS2 Servers Core sends an active ARP probe and evaluates the network interface, printing one of three definitive diagnostic verdicts:</p>
-
-<div class="cards">
-  <article class="card">
-    <h3>Verdict 1: "Still sending"</h3>
-    <p><b>Meaning:</b> The console is continuing to transmit UDP packets, but they are out of sequence or corrupted.<br>
-    <b>Cause:</b> Packet loss or high latency on the network path. Ensure the connection is wired and that no conflicting UDP traffic saturates the link.</p>
-  </article>
-
-  <article class="card">
-    <h3>Verdict 2: "Still answers ARP"</h3>
-    <p><b>Meaning:</b> The PS2's network adapter is fully alive and responding to low-level link layer probes, but the game loader driver has ceased requesting data.<br>
-    <b>Cause:</b> Neutrino and OPL drivers halt completely after a single unrecoverable disc read error. The log lines immediately preceding this message identify the exact sector or file that caused the failure (e.g. bad disc dump, unsupported compression container).</p>
-  </article>
-
-  <article class="card">
-    <h3>Verdict 3: "No longer answers ARP"</h3>
-    <p><b>Meaning:</b> The PS2 hardware is completely unresponsive on the network link.<br>
-    <b>Cause:</b> The console's Input/Output Processor (IOP) crashed, the network adapter lost power, or the console was reset or turned off.</p>
-  </article>
-</div>
-
-<h2 id="checklist">3. Step-by-Step Resolution Workflow</h2>
+<h2 id="wont-start">1. UDPFS will not start on Windows</h2>
+<p>If Start fails with a socket error such as <code>10013</code> (access denied) or <code>10048</code> (address in use), something else on the PC holds the port, or Windows has reserved it.</p>
 <ol>
-  <li><b>Pin the PC Bind Address:</b> On the UDPFS card, click <b>Use LAN IP</b> to bind data packets directly to your PS2-facing Ethernet interface.</li>
-  <li><b>Test a Known-Good ISO:</b> Always test with an uncompressed, 1:1 Redump-verified <code>.iso</code> image before troubleshooting compressed ZSO/CSO/CHD containers.</li>
-  <li><b>Verify Port Pairing:</b> If running with a manual firewall, ensure both discovery port <b>62966</b> and your data port (e.g. <b>62967</b>) are permitted in UDP rules.</li>
-  <li><b>Run Core in Verbose Mode:</b> For deep troubleshooting, launch from the terminal:
-  <pre><code>python ps2servers.py serve udpfs --root-dir /srv/ps2 --bind 192.168.1.100 --verbose</code></pre></li>
+  <li>See what is using the discovery port. In PowerShell:
+<pre><code>Get-NetUDPEndpoint -LocalPort 62966</code></pre>
+  Close that program, or a second copy of PS2 Servers.</li>
+  <li>See whether Windows has reserved the port range (some Windows features and networking programs do this):
+<pre><code>netsh interface ipv4 show excludedportrange protocol=udp</code></pre></li>
+  <li>If you typed a fixed <b>Data port</b>, set it back to <code>0</code> so Windows picks a free one, then Start again.</li>
 </ol>
 
+<h2 id="checklist">2. Games list but do not launch</h2>
+<p>On a PC with more than one network connection (for example Ethernet and Wi-Fi), replies can leave from an address the PS2 cannot use.</p>
+<ol>
+  <li>In the launcher's <b>LAN IP</b> box, pick the PC address that is on the same network as the PS2.</li>
+  <li>On the UDPFS page, click <b>Use LAN IP</b> beside <b>Bind address (PC)</b>. This must be the PC's address, never the PS2's and never <code>0.0.0.0</code>.</li>
+  <li><b>Stop and start</b> UDPFS, then launch the game again.</li>
+</ol>
+<p>The same thing from a terminal (use your own PC address):</p>
+<pre><code>python ps2servers.py serve udpfs --root-dir /srv/ps2 --bind 192.168.0.3</code></pre>
+<p>If your firewall needs exact port numbers, also set a fixed <b>Data port</b> (for example 62967) and allow both it and UDP 62966.</p>
+
+<h2 id="log-prefixes">3. Reading the log</h2>
+<ul>
+  <li>The address in square brackets at the start of a line, such as <code>[192.168.0.58:62966]</code>, is the <b>console's</b> address, not the server's.</li>
+  <li>If that address changes between browsing and launching, the launched loader is using different network settings from the menu. Check the IP settings the game launch uses.</li>
+  <li><code>DISCOVERY received -- console found this server</code> means the console's search reached the PC. Seeing it repeat does not, on its own, say what is wrong.</li>
+</ul>
+
+<h2 id="inactivity-telemetry">4. A game stops partway through loading</h2>
+<p>Run Core with <code>--verbose</code>. When a console that has files open sends nothing for 45 seconds, Core prints one line saying which of three things happened:</p>
+<div class="cards">
+  <article class="card">
+    <h3>Still sending</h3>
+    <p>The console is still sending packets, but out of sequence.</p>
+  </article>
+  <article class="card">
+    <h3>Still answers ARP</h3>
+    <p>The console's network side is up; it has simply stopped asking. Neutrino's UDPFS driver stops for good after one failed read, so the log lines just before this one show what failed.</p>
+  </article>
+  <article class="card">
+    <h3>No longer answers ARP</h3>
+    <p>The console's IOP or network adapter is down, or the console was reset or switched off.</p>
+  </article>
+</div>
+<pre><code>python ps2servers.py serve udpfs --root-dir /srv/ps2 --bind 192.168.0.3 --verbose</code></pre>
+
+<h2 id="edge">5. Edge on a router</h2>
+<p>Edge has its own log markers and router commands. See <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/UDPFS-HANDOFF-DIAGNOSTICS.md">Edge UDPFS handoff diagnostics</a>, and <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/UDPFS-CORE-TROUBLESHOOTING.md">Core troubleshooting</a> for Python services.</p>
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

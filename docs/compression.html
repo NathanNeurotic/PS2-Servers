@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Compressed Disc Formats · PS2 Servers Docs</title>
-<meta name="description" content="Guide to ISO, CSO, ZSO, and CHD compressed disc formats in PS2 Servers: compression ratios, decoding overhead, and dependencies.">
+<meta name="description" content="Which PS2 Servers editions and protocols can serve CHD, CSO and ZSO games as plain ISO files.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html" class="active"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -68,98 +70,53 @@
   </nav>
   <main class="content">
 <h1>Compressed Disc Formats</h1>
-<p class="lead">PS2 Servers supports compressed disc formats, enabling you to store large game libraries in a fraction of the disk space while streaming them seamlessly to your PlayStation 2.</p>
+<p class="lead">PS2 Servers can serve CHD, CSO and ZSO games. Where the server decompresses, the PS2 sees an ordinary <code>.iso</code> file and never knows the difference. What is supported depends on the protocol and the edition.</p>
 
-<div class="callout info"><div class="h">Server-Side vs Client-Side Decompression</div>
-There are two ways compressed images are streamed:
-<ul>
-  <li><b>Client-Side Decoding (ZSO):</b> The server transfers compressed LZ4 blocks directly over the network; the PS2's processor decompresses them in RAM. This minimizes network traffic.</li>
-  <li><b>Server-Side Decoding (CHD &amp; CSO):</b> The host PC or router decompresses requested sectors in real time and delivers raw optical disc sectors to the console. The console never knows the file is compressed.</li>
-</ul>
+<div class="callout info"><div class="h">Start with a plain ISO</div>
+When setting up for the first time, or when a game will not start, test with a plain <code>.iso</code> first. That takes compression out of the picture.
 </div>
 
-<h2 id="formats-matrix">1. Format Comparison Matrix</h2>
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Format</th>
-      <th>Algorithm</th>
-      <th>Typical Storage Reduction</th>
-      <th>Console Decoding</th>
-      <th>Server Decoding Support</th>
-    </tr>
-  </thead>
+<h2 id="formats-matrix">1. What works where</h2>
+<table>
+  <thead><tr><th>Server</th><th>CSO</th><th>ZSO</th><th>CHD</th></tr></thead>
   <tbody>
-    <tr>
-      <td><b>Raw ISO (<code>.iso</code>)</b></td>
-      <td>None (Uncompressed)</td>
-      <td>0%</td>
-      <td>Native</td>
-      <td>Desktop &middot; Core &middot; Edge</td>
-    </tr>
-    <tr>
-      <td><b>ZSO (<code>.zso</code>, <code>.ziso</code>)</b></td>
-      <td>LZ4 (2048-byte blocks)</td>
-      <td>20% &ndash; 45%</td>
-      <td>Native in OPL / RiptOPL</td>
-      <td>Desktop &middot; Core &middot; Edge</td>
-    </tr>
-    <tr>
-      <td><b>CSO (<code>.cso</code>, <code>.ciso</code>)</b></td>
-      <td>Deflate / zlib</td>
-      <td>25% &ndash; 50%</td>
-      <td>Limited / High IOP load</td>
-      <td>Desktop &middot; Core &middot; Edge</td>
-    </tr>
-    <tr>
-      <td><b>CHD (<code>.chd</code>)</b></td>
-      <td>LZMA / FLAC / zlib</td>
-      <td><b>35% &ndash; 65%</b> (Best)</td>
-      <td>None</td>
-      <td>Desktop &middot; Core (via <code>libchdr</code>)</td>
-    </tr>
+    <tr><td><b>UDPFS</b>, Desktop and Core</td><td>Served as <code>.iso</code></td><td>Served as <code>.iso</code> (needs <code>lz4</code>)</td><td>Served as <code>.iso</code> (needs libchdr)</td></tr>
+    <tr><td><b>UDPFS</b>, Edge</td><td>Served as <code>.iso</code></td><td>Served as <code>.iso</code></td><td>Not in the downloads; source build with <code>-tags chd</code> only</td></tr>
+    <tr><td><b>UDPFS</b>, Android</td><td>Served as <code>.iso</code></td><td>Served as <code>.iso</code></td><td>No</td></tr>
+    <tr><td><b>HTTP</b>, Desktop and Core</td><td>Served as <code>.iso</code></td><td>Sent as it is for the console to decode; served as <code>.iso</code> in the RiptOPL game list format</td><td>Served as <code>.iso</code> (needs libchdr)</td></tr>
+    <tr><td><b>SMBv1</b>, Desktop and Core</td><td>Served as <code>.iso</code> when <b>Decompress CHD/CSO</b> is ticked</td><td>Sent as it is; OPL decodes ZSO itself</td><td>Served as <code>.iso</code> when <b>Decompress CHD/CSO</b> is ticked</td></tr>
+    <tr><td><b>HTTP</b> and <b>SMBv1</b>, Android</td><td>Served as <code>.iso</code> (on by default for HTTP, optional for SMBv1)</td><td>Served as <code>.iso</code> (on by default for HTTP, optional for SMBv1)</td><td>No</td></tr>
+    <tr><td><b>SMB2 / SMB3</b>, and Edge's SMBv1</td><td colspan="3">Files are sent as they are. Nothing is decompressed.</td></tr>
   </tbody>
 </table>
+<p>The Desktop downloads include <code>lz4</code> and libchdr, so the "needs" notes above matter only when running from source. A decompressed game is always read-only.</p>
 
-<h2 id="optional-deps">2. Optional Compression Dependencies</h2>
-<p>PS2 Servers Desktop and Core automatically inspect the Python environment for optional acceleration and decompression modules:</p>
-
+<h2 id="optional-deps">2. Checking what your build supports</h2>
+<p>In Desktop, the <b>Compression support</b> panel says whether ZSO (<code>lz4</code>) and CHD (libchdr) support are available in the running build. If one is missing, UDPFS simply does not list that format as <code>.iso</code>; plain ISO serving is unaffected.</p>
 <ul>
-  <li><b><code>libchdr</code></b> &mdash; Required for CHD format decompression. Included in pre-compiled Desktop packages; installable via <code>pip install libchdr</code> in source mode.</li>
-  <li><b><code>lz4</code></b> &mdash; Accelerates ZSO block parsing and verification.</li>
-  <li><b><code>zstandard</code></b> &mdash; Provides Zstandard dictionary acceleration.</li>
+  <li><b>Running from source:</b> ZSO needs the Python <code>lz4</code> package, which the panel can install for you after you confirm. CHD needs the native libchdr library: <code>brew install libchdr</code> on macOS, or your distribution's package on Linux. On Windows, use the Desktop download for CHD.</li>
+  <li><b>Using a Desktop download:</b> if the panel reports something missing, make sure the whole archive was extracted and its files were kept together. Installing Python packages on the PC does not change what is inside the packaged program.</li>
 </ul>
 
-<div class="callout good"><div class="h">Desktop Dependency Panel</div>
-In PS2 Servers Desktop, click <b>Settings &rarr; Dependencies</b> to inspect the detected status of all optional compression libraries. If a library is missing, Desktop displays exact installation commands for your OS.
-</div>
+<h2 id="cd-chd">3. CD games in CHD</h2>
+<p>Over UDPFS, a CD CHD with raw tracks is also listed as a read-only <code>.cue</code> + <code>.bin</code> pair beside its <code>.iso</code> view, for clients that read BIN/CUE. The BIN holds 2352-byte sectors without subchannel data. Desktop, Core and Edge builds with CHD support do this. The pair is hidden if a real file already has the same name.</p>
 
-<h2 id="creating-compressed-games">3. Compressing Your Disc Images</h2>
+<h2 id="creating-compressed-games">4. Making compressed images</h2>
+<p>These are other projects' tools; check their own documentation for options.</p>
+<pre><code># ZSO, with maxcso:
+maxcso --format=zso game.iso -o game.zso
 
-<div class="cards">
-  <article class="card">
-    <h3>Compressing to ZSO (Recommended for Console Compatibility)</h3>
-    <p>Use <b>maxcso</b> to compress raw DVD ISOs into high-speed ZSO images:</p>
-    <pre><code>maxcso --format=zso --block=2048 game.iso -o DVD/SLUS_201.74.Game.zso</code></pre>
-  </article>
+# CHD, with chdman (part of MAME):
+chdman createdvd -i game.iso -o game.chd      # DVD games
+chdman createcd  -i game.cue -o game.chd      # CD games, from CUE/BIN</code></pre>
+<p>Keep the original until you have seen the compressed copy start on your console.</p>
 
-  <article class="card">
-    <h3>Compressing to CHD (Best Compression Ratio)</h3>
-    <p>Use <b>chdman</b> (from the MAME toolset) to achieve maximum compression for Desktop/Core serving:</p>
-    <pre><code># For DVD games:
-chdman createdvd -i game.iso -o DVD/SLUS_201.74.Game.chd
-
-# For CD games (from CUE/BIN):
-chdman createcd -i game.cue -o CD/SLUS_201.74.Game.chd</code></pre>
-    <p>Over UDPFS, a CD CHD with raw tracks (CHD v5 <code>MODE1_RAW</code>, <code>MODE2_RAW</code> or <code>AUDIO</code>) is also listed as a read-only <code>.cue</code> + <code>.bin</code> pair beside its <code>.iso</code> view, for clients that read BIN/CUE. The BIN holds 2352-byte sectors without subchannel data. Desktop/Core and Edge builds with CHD enabled do this; a pair is hidden if a real file has the same name.</p>
-  </article>
-</div>
-
+<p>More detail: <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/optional-compression-dependencies.md">optional compression dependencies</a>.</p>
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PS2 Servers Edge · PS2 Servers Docs</title>
-<meta name="description" content="High-performance native Go server for OpenWrt routers, Raspberry Pi, NAS, and headless systems with embedded Web UI management.">
+<title>Edge Overview · PS2 Servers Docs</title>
+<meta name="description" content="PS2 Servers Edge: a small Go program that serves UDPFS, SMBv1 and UDPBD from routers, NAS boxes, Raspberry Pi and Docker.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -68,118 +70,116 @@
   </nav>
   <main class="content">
 <h1>PS2 Servers Edge</h1>
-<p class="lead"><b>PS2 Servers Edge</b> is a high-speed, statically linked Go implementation engineered for routers, network-attached storage (NAS), Raspberry Pi, and minimal Linux appliances. It operates with a sub-20 MB RAM footprint and provides a responsive, embedded Web GUI dashboard.</p>
+<p class="lead">Edge is the small, headless member of the family: one statically linked Go program with no Python and no desktop window. It is meant for routers, NAS boxes, Raspberry Pi boards, Docker hosts and old or minimal computers.</p>
 
-<div class="callout info"><div class="h">Why Edge Exists</div>
-Running a full Python interpreter and desktop UI on an embedded MIPS/ARM router or an old thin client is often impossible due to flash storage and RAM constraints. Edge eliminates all Python dependencies, compiling down to a single compact binary that starts instantaneously and runs 24/7 beside your console.
+<div class="callout info"><div class="h">One command, one server</div>
+Each <code>ps2servers-edge</code> process runs one thing: <code>udpfs</code>, <code>smb</code>, <code>udpbd</code> or <code>webui</code>. To run several, start one process (or service, or container) for each.
 </div>
 
-<h2 id="scope">1. Protocol &amp; Feature Scope</h2>
-<p>Edge implements the most critical network-serving protocols for PS2 homebrew:</p>
+<h2 id="scope">1. What Edge does and does not do</h2>
+<h3 id="implemented">In Edge</h3>
+<ul>
+  <li><b>UDPFS:</b> reads and writes, automatic Standard/Modulo handling per console, several consoles at once, and an optional disk image served alongside the folder (<code>--block-device</code>).</li>
+  <li><b>SMBv1:</b> guest sharing for OPL and POPSTARTER, on TCP 1111 by default.</li>
+  <li><b>UDPBD:</b> one disk image as a block device on UDP 48573.</li>
+  <li><b>CSO and ZSO</b> games, decompressed as the console reads them.</li>
+  <li><b>Web dashboard</b> (<code>webui</code>) for status, settings, logs and browsing the shared folders.</li>
+  <li><b>Logs</b> as text or JSON (<code>--log-format</code>), optional periodic transfer counters (<code>--metrics</code>) and an optional one-line summary per console (<code>--session-summary</code>).</li>
+</ul>
 
-<div class="cards">
-  <article class="card">
-    <h3>Implemented in Edge</h3>
-    <ul>
-      <li><b>UDPFS Engine:</b> Full read and write support; automatic per-session Standard/Modulo negotiation; multi-console concurrency.</li>
-      <li><b>UDPBD Block Device:</b> Direct sector serving for raw disc images over UDP 48573.</li>
-      <li><b>SMBv1 Server:</b> Guest-authenticated file sharing on TCP 1111 for standard OPL.</li>
-      <li><b>Embedded Web UI:</b> Responsive web management console for LAN monitoring and service control.</li>
-      <li><b>CSO &amp; ZSO Decoding:</b> Decompresses CSO and ZSO disc containers on the fly with a bounded block cache.</li>
-      <li><b>Transfer Telemetry:</b> Structured JSON logging and real-time bandwidth metrics via <code>--metrics</code>.</li>
-    </ul>
-  </article>
+<h3 id="excluded">Not in Edge</h3>
+<ul>
+  <li><b>No SMB2 or SMB3.</b> Use Desktop, Core or Android.</li>
+  <li><b>No HTTP game server and no NFS.</b> Edge's web server is only the dashboard.</li>
+  <li><b>No CHD in the downloads.</b> CHD needs the native libchdr library. It can be added by building Edge from source with <code>-tags chd</code>; otherwise use Desktop or Core for CHD.</li>
+  <li><b>No raw drive or virtual exFAT folder for UDPBD.</b> Edge's <code>udpbd</code> serves an image file.</li>
+</ul>
 
-  <article class="card">
-    <h3>Excluded from Edge</h3>
-    <ul>
-      <li><b>No SMB2 / SMB3:</b> Edge focuses strictly on lightweight guest SMBv1. For authenticated SMB2/3, run Desktop or Core.</li>
-      <li><b>No HTTP Game Streaming:</b> Edge's web server is dedicated exclusively to the Web UI management dashboard.</li>
-      <li><b>No CHD Decompression:</b> Native <code>libchdr</code> dependencies are omitted to maintain 100% static linking portability across esoteric router toolchains.</li>
-    </ul>
-  </article>
-</div>
+<h2 id="quick-start">2. Quick start on Linux</h2>
+<ol>
+  <li>Run <code>uname -m</code> on the device and pick the matching archive with <a href="edge-builds.html">Which Build Do I Need?</a></li>
+  <li>Check the archive against the <code>.sha256</code> file beside it, then unpack it.</li>
+  <li>Run it as an ordinary user that can read the games folder:</li>
+</ol>
+<pre><code>./ps2servers-edge udpfs --root /srv/ps2</code></pre>
+<p>Edge does not need root. The bare binary allows writes; add <code>--read-only</code> to refuse them.</p>
 
-<h2 id="webui">2. Embedded Web UI Dashboard</h2>
-<p>Edge includes a built-in web management interface reachable via your browser on port <b>8082</b>.</p>
-
-<pre><code># Start Web UI for local host only:
-ps2servers-edge webui
-
-# Start Web UI accessible across your trusted LAN:
-ps2servers-edge webui --bind 0.0.0.0 --auth-pass 'your-secure-password'</code></pre>
-
-<div class="cards">
-  <article class="card">
-    <h3>Web UI Features</h3>
-    <ul>
-      <li><b>Live Service Overview:</b> View running states of UDPFS, SMB, and UDPBD services.</li>
-      <li><b>Connected Console Monitor:</b> See real-time connected PS2 client IPs, active file handles, and streaming bandwidth.</li>
-      <li><b>Directory Browser:</b> Browse configured games libraries with file size and format validation.</li>
-      <li><b>Service Management:</b> Trigger service restarts seamlessly when installed via systemd or OpenWrt procd.</li>
-    </ul>
-  </article>
-</div>
-
-<div class="callout warn"><div class="h">Web UI Security &amp; LAN Access</div>
-When binding to <code>0.0.0.0</code> for network-wide access, Edge <b>requires</b> an authentication password via <code>--auth-pass</code>. If <code>--insecure</code> is passed, Edge generates a random high-entropy password and logs it to stdout. The Web UI runs over unencrypted HTTP; never expose port 8082 to the internet.
-</div>
-
-<h2 id="quick-commands">3. Core Edge Subcommands</h2>
-
-<table data-sortable>
-  <thead>
-    <tr>
-      <th>Subcommand</th>
-      <th>Example Invocation</th>
-      <th>Description</th>
-    </tr>
-  </thead>
+<h2 id="subcommands">3. The four commands</h2>
+<table>
+  <thead><tr><th>Command</th><th>Example</th><th>What it serves</th></tr></thead>
   <tbody>
-    <tr>
-      <td><code>udpfs</code></td>
-      <td><code>ps2servers-edge udpfs --root /srv/ps2</code></td>
-      <td>Serve directory tree over UDPFS (discovery on 62966 + dynamic data port).</td>
-    </tr>
-    <tr>
-      <td><code>smb</code></td>
-      <td><code>ps2servers-edge smb --share games=/srv/ps2 --port 1111</code></td>
-      <td>Serve guest SMBv1 share on TCP port 1111.</td>
-    </tr>
-    <tr>
-      <td><code>udpbd</code></td>
-      <td><code>ps2servers-edge udpbd --image /srv/ps2/game.iso --read-only</code></td>
-      <td>Serve single raw disc image over UDP 48573.</td>
-    </tr>
-    <tr>
-      <td><code>webui</code></td>
-      <td><code>ps2servers-edge webui --bind 0.0.0.0 --auth-pass secret</code></td>
-      <td>Launch web dashboard on port 8082.</td>
-    </tr>
+    <tr><td><code>udpfs</code></td><td><code>ps2servers-edge udpfs --root /srv/ps2</code></td><td>A games folder over UDPFS (UDP 62966 plus a data port).</td></tr>
+    <tr><td><code>smb</code></td><td><code>ps2servers-edge smb --share games=/srv/ps2 --port 1111</code></td><td>A guest SMBv1 share.</td></tr>
+    <tr><td><code>udpbd</code></td><td><code>ps2servers-edge udpbd --image /srv/images/ps2.img --read-only</code></td><td>One disk image over UDPBD (UDP 48573).</td></tr>
+    <tr><td><code>webui</code></td><td><code>ps2servers-edge webui</code></td><td>The dashboard, on <code>http://127.0.0.1:8082</code>.</td></tr>
   </tbody>
 </table>
+<p>Every flag is listed in the <a href="edge-manual.html">Edge Operator Manual</a>.</p>
 
-<h2 id="next-steps">4. Next Steps for Edge Operators</h2>
+<h2 id="web-ui">4. The web dashboard</h2>
+<pre><code># This computer only, no password needed:
+ps2servers-edge webui
+
+# Reachable from another device on the LAN, which needs a password:
+ps2servers-edge webui --bind 0.0.0.0 --auth-user admin --auth-pass 'something long'</code></pre>
+<ul>
+  <li>It listens on this computer only unless you pass <code>--bind</code>. A LAN address needs <code>--auth-pass</code>, or <code>--insecure</code>, which makes up a random password and prints it in the log at each start. Without one of them it refuses to start.</li>
+  <li>It can save settings and restart services only where Edge is installed as an OpenWrt or systemd service. Elsewhere it tells you what to do by hand; it does not manage a server you started in a terminal.</li>
+  <li>Its file browser stays inside the folders the servers share, unless you pass <code>--browse-anywhere</code>. <code>--no-browse</code> turns it off.</li>
+</ul>
+
+<div class="callout warn"><div class="h">Treat the dashboard like shell access</div>
+It can rewrite settings, restart services and list folders. There is no HTTPS, so the password crosses the network unencrypted. Use it on a LAN you trust and never open port 8082 to the internet.
+</div>
+
+<h2 id="docker">5. Docker and Unraid</h2>
+<p>There is an Edge container image for Linux amd64 and arm64. It serves a games folder over UDPFS, read-only, as a non-root user.</p>
+
+<div class="callout warn"><div class="h">The image is published with releases</div>
+<code>ghcr.io/nathanneurotic/ps2-servers-edge</code> is built and pushed only when a version is released. It was added after v0.9.9, so the first image arrives with the next release. Until then, build it yourself with the command at the end of this section.
+</div>
+
+<pre><code>docker run -d --name ps2-edge --restart unless-stopped --network host \
+  --mount type=bind,src=/path/to/games,dst=/games,readonly \
+  ghcr.io/nathanneurotic/ps2-servers-edge:latest</code></pre>
+<ul>
+  <li><b>Use host networking.</b> The PS2 finds the server by broadcast on UDP 62966, and the image uses UDP 62967 for data. Keep both free on the host and allowed on the LAN firewall.</li>
+  <li><b>Docker Desktop on Windows and macOS</b> runs containers inside a virtual machine, so the PS2's broadcast is unlikely to reach it. Use the Desktop app on those systems.</li>
+  <li><b>Saves:</b> the image refuses writes by default. To allow them, add <code>-e RO=0</code>, remove <code>readonly</code> from the mount, and add <code>--user UID:GID</code> for an account that can write to the folder (on Unraid shares, usually <code>--user 99:100</code>).</li>
+  <li><b>Other servers:</b> put another command after the image name, such as <code>smb</code> or <code>udpbd --image /games/ps2.img</code>. Run one container per server.</li>
+  <li><b>Unraid:</b> in Docker &rarr; Add Container, set Repository to the image above, Network Type to Host, and map your games share read-only to <code>/games</code>.</li>
+  <li>The image serves ISO, CSO and ZSO. It does not serve CHD.</li>
+</ul>
+<p>Build it from the repository folder:</p>
+<pre><code>docker build -f packaging/docker/Dockerfile.edge -t ps2servers-edge:local .</code></pre>
+<p>The image is built and started in CI. It has not been tested by us on Unraid or against a real PS2. More detail: <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/packaging/docker/README.md">packaging/docker/README.md</a>.</p>
+
+<h2 id="services">6. Running as a service</h2>
+<ul>
+  <li><b>OpenWrt:</b> see <a href="openwrt.html">OpenWrt Router Setup</a>.</li>
+  <li><b>systemd:</b> unit and settings files are in <a href="https://github.com/NathanNeurotic/PS2-Servers/tree/main/packaging/systemd"><code>packaging/systemd/</code></a>.</li>
+</ul>
+
+<h2 id="next-steps">7. More</h2>
 <div class="cards">
   <article class="card">
     <h3><a href="edge-builds.html">Which Build Do I Need? &rarr;</a></h3>
-    <p>Use the 30-second <code>uname -m</code> test to select the exact binary asset for your router, Raspberry Pi, or NAS architecture.</p>
-  </article>
-  <article class="card">
-    <h3><a href="openwrt.html">OpenWrt Router Setup &rarr;</a></h3>
-    <p>Deploy Edge onto your home router with official <code>.ipk</code> packages, external USB drive mounting, and procd service autostart.</p>
+    <p>Match <code>uname -m</code> to the right download.</p>
   </article>
   <article class="card">
     <h3><a href="edge-manual.html">Edge Operator Manual &rarr;</a></h3>
-    <p>Complete CLI reference of all flags, configuration contracts, UCI schemas, and daemon options.</p>
+    <p>Every command and flag.</p>
+  </article>
+  <article class="card">
+    <h3><a href="router-status.html">Router &amp; Server Status &rarr;</a></h3>
+    <p>How a launcher can ask an Edge box whether it is ready.</p>
   </article>
 </div>
-
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:

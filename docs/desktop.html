@@ -1,0 +1,177 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desktop App · PS2 Servers Docs</title>
+<meta name="description" content="The PS2 Servers Desktop window: server pages, game library, RetroAchievements, updates and where settings are saved.">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<meta property="og:site_name" content="PS2 Servers Docs">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://nathanneurotic.github.io/PS2-Servers/assets/ps2servers-banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://nathanneurotic.github.io/PS2-Servers/assets/ps2servers-banner.png">
+<link rel="stylesheet" href="assets/style.css">
+</head><body data-base="">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Menu">☰</button>
+  <a class="brand" href="index.html">
+    <span class="psbtns"><i class="tri">&#9651;</i><i class="cir">&#9711;</i><i class="cro">&#10005;</i><i class="squ">&#9633;</i></span>
+    PS2 Servers <small>DOCS</small></a>
+  <div class="topbar-actions">
+    <a class="topbar-btn primary" href="releases.html" title="Downloads &amp; Releases"><span class="icon icon-releases"></span>Downloads</a>
+    <a class="topbar-btn" href="https://github.com/NathanNeurotic/PS2-Servers" target="_blank" rel="noopener" title="GitHub Repository"><span class="icon icon-github"></span>GitHub</a>
+  </div>
+  <div class="search">
+    <span class="ico"></span>
+    <input id="q" type="search" placeholder="Search servers, protocols, Edge, CLI…  ( / )" autocomplete="off">
+    <kbd>/</kbd>
+    <div id="results"></div>
+  </div>
+</header>
+<canvas id="ps2-orbs" class="ps2-orbs-canvas" aria-hidden="true"></canvas>
+<div class="layout">
+  <nav class="sidebar">
+    <div class="sidebar-brand-sub">PLAYSTATION 2 // SERVERS</div>
+    <a href="index.html"><span class="icon icon-home"></span>Home</a>
+
+    <h4>Start</h4>
+    <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html" class="active"><span class="icon icon-apps"></span>Desktop App</a>
+    <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
+    <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
+
+    <h4>Protocols</h4>
+    <a href="udpfs.html"><span class="icon icon-netboot"></span>UDPFS Server</a>
+    <a href="smb.html"><span class="icon icon-smb"></span>SMB (v1 / v2 / v3)</a>
+    <a href="nfs.html"><span class="icon icon-server"></span>NFS Server</a>
+    <a href="udpbd.html"><span class="icon icon-hdd"></span>UDPBD Server</a>
+    <a href="http.html"><span class="icon icon-http"></span>HTTP Game Streaming</a>
+
+    <h4>Edge &amp; Headless</h4>
+    <a href="edge.html"><span class="icon icon-router"></span>Edge Overview &amp; Web UI</a>
+    <a href="edge-builds.html"><span class="icon icon-cpu"></span>Which Build Do I Need?</a>
+    <a href="edge-manual.html"><span class="icon icon-book"></span>Edge Operator Manual</a>
+    <a href="openwrt.html"><span class="icon icon-router"></span>OpenWrt Router Setup</a>
+    <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
+
+    <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
+    <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
+    <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
+    <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
+    <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
+
+    <h4>Reference</h4>
+    <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
+    <a href="https://nathanneurotic.github.io/RiptOPL/"><span class="icon icon-play"></span>RiptOPL Docs ↗</a>
+    <a href="https://nathanneurotic.github.io/POPSLoader/"><span class="icon icon-book"></span>POPStarter Docs ↗</a>
+  </nav>
+  <main class="content">
+<h1>Desktop App</h1>
+<p class="lead">Desktop is the windowed PS2 Servers app for Windows, macOS and Linux. This page walks through the window and its settings. To get a first game running, follow <a href="getting-started.html">Getting Started</a>.</p>
+
+<h2 id="window">1. The window</h2>
+<ul>
+  <li><b>Side panel (left).</b> One entry per page: <b>SMBv1</b>, <b>SMBv2</b>, <b>SMBv3</b>, <b>UDPFS</b>, <b>HTTP</b>, <b>NFS</b>, <b>UDPBD</b>, <b>RetroAchievements</b>, <b>LIBRARY</b>, <b>TERMINAL</b>, <b>SESSIONS</b> and <b>ABOUT</b>. A <b>DIRECT</b> page appears while the direct-cable helper is on.</li>
+  <li><b>LAN IP box.</b> Lists this PC's addresses. Pick the one on the same network as the PS2; that is the address to type into the loader. It is a hint for setup and does not change where servers listen.</li>
+  <li><b>Stop all</b>, <b>Restart</b> and <b>Quit</b> are always visible.</li>
+  <li><b>Allow through firewall</b> and <b>Remove PS2 Servers firewall rules</b> (Windows) add or remove only rules named <code>PS2 Servers - ...</code>.</li>
+</ul>
+<div class="callout info"><div class="h">Older versions</div>
+Releases up to v0.9.9 show the same pages as a row of tabs along the top instead of a side panel. Everything else on this page applies to both.
+</div>
+
+<h2 id="server-pages">2. Server pages</h2>
+<p>Each server has its own page with the same basic controls:</p>
+<ol>
+  <li>Choose the <b>games folder</b> (the folder that holds <code>DVD/</code> and <code>CD/</code>). UDPBD takes one disk image, raw drive or virtual exFAT folder instead.</li>
+  <li>Click <b>Check access</b> to confirm the app can read it. The check changes nothing on the drive.</li>
+  <li>Click <b>Start</b>. The page shows the address, port and share name to enter on the console.</li>
+</ol>
+<p>Protocol details are on each guide: <a href="udpfs.html">UDPFS</a>, <a href="smb.html">SMB</a>, <a href="http.html">HTTP</a>, <a href="nfs.html">NFS</a>, <a href="udpbd.html">UDPBD</a>.</p>
+
+<h2 id="library">3. LIBRARY</h2>
+<p>An optional, searchable list of your PS2 games. It is separate from serving: it does not change any server page and no server has to be running.</p>
+<ul>
+  <li><b>Scan CD/DVD</b> indexes a games folder, and optionally <b>Import images</b> (existing files are never overwritten).</li>
+  <li><b>Inspect disc IDs</b> reads each game's disc ID from the image and flags mismatches.</li>
+  <li><b>Repair ART</b> converts cover art to the 8-bit PNG format OPL themes expect, without deleting the originals.</li>
+  <li><b>Download missing art</b> is off until you paste a web address template of your own and confirm a preview. There is no built-in source.</li>
+</ul>
+<p>More: <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/LIBRARY-INDEXING.md">library indexing and inspection</a>.</p>
+
+<h2 id="retroachievements">4. RetroAchievements (experimental)</h2>
+<p>Runs the achievement engine for a real PS2 using an achievement-enabled loader. It is softcore only, and an ordinary OPL build cannot use it.</p>
+<ol>
+  <li>Use an achievement-enabled loader on the console: <a href="https://github.com/hacan359/xerabora">xeRAbora</a>, <a href="https://github.com/Rian6/caduceus-opl">Caduceus OPL</a>, or a RiptOPL RetroAchievements build.</li>
+  <li>Open the <b>RetroAchievements</b> page and choose <b>xeRAbora</b> or <b>Caduceus</b> to match the loader.</li>
+  <li>Click Start, then <b>Open achievement account (shared engine)</b> and sign in on the page that opens. That page is reachable from this PC only.</li>
+  <li>On the console, enter the PC's LAN IP, test the connection, and run the loader's game-support check before launching a game.</li>
+</ol>
+<p>The engine listens on UDP 18194, and only one achievement program can use that port at a time. Serve the game itself with any of the server pages as usual.</p>
+<h3 id="network-gamepad">Network gamepad</h3>
+<p>The account page has a <b>PAD</b> tab (from xeRAbora 2.3.0). Buttons pressed there, with the mouse, keyboard or a gamepad the browser can see, are pressed on the console's controller port 1. The console's loader must have its own network gamepad switch turned on: xeRAbora's OPL fork 2.3.0 or later, or a RiptOPL RetroAchievements build with <b>RA network gamepad (experimental)</b>. It is off by default on the console, has no rumble, and has not yet been tested with a real PS2.</p>
+<p>More: <a href="https://github.com/NathanNeurotic/PS2-Servers/blob/main/docs/RETROACHIEVEMENTS.md">RetroAchievements guide</a>.</p>
+
+<h2 id="terminal-sessions">5. TERMINAL and SESSIONS</h2>
+<ul>
+  <li><b>TERMINAL</b> shows the live log of every running server. Look here first when something fails.</li>
+  <li><b>SESSIONS</b> shows one row per console once you turn on <b>Session summary</b> in a server's advanced settings. A row appears when that console goes quiet for a minute or the server stops.</li>
+</ul>
+
+<h2 id="about">6. ABOUT</h2>
+<ul>
+  <li><b>Check for updates</b>: see <a href="#updating">Updating</a>.</li>
+  <li><b>PS2 setup guide…</b> is a short walkthrough of network, share and console steps.</li>
+  <li><b>RiptOPL settings…</b> shows a server page's values as the exact lines RiptOPL reads from its config files, to type in on the console or copy across. It never includes a password.</li>
+  <li><b>Auto-start servers on launch</b> starts your saved servers when the app opens. It does not make the app start with the PC.</li>
+  <li><b>Close to tray</b> and <b>Minimize to tray</b>: Windows has a tray icon, Linux tray support is experimental, and macOS has none.</li>
+  <li><b>Reset all settings…</b></li>
+</ul>
+
+<h2 id="direct-cable">7. PS2 plugged straight into the PC</h2>
+<p>With one cable between the PS2 and the PC and no router, turn on <b>PS2 is plugged directly into this PC</b>. The helper sets a temporary address on that network port and hands the console an address. It needs administrator (or root) rights. Use the values shown on the <b>DIRECT</b> page, and do not turn it on for a port that is connected to a router.</p>
+<p>Turn it off again before removing the app so it can put the network port back as it was. Linux and macOS support is experimental.</p>
+
+<h2 id="updating">8. Updating</h2>
+<p>ABOUT &rarr; <b>Check for updates</b> asks GitHub for the latest stable release (never a pre-release), downloads the file that matches your build, and installs it only if its SHA-256 matches the published checksum. The app closes, the new files are copied over the old ones, and the app opens again. Your settings and the portable <code>data</code> folder are left alone.</p>
+<ul>
+  <li>If the program folder is read-only (for example under Program Files), it says so and offers the releases page instead.</li>
+  <li>On macOS the whole <code>PS2Servers.app</code> is replaced, so do not keep your own files inside it.</li>
+  <li>Running from source, update with <code>git pull</code>.</li>
+</ul>
+
+<h2 id="settings">9. Where settings are saved</h2>
+<p>Settings are saved per user in <code>launcher.json</code>:</p>
+<table>
+  <thead><tr><th>System</th><th>Folder</th></tr></thead>
+  <tbody>
+    <tr><td>Windows</td><td><code>%APPDATA%/PS2-Servers/</code></td></tr>
+    <tr><td>Linux</td><td><code>$XDG_CONFIG_HOME/ps2-servers/</code> or <code>~/.config/ps2-servers/</code></td></tr>
+    <tr><td>macOS</td><td><code>~/Library/Application Support/PS2-Servers/</code></td></tr>
+  </tbody>
+</table>
+<p>A <b>portable</b> build keeps settings, library data and the RetroAchievements profile in a <code>data</code> folder next to the program instead. If that folder cannot be written, it falls back to the per-user folder above, so keep the portable folder writable.</p>
+
+<h2 id="requirements">10. Requirements</h2>
+<ul>
+  <li><b>Windows:</b> the x64 download needs Windows 10 or 11. The x86 download also starts on Windows 7 SP1 (with its updates installed), 8 and 8.1.</li>
+  <li><b>macOS:</b> Apple Silicon and Intel downloads.</li>
+  <li><b>Linux:</b> x64 download. Running from source needs Python and Tkinter (<code>python3-tk</code> on Debian and Ubuntu).</li>
+  <li>The downloads include Python. See <a href="releases.html">Downloads</a> for file names.</li>
+</ul>
+</main>
+  <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
+</div>
+<footer>
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
+  In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
+  See <a href="credits.html">Credits &amp; Sources</a>.</p>
+  <p class="prov-inline">Sister documentation projects:
+  <a href="https://nathanneurotic.github.io/RiptOPL/">RiptOPL Docs</a> &middot;
+  <a href="https://nathanneurotic.github.io/POPSLoader/">POPStarter Docs</a>.</p>
+</footer>
+<script src="assets/app.js"></script>
+</body></html>

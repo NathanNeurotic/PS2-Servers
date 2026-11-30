@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PS2 Servers Documentation · Desktop, Core &amp; Edge LAN Servers</title>
-<meta name="description" content="Official documentation for PS2 Servers: Desktop Tkinter GUI, Core terminal server, and Edge native Go server for PlayStation 2 network game loading.">
+<title>PS2 Servers Documentation</title>
+<meta name="description" content="PS2 Servers runs UDPFS, SMB, HTTP, NFS and UDPBD game servers for PlayStation 2 homebrew, on a PC, a router or NAS, or an Android phone.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -35,7 +35,8 @@
 
     <h4>Start</h4>
     <a href="getting-started.html"><span class="icon icon-start"></span>Getting Started</a>
-    <a href="editions.html"><span class="icon icon-server"></span>Editions (Desktop/Core/Edge)</a>
+    <a href="editions.html"><span class="icon icon-server"></span>Editions</a>
+    <a href="desktop.html"><span class="icon icon-apps"></span>Desktop App</a>
     <a href="android.html"><span class="icon icon-usb"></span>Android &amp; Mobile Data</a>
     <a href="releases.html"><span class="icon icon-releases"></span>Downloads &amp; Releases</a>
 
@@ -54,12 +55,13 @@
     <a href="router-status.html"><span class="icon icon-settings"></span>Router &amp; Server Status</a>
 
     <h4>Operations &amp; Guides</h4>
+    <a href="troubleshooting.html"><span class="icon icon-troubleshoot"></span>Troubleshooting</a>
+    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="cli.html"><span class="icon icon-terminal"></span>Core CLI Reference</a>
     <a href="compression.html"><span class="icon icon-zso"></span>Compressed Disc Formats</a>
     <a href="protocol-compatibility.html"><span class="icon icon-fork-gaps"></span>Protocol Compatibility</a>
-    <a href="udpfs-diagnostics.html"><span class="icon icon-troubleshoot"></span>UDPFS Diagnostics</a>
     <a href="antivirus.html"><span class="icon icon-shield"></span>Antivirus &amp; Trust</a>
-    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>Planned NBD &amp; ps2client</a>
+    <a href="nbd-ps2client.html"><span class="icon icon-nbd"></span>NBD &amp; ps2client (not implemented)</a>
 
     <h4>Reference</h4>
     <a href="credits.html"><span class="icon icon-credits"></span>Credits &amp; Sources</a>
@@ -72,165 +74,162 @@
 <h1>PS2 Servers <span class="g">Documentation</span></h1>
 <div class="sys-strip">
   <div class="sys-strip-row">
-    <span class="sys-pill">DESKTOP GUI</span>
-    <span class="sys-pill">CORE HEADLESS</span>
-    <span class="sys-pill">EDGE GO SERVER</span>
-    <span class="sys-pill">ANDROID APK (5.0+)</span>
-    <span class="sys-pill">UDPFS · SMBV1/2/3 · UDPBD · HTTP</span>
+    <span class="sys-pill">DESKTOP</span>
+    <span class="sys-pill">CORE (TERMINAL)</span>
+    <span class="sys-pill">EDGE (ROUTERS, NAS, DOCKER)</span>
+    <span class="sys-pill">ANDROID 5.0+</span>
   </div>
   <div class="sys-strip-row">
-    <span class="sys-pill">OPENWRT &amp; ROUTERS</span>
-    <span class="sys-pill">AUTO MODULO &amp; STANDARD</span>
-    <span class="sys-pill">ON-THE-FLY DECOMPRESSION</span>
+    <span class="sys-pill">UDPFS · SMBV1/2/3 · HTTP · NFS · UDPBD</span>
+    <span class="sys-pill">CHD · CSO · ZSO</span>
   </div>
 </div>
 <div class="btn-row">
-  <a class="btn" href="getting-started.html"><span class="icon icon-start"></span>Launch your first game</a>
-  <a class="btn ghost" href="#servers"><span class="icon icon-server"></span>Explore server modes</a>
+  <a class="btn" href="getting-started.html"><span class="icon icon-start"></span>Getting started</a>
+  <a class="btn ghost" href="releases.html"><span class="icon icon-releases"></span>Downloads</a>
 </div>
 </div>
 
-<div class="callout warn"><div class="h">First Time Connecting a PS2?</div>
-Choose the <a href="getting-started.html#choose-server"><b>matching protocol and PC path</b></a> before starting: <b>UDPFS/SMB/HTTP</b> serve game-library folders, while <b>UDPBD</b> serves <b>one block-image file</b>. They are not interchangeable. If your console says <code>mass0:</code> or "cannot open folder", read the <a href="udpbd.html#troubleshooting">UDPBD troubleshooting guide</a>.
+<div class="callout warn"><div class="h">First time connecting a PS2?</div>
+Choose the <a href="getting-started.html#choose-server"><b>matching protocol and PC path</b></a> before starting: <b>UDPFS, SMB, HTTP and NFS</b> serve a games folder, while <b>UDPBD</b> serves <b>one block device</b>. They are not interchangeable. If your console says <code>mass0:</code> or "cannot open folder", read the <a href="udpbd.html#troubleshooting">UDPBD troubleshooting guide</a>.
 </div>
 
 <div class="callout info"><div class="h">About PS2 Servers</div>
-<b>PS2 Servers</b> provides dedicated, lightweight game and file servers for network-capable PlayStation 2 homebrew (including <b>Open PS2 Loader (OPL)</b>, <b>RiptOPL</b>, <b>Neutrino</b>, and <b>NHDDL</b>). It is delivered in three deployment editions:
-<b>Desktop</b> provides a simple click-and-go graphical launcher; <b>Core</b> runs the identical Python servers headlessly from any terminal, script, or container; and <b>Edge</b> is a high-speed, statically linked Go implementation designed for home routers (OpenWrt), Raspberry Pi, NAS appliances, and minimal Linux setups.
-For the PS2 console loader side, see the companion <a href="https://nathanneurotic.github.io/RiptOPL/"><b>RiptOPL Documentation</b></a>.
+<b>PS2 Servers</b> runs the game and file servers that network-capable PlayStation 2 homebrew connects to, such as <b>Open PS2 Loader (OPL)</b>, <b>RiptOPL</b>, <b>Neutrino</b>, <b>NHDDL</b> and <b>Launchstation</b>. It comes in four shapes:
+<b>Desktop</b> is a windowed app for Windows, macOS and Linux; <b>Core</b> runs the same servers from a terminal; <b>Edge</b> is a small separate program for routers, Raspberry Pi, NAS boxes and Docker; and <b>Android</b> runs the servers on a phone or tablet.
+For the PS2 side, see the <a href="https://nathanneurotic.github.io/RiptOPL/"><b>RiptOPL documentation</b></a>.
 </div>
 
 <div class="callout info callout-luna">
-  <div class="h">Sister Project: RiptOPL &amp; POPStarter Documentation</div>
+  <div class="h">Sister projects: RiptOPL and POPSLoader</div>
   <div class="callout-luna-wrap">
     <div class="callout-luna-body">
-      Looking for console-side loader guides, theme configuration, controller pairing, Neutrino launch arguments, or POPSTARTER VCD setups?
-      Visit the comprehensive <a href="https://nathanneurotic.github.io/RiptOPL/"><b>RiptOPL Docs</b></a> and the <a href="https://nathanneurotic.github.io/POPSLoader/"><b>POPStarter Docs</b></a> for complete client-side walkthroughs.
+      Looking for loader setup, themes, controllers, Neutrino options or PS1 games on the console?
+      See the <a href="https://nathanneurotic.github.io/RiptOPL/"><b>RiptOPL docs</b></a> and the <a href="https://nathanneurotic.github.io/POPSLoader/"><b>POPSLoader docs</b></a>.
     </div>
   </div>
 </div>
 
-<h2 id="servers">Seven Server Modes</h2>
-<p class="section-intro">Choose the protocol supported by your PS2 loader. A server cannot add a protocol to a client that does not implement it.</p>
+<h2 id="servers">Seven server modes</h2>
+<p class="section-intro">Choose the protocol your PS2 loader supports. A server cannot add a protocol to a loader that does not have it.</p>
 
 <div class="cards">
   <article class="card">
     <h3><span class="icon icon-netboot"></span> UDPFS</h3>
-    <p><b>Port:</b> UDP 62966 (<code>0xF5F6</code>) + dynamic or pinned data port</p>
-    <p>High-speed modern file and disc-image streaming over UDP. Features automatic Standard/Modulo mode negotiation per client, multi-client concurrency, and optional on-the-fly decompression of CHD, CSO, and ZSO images. Works seamlessly with NHDDL, Neutrino, and RiptOPL.</p>
-    <p><a href="udpfs.html">Explore UDPFS setup &rarr;</a></p>
+    <p><b>Port:</b> UDP 62966 (<code>0xF5F6</code>) plus a data port</p>
+    <p>A games folder over UDP for NHDDL, Neutrino and RiptOPL. Handles the Standard and Modulo variants of the protocol automatically, serves several consoles at once, and can present CHD, CSO and ZSO games as plain <code>.iso</code> files.</p>
+    <p><a href="udpfs.html">UDPFS setup &rarr;</a></p>
   </article>
 
   <article class="card">
     <h3><span class="icon icon-smb"></span> SMBv1</h3>
-    <p><b>Port:</b> TCP 1025 (Desktop) &middot; TCP 1111 (Core / Edge)</p>
-    <p>Custom user-space guest file sharing for OPL and legacy SMBv1 clients. Implements the SMBv1 dialect directly in user space without requiring you to enable insecure Windows SMB1 features or expose port 445. Share name defaults to <code>games</code>.</p>
-    <p><a href="smb.html">Explore SMBv1 guide &rarr;</a></p>
+    <p><b>Port:</b> TCP 1025 (Desktop, Android) &middot; TCP 1111 (Core, Edge)</p>
+    <p>Guest file sharing for OPL and other SMBv1 loaders. It is its own small server on its own port, so you do not have to turn on Windows' old SMB1 feature. The share is called <code>games</code>.</p>
+    <p><a href="smb.html">SMBv1 guide &rarr;</a></p>
   </article>
 
   <article class="card">
     <h3><span class="icon icon-smb"></span> SMB2 / SMB3</h3>
     <p><b>Port:</b> TCP 1445</p>
-    <p>Authenticated modern SMB file sharing for newer loaders supporting SMB 2.0.2 through SMB 3.0.2. Run alongside or separately from SMBv1. Provides password protection, writable shares for Virtual Memory Cards (VMC), and optional port 445 admin capture.</p>
-    <p><a href="smb.html#smb2-smb3">Explore SMB2/3 configuration &rarr;</a></p>
+    <p>File sharing with a username and password for loaders that speak SMB 2.0.2 to 3.0.2, such as RiptOPL's SMB2/3 mode. An SMBv1-only loader cannot use it.</p>
+    <p><a href="smb.html#smb2-smb3">SMB2/3 setup &rarr;</a></p>
   </article>
 
   <article class="card">
     <h3><span class="icon icon-hdd"></span> UDPBD</h3>
     <p><b>Port:</b> UDP 48573 (<code>0xBDBD</code>)</p>
-    <p>Serves one disk image as a raw UDP block device. Discovered automatically via broadcast packets. Designed for loaders with built-in UDPBD block drivers, providing low overhead and direct sector access.</p>
-    <p><a href="udpbd.html">Explore UDPBD mode &rarr;</a></p>
+    <p>One disk image, raw drive or virtual exFAT folder presented to the PS2 as a block device. The console finds it by broadcast; there is no share name or login.</p>
+    <p><a href="udpbd.html">UDPBD setup &rarr;</a></p>
   </article>
 
   <article class="card">
-    <h3><span class="icon icon-http"></span> HTTP Game Streaming</h3>
-    <p><b>Port:</b> TCP 1100 (explicit)</p>
-    <p>Experimental game streaming for compatible <a href="https://github.com/Docmine17/Open-PS2-Loader-HTTP">OPL HTTP</a> loaders (<a href="https://github.com/Docmine17">Docmine17</a> and <a href="https://github.com/NathanNeurotic/RiptOPL">RiptOPL</a>). Automatically generates <code>games.csv</code> and serves disc images via HTTP Range requests. Supports server-side CHD/CSO decoding and raw ZSO streaming.</p>
-    <p><a href="http.html">Explore HTTP streaming &rarr;</a></p>
+    <h3><span class="icon icon-http"></span> HTTP</h3>
+    <p><b>Port:</b> TCP 1100 (set it on the console too)</p>
+    <p>Experimental, read-only game serving for <a href="https://github.com/Docmine17/Open-PS2-Loader-HTTP">Docmine17's OPL-HTTP</a> and for RiptOPL's HTTP mode. The server writes the game list itself.</p>
+    <p><a href="http.html">HTTP setup &rarr;</a></p>
   </article>
 
   <article class="card">
     <h3><span class="icon icon-server"></span> NFS</h3>
     <p><b>Port:</b> TCP 2049 (fixed)</p>
-    <p>Experimental NFS version 4.0 game folder for the PS2 clients built on Ronnie Sahlberg's unfs4: RiptOPL's NFS protocol, Neutrino's NFS mode and Launchstation's <code>nfs:</code> driver. Export <code>/</code>, no login, read-only unless <b>Allow writes</b> is on. Desktop and Core only. Not yet tested on a real PS2.</p>
-    <p><a href="nfs.html">Explore NFS setup &rarr;</a></p>
+    <p>Experimental NFS 4.0 games folder for the PS2 clients built on Ronnie Sahlberg's unfs4: RiptOPL's NFS protocol, Neutrino's NFS mode and Launchstation's <code>nfs:</code> driver. No login; read-only unless <b>Allow writes</b> is on. In Desktop, Core and Android. Not yet tested on a real PS2.</p>
+    <p><a href="nfs.html">NFS setup &rarr;</a></p>
   </article>
 
   <article class="card">
-    <h3><span class="icon icon-router"></span> Edge &amp; Web UI</h3>
-    <p><b>Port:</b> UDP 62966 / TCP 1111 / TCP 8082 (Web UI)</p>
-    <p>High-performance native Go binary compiled for OpenWrt routers, Raspberry Pi, ARM NAS, and minimal Linux appliances. Includes an embedded responsive Web GUI for LAN monitoring and service management with sub-32MB memory footprint.</p>
-    <p><a href="edge.html">Explore Edge &amp; Web UI &rarr;</a></p>
+    <h3><span class="icon icon-play"></span> RetroAchievements</h3>
+    <p><b>Port:</b> 18194</p>
+    <p>Desktop only, experimental. Runs the achievement engine for an achievement-enabled loader (xeRAbora or Caduceus mode), alongside whichever server the game loads from.</p>
+    <p><a href="desktop.html#retroachievements">RetroAchievements &rarr;</a></p>
   </article>
 </div>
 
-<h2 id="editions">Four Deployment Shapes</h2>
-<p>Whether you want a desktop window, a scriptable terminal command, a lightweight router daemon, or an Android phone or tablet serving over Wi-Fi or tethering, PS2 Servers has an edition built for your workflow.</p>
+<h2 id="editions">Four shapes</h2>
 
 <div class="cards">
   <article class="card">
-    <h3>PS2 Servers Desktop</h3>
-    <p><b>Target:</b> Windows, macOS, Linux workstations</p>
-    <p>The full graphical application featuring seven server cards, integrated Windows Firewall management, live LAN IP selector, automated dependency checks, and persistent configuration saving. Runs self-contained with no Python installation required.</p>
-    <p><a href="editions.html#desktop">Desktop documentation &rarr;</a></p>
+    <h3>Desktop</h3>
+    <p><b>For:</b> Windows, macOS and Linux PCs</p>
+    <p>The windowed app: a page per server, a LAN IP selector, Windows Firewall buttons, a game library, RetroAchievements and built-in updates. Python is included.</p>
+    <p><a href="desktop.html">Desktop app guide &rarr;</a></p>
   </article>
 
   <article class="card">
-    <h3>PS2 Servers Core</h3>
-    <p><b>Target:</b> Terminal users, servers, Docker containers, systemd</p>
-    <p>Executes the identical Python servers without opening a GUI window. Perfect for headless PC servers, background cron jobs, and CI/CD testing. Accessed via <code>python ps2servers.py serve &lt;mode&gt;</code> or the packaged executable.</p>
-    <p><a href="cli.html">CLI command reference &rarr;</a></p>
+    <h3>Core</h3>
+    <p><b>For:</b> terminals, servers and services</p>
+    <p>The same Python servers without the window: <code>python ps2servers.py serve &lt;mode&gt;</code>, or the same command given to the packaged program.</p>
+    <p><a href="cli.html">Core CLI reference &rarr;</a></p>
   </article>
 
   <article class="card">
-    <h3>PS2 Servers Edge</h3>
-    <p><b>Target:</b> OpenWrt routers, Raspberry Pi, NAS, embedded SBCs</p>
-    <p>Statically linked Go binaries tailored for embedded hardware and routers. Consumes minimal memory, runs without Python, and offers an optional password-protected Web management dashboard. Available for MIPS, ARM, x86, and RISC-V.</p>
-    <p><a href="edge-builds.html">Edge architecture guide &rarr;</a></p>
+    <h3>Edge</h3>
+    <p><b>For:</b> OpenWrt routers, Raspberry Pi, NAS, Docker</p>
+    <p>A small Go program with no Python. Serves UDPFS, SMBv1 and UDPBD, with an optional password-protected web dashboard.</p>
+    <p><a href="edge.html">Edge overview &rarr;</a></p>
   </article>
 
   <article class="card">
-    <h3>PS2 Servers Android</h3>
-    <p><b>Target:</b> Android 5.0+ (API 21+) phones &amp; tablets</p>
-    <p>Pure-Kotlin Android app (<code>PS2Servers-android.apk</code>) serving all seven protocols over Wi-Fi, hotspot, or USB-Ethernet tethering with SAF folder picking, wake/Wi-Fi locks, and Mobile Data internet sharing for PS2 online play.</p>
-    <p><a href="android.html">Android &amp; Mobile Data guide &rarr;</a></p>
+    <h3>Android</h3>
+    <p><b>For:</b> Android 5.0+ phones and tablets</p>
+    <p><code>PS2Servers-android.apk</code> serves over Wi-Fi, a hotspot or USB-Ethernet tethering, and can help share mobile data with the PS2.</p>
+    <p><a href="android.html">Android guide &rarr;</a></p>
   </article>
 </div>
+<p><a href="editions.html">Compare the four side by side &rarr;</a></p>
 
-<h2 id="key-features">What PS2 Servers Solves</h2>
+<h2 id="key-features">What it gives you</h2>
 <ul class="checklist">
-  <li><b>No Windows SMB1 security risks</b> — serves SMBv1 via a standalone user-space server on custom ports (1025/1111). Windows File Sharing and SMB1 features remain completely disabled.</li>
-  <li><b>Automatic Modulo &amp; Standard UDPFS</b> — dynamically detects whether your loader uses the standard or Modulo UDPFS dialect and responds appropriately, eliminating connection deadlocks.</li>
-  <li><b>On-the-fly decompression</b> — transparently streams compressed CHD, CSO, and ZSO images to the PS2 as standard disc images, saving hundreds of gigabytes of PC storage.</li>
-  <li><b>Router &amp; NAS native deployment</b> — run your server 24/7 on an OpenWrt router or Raspberry Pi directly beside your console with zero PC required.</li>
-  <li><b>Comprehensive diagnostic observability</b> — Core and Edge provide structured handoff logs, ARP status probing, and out-of-sequence packet diagnostics to pinpoint network stalls instantly.</li>
+  <li><b>SMBv1 without Windows SMB1</b>: the SMBv1 server is its own program on its own port (1025 or 1111). It does not turn Windows' SMB1 feature on or change Windows File Sharing.</li>
+  <li><b>UDPFS for both client generations</b>: Standard and Modulo loaders are recognised per console, including when one loader hands over to another during game launch.</li>
+  <li><b>Compressed games</b>: CHD, CSO and ZSO images can be served as plain <code>.iso</code> files, depending on the protocol and edition. See <a href="compression.html">Compressed Disc Formats</a>.</li>
+  <li><b>No PC needed</b>: Edge runs on a router, Raspberry Pi or NAS, and the Android app runs on a phone.</li>
+  <li><b>Plain answers when something stops</b>: opt-in session summaries and, in Core's UDPFS server, a check that says whether a silent console is still on the network.</li>
 </ul>
 
-<h2 id="quick-links">Next Steps</h2>
+<h2 id="quick-links">Next steps</h2>
 <div class="cards">
   <article class="card">
-    <h3><a href="getting-started.html">Getting Started Guide &rarr;</a></h3>
-    <p>Connect your PS2 to your PC or network, configure static IPs, and launch your first game over Ethernet in under 10 minutes.</p>
+    <h3><a href="getting-started.html">Getting Started &rarr;</a></h3>
+    <p>Connect the PS2, pick a protocol, start a server and list your games.</p>
   </article>
   <article class="card">
-    <h3><a href="releases.html">Downloads &amp; Packages &rarr;</a></h3>
-    <p>Find the right package for your OS (Windows portable zip, Linux AppImage/tar.gz, macOS arm64/x64, Android APK, Edge architectures).</p>
+    <h3><a href="releases.html">Downloads &rarr;</a></h3>
+    <p>Which file to download for Windows, Linux, macOS, Android, routers and Docker, and how to update.</p>
   </article>
   <article class="card">
-    <h3><a href="udpfs-diagnostics.html">UDPFS Diagnostics &rarr;</a></h3>
-    <p>Games list but fail to launch? Check bind addresses, interface selection, and the 45-second inactivity timeout guide.</p>
+    <h3><a href="troubleshooting.html">Troubleshooting &rarr;</a></h3>
+    <p>Empty game list, games that list but do not start, ports in use, firewall and antivirus.</p>
   </article>
   <article class="card">
-    <h3><a href="antivirus.html">Antivirus Transparency &rarr;</a></h3>
-    <p>Learn why unsigned network executables get flagged by heuristic scanners and how to verify checksums and attestations.</p>
+    <h3><a href="antivirus.html">Antivirus &amp; Trust &rarr;</a></h3>
+    <p>Why unsigned builds get flagged and how to check a download.</p>
   </article>
 </div>
-
 </main>
   <aside class="toc"><div class="toc-h">On this page</div><nav id="toc-nav"></nav></aside>
 </div>
 <footer>
-  <p><b>PS2 Servers Documentation</b> &mdash; Desktop GUI, Core CLI and Edge headless network servers for PlayStation 2 homebrew.
+  <p><b>PS2 Servers Documentation</b> &mdash; Desktop, Core, Edge and Android network servers for PlayStation 2 homebrew.
   In collaboration with <a href="https://github.com/FatBaldDad/PS2-EtherDrive">PS2-EtherDrive</a>.
   See <a href="credits.html">Credits &amp; Sources</a>.</p>
   <p class="prov-inline">Sister documentation projects:
