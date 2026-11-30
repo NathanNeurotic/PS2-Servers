@@ -1,14 +1,30 @@
 # syntax=docker/dockerfile:1
-FROM golang:1.23-alpine AS build
-ARG VERSION=container
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
 WORKDIR /src
 COPY native/ps2servers-edge/ ./
-RUN CGO_ENABLED=0 go test ./... && \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
-      -o /out/ps2servers-edge ./cmd/ps2servers-edge
+RUN CGO_ENABLED=0 go test ./...
+
+ARG TARGETOS
+ARG TARGETARCH
+ARG TARGETVARIANT
+ARG VERSION=container
+RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+      -o /out/ps2servers-edge ./cmd/ps2servers-edge && \
+    mkdir -p /out/licenses && \
+    cp "$(go env GOROOT)/LICENSE" /out/licenses/Go-LICENSE && \
+    cp "$(go list -m -f '{{.Dir}}' golang.org/x/net)/LICENSE" /out/licenses/x-net-LICENSE && \
+    cp "$(go list -m -f '{{.Dir}}' golang.org/x/sys)/LICENSE" /out/licenses/x-sys-LICENSE
 
 FROM scratch
+ARG VERSION=container
+LABEL org.opencontainers.image.source="https://github.com/NathanNeurotic/PS2-Servers" \
+      org.opencontainers.image.description="PS2 Servers Edge UDPFS server for Linux" \
+      org.opencontainers.image.licenses="AFL-3.0" \
+      org.opencontainers.image.version="$VERSION"
 COPY --from=build /out/ps2servers-edge /usr/local/bin/ps2servers-edge
+COPY --from=build /out/licenses/ /licenses/
+COPY LICENSE NOTICE.md THIRD_PARTY_NOTICES.md /licenses/
 USER 65532:65532
 ENV FSROOT=/games \
     BIND=0.0.0.0 \

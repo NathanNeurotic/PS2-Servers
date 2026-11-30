@@ -172,6 +172,9 @@ OS reports `armv7l` and needs the armv7 build even though the hardware is
 architecture reported by the NAS shell and keep the game share mounted before
 the service starts.
 
+For a Linux Docker host, including Unraid, see the
+[Edge container setup](../packaging/docker/README.md).
+
 ## Compression matrix
 
 | Format | Desktop/Core | Edge generic static builds | Edge source build with `-tags chd` |

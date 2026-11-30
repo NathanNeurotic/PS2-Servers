@@ -1,0 +1,7 @@
+**
+!native/
+!native/ps2servers-edge/
+!native/ps2servers-edge/**
+!LICENSE
+!NOTICE.md
+!THIRD_PARTY_NOTICES.md
