@@ -1,6 +1,6 @@
 # PS2-Servers RetroAchievements feature parity
 
-**FACT — PS2-Servers source pin:** `3528178dbc97bad701ee04e7d03f6ccb4a84083f` (2026-11-29). **FACT — NOT PS2 tested** at this pin.
+**FACT — PS2-Servers source pin:** `3528178dbc97bad701ee04e7d03f6ccb4a84083f` (2026-11-29). **FACT — NOT PS2 tested** at this pin. **FACT — RA22 alone is evidenced at the later commit `8aabfc28c66243173ae5af3023992978825b9926` (2026-11-29), as its row links show; it is NOT PS2 tested either.**
 
 **FACT — Scope:** host behavior and identified console protocol boundaries. The current host retains a managed engine by default and provides an explicit owned preview. The dated matrices preserve the original artifact and fixture identities.
 
