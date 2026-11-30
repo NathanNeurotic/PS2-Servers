@@ -112,10 +112,10 @@
                     </div>
                     <div class="form-group">
                         <label>Protocol Mode</label>
-                        <select name="protocol_mode">
-                            <option value="Auto">Auto</option>
-                            <option value="Standard">Standard</option>
-                            <option value="Modulo">Modulo</option>
+                        <select name="protocol">
+                            <option value="auto">Auto</option>
+                            <option value="standard">Standard</option>
+                            <option value="modulo">Modulo</option>
                         </select>
                         <small class="help-text">Auto handles Standard and Modulo clients simultaneously. Pick one explicitly only if a console will not connect on Auto.</small>
                     </div>
@@ -177,7 +177,7 @@
                             </div>
                             <div class="form-group">
                                 <label>TX Delay (ms)</label>
-                                <input type="number" name="tx_delay_ms" placeholder="0">
+                                <input type="number" step="any" name="tx_delay_ms" placeholder="0">
                                 <small class="help-text">Inter-packet pacing delay in milliseconds. Raise if a slow link drops packets.</small>
                             </div>
                         </div>

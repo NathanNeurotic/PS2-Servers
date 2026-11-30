@@ -2754,7 +2754,11 @@ class LauncherApp:
             messagebox.showerror("Cannot start", str(e))
             return
 
-        self._append_log(key, "[launcher] starting: {}\n".format(" ".join(command)))
+        # The share password is on the command line; keep it out of the log,
+        # which people copy into support requests.
+        shown = ["***" if i and command[i - 1] == "--user" else part
+                 for i, part in enumerate(command)]
+        self._append_log(key, "[launcher] starting: {}\n".format(" ".join(shown)))
         if key.startswith("smb") and values.get("take_445") \
                 and str(values.get("port") or "").strip():
             self._append_log(

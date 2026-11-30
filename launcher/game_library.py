@@ -357,8 +357,10 @@ class Library:
                         image.seek(0x100000 + 16 * 2352 + 24 + 1)
                         valid = image.read(5) == b"CD001"
                     else:
-                        magic = {".chd": b"MComprHD", ".cso": b"CISO", ".zso": b"ZISO"}[suffix]
-                        valid = image.read(len(magic)) == magic
+                        # .zso has two magics: PCSX2's "ZISO" and OPL's "ZSO\0".
+                        magics = {".chd": (b"MComprHD",), ".cso": (b"CISO",),
+                                  ".zso": (b"ZISO", b"ZSO\x00")}[suffix]
+                        valid = image.read(len(magics[0])) in magics
                 if not valid:
                     raise ValueError("The downloaded/imported file is not a valid image of the selected type.")
             if source:
