@@ -21,6 +21,9 @@ UDP `62966`. The server uses UDP `62967` for data. Keep both ports available on
 the Docker host and permit them on the LAN firewall. Docker ignores `-p` flags
 in host network mode. Bridge networks can publish both UDP ports for unicast,
 but ordinary PS2 broadcast discovery needs a network path to the container.
+Docker Desktop on Windows and macOS runs containers inside a virtual machine,
+so broadcast discovery is unlikely to reach the server there; use the desktop
+app on those systems.
 
 `docker logs ps2-edge` shows the addresses and ports the server bound. The
 image's health check verifies that the binary runs. Use your PS2 to check that
@@ -35,7 +38,9 @@ clients.
 The image defaults to `RO=1`, which refuses every write. To let the console
 write saves and virtual memory cards, set `-e RO=0`, drop `readonly` from the
 mount, and add `--user UID:GID` for an account that can write to the games
-directory.
+directory. On Unraid shares that is usually `--user 99:100`.
+
+The image serves ISO, CSO and ZSO games. It does not serve CHD.
 
 The default command is `udpfs`. Put another Edge command after the image name
 to run it in place of UDPFS, for example `smb` (TCP `1111`) or
