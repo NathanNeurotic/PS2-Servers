@@ -28,7 +28,7 @@ Or transfer the APK to your phone and tap it to install (grant "Install unknown 
 
 Compression and block-device notes on Android:
 
-* **ISO, CSO, and ZSO:** supported natively. Transparent CSO/ZSO decompression to virtual `.iso` is enabled by default for UDPFS and HTTP, and optional for SMBv1.
+* **ISO, CSO, and ZSO:** supported natively. UDPFS serves CSO and ZSO as virtual `.iso` files. HTTP serves CSO as `.iso`, and ZSO too in the RiptOPL path-aware game list (the legacy flat list sends ZSO as it is). SMBv1 can serve CSO as `.iso` when its compression option is on; ZSO is sent as it is.
 * **CHD:** omitted from the Android APK; use Desktop or Core on a PC for `.chd` files.
 * **UDPBD:** defaults to **Virtual exFAT**, exposing your Games Folder directly over UDP `48573` without creating a separate disk image file, or switch to **Raw exFAT Disk Image** and pick an `.iso` or `.img` file via SAF or path.
 
