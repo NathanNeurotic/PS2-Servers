@@ -125,7 +125,10 @@ def aes_cmac(key, message):
     """AES-128-CMAC of `message`, 16 bytes. Native when possible."""
     native = _native_cmac()
     if native is not None:
-        return native(bytes(key), bytes(message))
+        try:
+            return native(bytes(key), bytes(message))
+        except OSError:
+            pass  # the OS library failed this once; the pure one below still signs
     return aes_cmac_pure(key, message)
 
 
