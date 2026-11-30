@@ -32,6 +32,7 @@ from udpfs_server import (
     Session,
     UDPRDMA_SVC_UDPFS,
     UDPFS_PORT,
+    UdpfsBindError,
     UdpfsServer,
     _duration_arg,
     _env_bool,
@@ -98,8 +99,7 @@ class AutoUdpfsServer(UdpfsServer):
     produces code that never executes on the shipped path, which has already
     happened once.
 
-    udpfs_server.py stays as it is on purpose: it is redistributed upstream code
-    (NOTICE.md) and a standalone entry point the README documents.
+    Both entry points share the base socket setup and file handlers.
     tests/test_server_override_contract.py pins the override set so adding a
     seventh is a deliberate, reviewed act.
     """
@@ -636,32 +636,7 @@ def main():
     if enable_compression and not LIBCHDR_AVAILABLE:
         print("Warning: libchdr is unavailable; CHD files stay unadvertised.")
 
-    if args.protocol_mode == PROFILE_MODULO:
-        server = UdpfsServer(
-            root_dir=args.root_dir,
-            block_device=args.block_device,
-            port=args.port,
-            bind_ip=bind_ip,
-            sector_size=args.sector_size,
-            read_only=args.read_only,
-            verbose=args.verbose,
-            enable_compression=enable_compression,
-            compression_cache_size=args.compression_cache_size,
-            peer_timeout=args.peer_timeout,
-            metrics=args.metrics,
-            metrics_period=args.metrics_period,
-            single_port=True,
-            modulo_compat=True,
-            data_port=data_port,
-            tx_delay_ms=args.tx_delay_ms,
-            max_transfer_bytes=args.max_transfer_bytes,
-            max_sessions=args.max_sessions,
-        )
-        _attach_session_stats(server, args)
-        server.run()
-        return
-
-    server = AutoUdpfsServer(
+    options = dict(
         root_dir=args.root_dir,
         block_device=args.block_device,
         port=args.port,
@@ -674,14 +649,20 @@ def main():
         peer_timeout=args.peer_timeout,
         metrics=args.metrics,
         metrics_period=args.metrics_period,
-        single_port=args.single_port,
         data_port=data_port,
         tx_delay_ms=args.tx_delay_ms,
         max_transfer_bytes=args.max_transfer_bytes,
         max_sessions=args.max_sessions,
-        protocol_mode=args.protocol_mode,
-        fallback_interval=args.compat_fallback,
     )
+    try:
+        if args.protocol_mode == PROFILE_MODULO:
+            server = UdpfsServer(**options, single_port=True, modulo_compat=True)
+        else:
+            server = AutoUdpfsServer(
+                **options, single_port=args.single_port, protocol_mode=args.protocol_mode,
+                fallback_interval=args.compat_fallback)
+    except UdpfsBindError as exc:
+        raise SystemExit(str(exc)) from None
     _attach_session_stats(server, args)
     server.run()
 

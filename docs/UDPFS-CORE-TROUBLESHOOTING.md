@@ -32,6 +32,27 @@ and that the service account can traverse/read it. Read/write mode also needs
 filesystem write permission for settings/saves; startup does not prove that.
 Missing LZ4/libchdr warnings concern the relevant compressed formats, not plain ISO.
 
+## Windows refuses to bind a UDPFS port
+
+If startup reports Windows socket error 10013 or 10048, check the port named in
+the log. For the default discovery port, run these checks in PowerShell.
+
+```powershell
+Get-NetUDPEndpoint -LocalPort 62966 | Select-Object LocalAddress, OwningProcess
+netsh interface ipv4 show excludedportrange protocol=udp
+```
+
+Look up an owning PID with `Get-Process -Id <PID>`. Close an older UDPFS server or
+reconfigure the conflicting application, then retry Start. On Windows versions
+without `Get-NetUDPEndpoint`, use `netstat -ano -p udp` and look for the local port.
+If there is no listener and the port falls within an excluded range, check which
+Windows component or networking application reserved it before changing system
+settings.
+
+Keep discovery on UDP 62966 for PS2 clients that use the default port. If the
+failure names a pinned **data** port, set **Data Port** to `0` (CLI
+`--data-port 0`) so Windows can select an available data port.
+
 ## Capture one failure
 
 1. Record the server release/commit, console model, exact loader build and game,

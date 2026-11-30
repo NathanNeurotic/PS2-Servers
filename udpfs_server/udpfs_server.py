@@ -154,6 +154,50 @@ def _widen_send_buffer(sock, size: int) -> None:
         pass
 
 
+class UdpfsBindError(OSError):
+    def __init__(self, address, discovery, cause):
+        ip, port = address
+        role = "discovery" if discovery else "data"
+        lines = [f"UDPFS could not bind the {role} socket on {ip or '0.0.0.0'}:{port} "
+                 f"(UDP): {cause}"]
+        winerror = getattr(cause, "winerror", None)
+        if winerror in (10013, 10048):
+            lines.append("Check for an existing listener in PowerShell: "
+                         f"Get-NetUDPEndpoint -LocalPort {port}")
+            lines.append("If no listener is listed, check Windows IPv4 UDP port exclusions: "
+                         "netsh interface ipv4 show excludedportrange protocol=udp")
+            if discovery and port == UDPFS_PORT:
+                lines.append(f"PS2 clients normally discover UDPFS on UDP {port}. "
+                             "Free that port and retry.")
+            elif not discovery:
+                lines.append("Set the Data Port to 0 to let Windows choose an available port.")
+        super().__init__("\n".join(lines))
+        self.errno = cause.errno
+        self.winerror = winerror
+
+
+def _open_udpfs_socket(address, recv_buffer, *, discovery=False):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        # Winsock reuse can let two UDPFS instances bind the same endpoint,
+        # leaving it ambiguous which server receives the datagrams.
+        option = socket.SO_EXCLUSIVEADDRUSE if sys.platform == 'win32' else socket.SO_REUSEADDR
+        sock.setsockopt(socket.SOL_SOCKET, option, 1)
+        if discovery:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        _widen_recv_buffer(sock, recv_buffer)
+        _widen_send_buffer(sock, DATA_SEND_BUFFER_BYTES)
+        try:
+            sock.bind(address)
+        except OSError as exc:
+            raise UdpfsBindError(address, discovery, exc) from exc
+        sock.setblocking(False)
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
 def _is_transient_send_error(exc: OSError) -> bool:
     return getattr(exc, "errno", None) in {errno.ENOBUFS, errno.EAGAIN, errno.EWOULDBLOCK} or \
         getattr(exc, "winerror", None) in {10035, 10055}
@@ -711,9 +755,7 @@ class UdpfsServer:
             print(f"Error: '{root_dir}' is not a directory")
             sys.exit(1)
 
-        # Two sockets on one port is not a shared-port mode -- SO_REUSEADDR lets
-        # both bind and then splits arriving datagrams between them, which silently
-        # breaks discovery. Refuse it and point at the mode that does this properly.
+        # Sharing discovery and data on one port requires one socket.
         if not single_port and data_port and data_port == port:
             print(f"Error: --data-port 0x{data_port:04X} is the same as the discovery "
                   f"port. Pick a different data port, or use --single-port to serve "
@@ -722,15 +764,9 @@ class UdpfsServer:
 
         # Discovery socket, broadcast UDP. In single-port mode this socket also
         # carries the data stream, so it needs the data-sized receive buffer.
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        _widen_recv_buffer(
-            self.sock,
-            DATA_RECV_BUFFER_BYTES if single_port else DISCOVERY_RECV_BUFFER_BYTES)
-        _widen_send_buffer(self.sock, DATA_SEND_BUFFER_BYTES)
-        self.sock.bind(('', port))
-        self.sock.setblocking(False)
+        self.sock = _open_udpfs_socket(
+            ('', port), DATA_RECV_BUFFER_BYTES if single_port else DISCOVERY_RECV_BUFFER_BYTES,
+            discovery=True)
 
         if single_port:
             # Compatibility mode: carry DISCOVERY *and* DATA on the one discovery
@@ -747,12 +783,11 @@ class UdpfsServer:
             # --data-port when the data endpoint has to be predictable -- manual
             # firewall rules, port forwarding, or a restrictive NAT can't follow a
             # port that changes every launch.
-            self.dsock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            self.dsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            _widen_recv_buffer(self.dsock, DATA_RECV_BUFFER_BYTES)
-            _widen_send_buffer(self.dsock, DATA_SEND_BUFFER_BYTES)
-            self.dsock.bind((bind_ip, data_port))
-            self.dsock.setblocking(False)
+            try:
+                self.dsock = _open_udpfs_socket((bind_ip, data_port), DATA_RECV_BUFFER_BYTES)
+            except OSError:
+                self.sock.close()
+                raise
 
         # Windows: a UDP recvfrom() raises ConnectionResetError (WinError 10054)
         # when a *previous* sendto() drew an ICMP port-unreachable -- e.g. the PS2
@@ -3617,25 +3652,28 @@ def main():
         print("Warning: libchdr not found. CHD files will not be listed or decompressed.")
         print("Install with: apt install libchdr0")
 
-    server = UdpfsServer(
-        root_dir=args.root_dir,
-        block_device=args.block_device,
-        port=args.port,
-        bind_ip=args.bind,
-        sector_size=args.sector_size,
-        read_only=args.read_only,
-        verbose=args.verbose,
-        enable_compression=args.enable_compression,
-        compression_cache_size=args.compression_cache_size,
-        peer_timeout=args.peer_timeout,
-        metrics=args.metrics,
-        metrics_period=args.metrics_period,
-        single_port=args.single_port,
-        modulo_compat=args.modulo_mode,
-        data_port=args.data_port,
-        max_transfer_bytes=args.max_transfer_bytes,
-        max_sessions=args.max_sessions
-    )
+    try:
+        server = UdpfsServer(
+            root_dir=args.root_dir,
+            block_device=args.block_device,
+            port=args.port,
+            bind_ip=args.bind,
+            sector_size=args.sector_size,
+            read_only=args.read_only,
+            verbose=args.verbose,
+            enable_compression=args.enable_compression,
+            compression_cache_size=args.compression_cache_size,
+            peer_timeout=args.peer_timeout,
+            metrics=args.metrics,
+            metrics_period=args.metrics_period,
+            single_port=args.single_port,
+            modulo_compat=args.modulo_mode,
+            data_port=args.data_port,
+            max_transfer_bytes=args.max_transfer_bytes,
+            max_sessions=args.max_sessions
+        )
+    except UdpfsBindError as exc:
+        raise SystemExit(str(exc)) from None
     server.run()
 
 
