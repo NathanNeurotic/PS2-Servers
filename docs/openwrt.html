@@ -92,12 +92,14 @@ Releases contain generic Edge executables and the package <b>source</b>. They do
 <h2 id="package">3. Build and install the package</h2>
 <p>The package source is in <a href="https://github.com/NathanNeurotic/PS2-Servers/tree/main/packaging/openwrt"><code>packaging/openwrt/</code></a>.</p>
 <ol>
-  <li>Install the OpenWrt SDK that matches your router's target and release, with its Go package support.</li>
-  <li>Place or link <code>packaging/openwrt</code> under the SDK as <code>package/ps2servers-edge</code>.</li>
-  <li>Set <code>PS2SERVERS_REPO_DIR</code> to the PS2-Servers repository folder.</li>
+  <li>Install the OpenWrt SDK that matches your router's target and release, and fetch its feeds with <code>./scripts/feeds update -a</code>.</li>
+  <li>Copy <code>packaging/openwrt</code> into the SDK's packages feed as <code>feeds/packages/net/ps2servers-edge</code>. The package's Makefile looks for OpenWrt's Go support two folders up (<code>../../lang/golang</code>), so it must sit inside that feed, beside the other packages.</li>
+  <li>Run <code>./scripts/feeds update -i packages</code> and <code>./scripts/feeds install ps2servers-edge</code>.</li>
+  <li>Set <code>PS2SERVERS_REPO_DIR</code> to the full path of the PS2-Servers repository folder.</li>
   <li>Run <code>make package/ps2servers-edge/{clean,compile} V=s</code>.</li>
   <li>Copy the resulting <code>.ipk</code> to the router and install it with <code>opkg install</code>.</li>
 </ol>
+<p>These steps follow the package's Makefile. They have not been run against an OpenWrt SDK for this page.</p>
 <p>The service runs as its own unprivileged user, <code>ps2edge</code>, and restarts if it fails or if the USB drive was not mounted yet.</p>
 
 <h2 id="uci-config">4. Settings: <code>/etc/config/ps2servers-edge</code></h2>

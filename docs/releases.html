@@ -172,14 +172,17 @@ The release marked <b>Latest</b> is the stable one, and it is what the app's own
 <h2 id="verifying-downloads">Checking a download</h2>
 <p>Stable releases attach a checksum file beside each download: <code>&lt;name&gt;.sha256.txt</code> for Desktop and Android files, and <code>&lt;name&gt;.sha256</code> for Edge archives. Development builds attach one <code>SHA256SUMS.txt</code> for everything.</p>
 
-<pre><code># Linux / macOS, stable release:
+<pre><code># Linux, stable release:
 sha256sum -c PS2Servers-linux-x64.sha256.txt
 
-# Linux / macOS, development build:
+# macOS, stable release:
+shasum -a 256 -c PS2Servers-macos-arm64.zip.sha256.txt
+
+# Linux, development build:
 sha256sum -c SHA256SUMS.txt --ignore-missing
 
-# Windows PowerShell: compare the printed hash with the checksum file
-Get-FileHash .\PS2Servers-windows-x64-portable.zip -Algorithm SHA256
+# Windows PowerShell, stable release: must print True before you extract or run it
+(Get-FileHash .\PS2Servers-windows-x64-portable.zip -Algorithm SHA256).Hash -eq (Get-Content .\PS2Servers-windows-x64-portable.zip.sha256.txt).Split()[0]
 
 # Confirm GitHub Actions built the file from this repository:
 gh attestation verify PS2Servers-windows-x64-portable.zip -R NathanNeurotic/PS2-Servers</code></pre>

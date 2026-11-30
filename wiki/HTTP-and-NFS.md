@@ -17,8 +17,11 @@ Serves `games.csv` and ISO/CSO/ZSO disc images (plus CHD on Desktop/Core) over H
 * HTTP is read-only.
 
 ```sh
-# Core CLI example
+# Core CLI example for Docmine17's OPL-HTTP (the default catalog)
 python ps2servers.py serve http --root-dir /srv/ps2 --port 1100
+
+# Core CLI example for RiptOPL
+python ps2servers.py serve http --root-dir /srv/ps2 --port 1100 --catalog-profile riptopl-path-aware
 ```
 
 ## NFSv4 Server (TCP `2049`)

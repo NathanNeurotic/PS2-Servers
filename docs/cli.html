@@ -98,7 +98,7 @@ python ps2servers.py serve udpfs --help</code></pre>
     <tr><td><code>--read-only</code></td><td>off</td><td>Refuse writes.</td></tr>
     <tr><td><code>--no-compression</code></td><td>off</td><td>Do not present CHD/CSO/ZSO games as <code>.iso</code> files.</td></tr>
     <tr><td><code>--session-summary</code></td><td>off</td><td>Print one <code>SESSION</code> line per console when it goes quiet for a minute or the server stops.</td></tr>
-    <tr><td><code>--verbose</code></td><td>off</td><td>Log each request, and report after 45 seconds of silence whether the console is still on the network.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log each request. When a console that has a file open sends nothing for 45 seconds, print one line saying whether it still answers on the network, or that this could not be told.</td></tr>
   </tbody>
 </table>
 
@@ -115,7 +115,8 @@ python ps2servers.py serve udpfs --help</code></pre>
     <tr><td><code>--user NAME:PASSWORD</code></td><td>guest, no password</td><td>Require this login instead of the guest one. SMBv1 sends passwords unencrypted.</td></tr>
     <tr><td><code>--enable-compression</code></td><td>off</td><td>List CHD and CSO games as read-only <code>.iso</code> files. ZSO is always sent as it is.</td></tr>
     <tr><td><code>--take-445</code></td><td>off</td><td>Windows, as administrator: use port 445 by pausing Windows File Sharing while the server runs.</td></tr>
-    <tr><td><code>--session-summary</code>, <code>--verbose</code></td><td>off</td><td>As for <code>udpfs</code>.</td></tr>
+    <tr><td><code>--session-summary</code></td><td>off</td><td>Print one <code>SESSION</code> line per console when it goes quiet or the server stops.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log more detail. The check for a console that has gone silent is UDPFS only.</td></tr>
   </tbody>
 </table>
 
@@ -133,7 +134,8 @@ python ps2servers.py serve smbv3 --share games=/srv/ps2 --open</code></pre>
     <tr><td><code>--bind IP</code></td><td>all interfaces</td><td>Address to listen on.</td></tr>
     <tr><td><code>--read-only</code></td><td>off</td><td>Refuse writes.</td></tr>
     <tr><td><code>--take-445</code></td><td>off</td><td>Windows, as administrator: use port 445. Windows Explorer cannot connect to any other port.</td></tr>
-    <tr><td><code>--session-summary</code>, <code>--verbose</code></td><td>off</td><td>As for <code>udpfs</code>.</td></tr>
+    <tr><td><code>--session-summary</code></td><td>off</td><td>Print one <code>SESSION</code> line per console when it goes quiet or the server stops.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log more detail. The check for a console that has gone silent is UDPFS only.</td></tr>
   </tbody>
 </table>
 <p><code>smbv2</code> offers dialects up to SMB 2.1 and <code>smbv3</code> up to SMB 3.0.2. See the <a href="smb.html">SMB guide</a> for which loader needs which.</p>
@@ -150,7 +152,8 @@ python ps2servers.py serve smbv3 --share games=/srv/ps2 --open</code></pre>
     <tr><td><code>--catalog-profile</code></td><td>legacy-flat</td><td><code>legacy-flat</code> for Docmine17's OPL-HTTP, or <code>riptopl-path-aware</code> for RiptOPL.</td></tr>
     <tr><td><code>--recursive</code></td><td>off</td><td>With <code>riptopl-path-aware</code>: also list games up to 4 folders deep.</td></tr>
     <tr><td><code>--no-compression</code></td><td>off</td><td>Do not decompress CHD/CSO into <code>.iso</code> files.</td></tr>
-    <tr><td><code>--session-summary</code>, <code>--verbose</code></td><td>off</td><td>As for <code>udpfs</code>.</td></tr>
+    <tr><td><code>--session-summary</code></td><td>off</td><td>Print one <code>SESSION</code> line per console when it goes quiet or the server stops.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log more detail. The check for a console that has gone silent is UDPFS only.</td></tr>
   </tbody>
 </table>
 
@@ -181,7 +184,8 @@ python ps2servers.py serve smbv3 --share games=/srv/ps2 --open</code></pre>
     <tr><td><code>--raw-write</code></td><td>off</td><td>Allow raw writes and VMC saves. Needs <code>--raw-device</code> and <code>--exclusive</code>.</td></tr>
     <tr><td><code>--bind IP</code></td><td>all interfaces</td><td>Address to listen on.</td></tr>
     <tr><td><code>--read-only</code></td><td>off</td><td>Refuse writes to an image.</td></tr>
-    <tr><td><code>--session-summary</code>, <code>--verbose</code></td><td>off</td><td>As for <code>udpfs</code>.</td></tr>
+    <tr><td><code>--session-summary</code></td><td>off</td><td>Print one <code>SESSION</code> line per console when it goes quiet or the server stops.</td></tr>
+    <tr><td><code>--verbose</code></td><td>off</td><td>Log more detail. The check for a console that has gone silent is UDPFS only.</td></tr>
   </tbody>
 </table>
 <p>Give exactly one of <code>IMAGE</code>, <code>--raw-device</code> or <code>--virtual-exfat</code>. The port is always UDP 48573; there is no <code>--port</code>. Raw and virtual targets must be smaller than 2 TiB. See the <a href="udpbd.html#setup-steps">UDPBD guide</a>.</p>

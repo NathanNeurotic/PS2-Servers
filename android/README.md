@@ -14,8 +14,8 @@ Native Kotlin Android implementation (Android 5.0 / API 21+) of the network serv
 | --- | --- | --- | --- |
 | UDPFS | UDP | `62966` (`0xF5F6`) | OPL / Neutrino UDPFS (`auto`, `standard`, `modulo`), CSO/ZSO decompression, router status (`0xF5F7`) |
 | SMBv1 | TCP | `1025` | OPL / POPStarter / Launchstation direct-TCP SMB1, RAP `NetShareEnum`, capped TRANS2 `FIND_FIRST2`/`FIND_NEXT2` |
-| SMBv2 | TCP | `1445` | Neutrino `usmb2` / RiptOPL / Launchstation SMB `2.0.2`–`2.1` |
-| SMBv3 | TCP | `1445` | Neutrino `bsd-smb` / Windows 11 compatible SMB `3.0.2` (`IPC$` `srvsvc`) |
+| SMBv2 | TCP | `1445` | RiptOPL / Launchstation SMB `2.0.2`–`2.1` |
+| SMBv3 | TCP | `1445` | Neutrino SMB (`usmb2`) / Windows 11 compatible SMB `3.0.2` (`IPC$` `srvsvc`); both need TCP 445 |
 | HTTP | TCP | `1100` | OPL `legacy-flat` and RiptOPL `riptopl-path-aware` (`games.csv` + `Range` 206) |
 | NFSv4 | TCP | `2049` | `unfs4` (Neutrino / `nfsman` / RiptOPL / Launchstation) ONC RPC NFSv4.0 |
 | UDPBD | UDP | `48573` (`0xBDBD`) | Virtual exFAT from the shared folder, or raw `.iso`/`.img` disk image |

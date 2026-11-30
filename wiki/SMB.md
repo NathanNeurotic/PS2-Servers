@@ -11,8 +11,10 @@ PS2 Servers implements user-space **SMBv1** and **SMBv2/SMBv3** servers so you n
 | Desktop SMBv1 | `1025` | `games` | `guest` / *(blank)* | OPL, RiptOPL, Launchstation, POPStarter |
 | Core & Edge SMBv1 | `1111` | `games` | `guest` / *(blank)* | OPL, RiptOPL, Launchstation, POPStarter |
 | Android SMBv1 | `1025` | `games` | `guest` / *(blank)* | OPL, RiptOPL, Launchstation, POPStarter |
-| Desktop / Core / Android SMBv2 (`2.0.2`–`2.1`) | `1445` | `games` | `ps2` / *(set password or enable Open Share)* | Neutrino `usmb2`, RiptOPL, Launchstation `smb2man` |
-| Desktop / Core / Android SMBv3 (`3.0.2`) | `1445` | `games` | `ps2` / *(set password or enable Open Share)* | Neutrino `bsd-smb`, Windows 11 Explorer (`IPC$` `srvsvc`) |
+| Desktop / Core / Android SMBv2 (`2.0.2`–`2.1`) | `1445` | `games` | `ps2` / *(set password or enable Open Share)* | RiptOPL, Launchstation `smb2man` |
+| Desktop / Core / Android SMBv3 (`3.0.2`) | `1445` | `games` | `ps2` / *(set password or enable Open Share)* | Neutrino SMB (`usmb2`, set up in `bsd-smb.toml`), Windows 11 Explorer (`IPC$` `srvsvc`) |
+
+> **Neutrino and Windows Explorer need TCP 445.** Neutrino's SMB driver has no port setting, and Windows Explorer only connects to 445, so neither can reach the SMBv3 server on its default port `1445`. See [Port 445 Handling](#port-445-handling). Neutrino also offers SMB 3.0 only, so the SMBv2 server refuses it.
 
 ## Console Network Settings (OPL / RiptOPL / Launchstation)
 

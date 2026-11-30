@@ -33,6 +33,6 @@ Add `--read-only` to disallow writes, or `--single-port` when a restrictive fire
 
 * **Games list but do not launch:** on a PC with more than one network connection, click **Use LAN IP** beside **Bind address (PC)** (or pass `--bind <PC address>`), then stop and start UDPFS.
 * **UDPFS will not start on Windows (socket error 10013 or 10048):** another program holds the port, or Windows has reserved it. Check with `Get-NetUDPEndpoint -LocalPort 62966` and `netsh interface ipv4 show excludedportrange protocol=udp`. If you set a fixed **Data port**, put it back to `0`.
-* **A game stops partway through loading:** run Core with `--verbose`; after 45 seconds of silence it says whether the console is still on the network.
+* **A game stops partway through loading:** run Core with `--verbose`. If a console that has a file open sends nothing for 45 seconds, Core prints one line saying whether the console still answers on the network. Sometimes the PC cannot tell, and the line says so. It prints nothing for a console with no file open.
 
 More: [[Troubleshooting]] and the [UDPFS diagnostics page](https://nathanneurotic.github.io/PS2-Servers/udpfs-diagnostics.html).

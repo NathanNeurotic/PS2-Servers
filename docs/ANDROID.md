@@ -78,8 +78,8 @@ Compression & image formats on Android:
 | --- | --- | --- | --- |
 | UDPFS | UDP | `62966` (`0xF5F6`) | NHDDL, Neutrino, RiptOPL (`Auto` / `Standard` / `Modulo`) |
 | SMBv1 | TCP | `1025` | OPL, POPStarter, Launchstation (`share`: `games`, `user`: `guest`) |
-| SMBv2 | TCP | `1445` | Neutrino `usmb2`, RiptOPL, Launchstation (dialect `2.0.2`–`2.1`) |
-| SMBv3 | TCP | `1445` | Neutrino `bsd-smb`, Windows 11 clients (dialect `3.0.2`, `IPC$` `srvsvc`) |
+| SMBv2 | TCP | `1445` | RiptOPL, Launchstation (dialect `2.0.2`–`2.1`) |
+| SMBv3 | TCP | `1445` | Neutrino SMB (`usmb2`) and Windows 11 clients, both of which need TCP 445 (dialect `3.0.2`, `IPC$` `srvsvc`) |
 | HTTP | TCP | `1100` | OPL-HTTP (`legacy-flat`) and RiptOPL (`riptopl-path-aware`) |
 | NFSv4 | TCP | `2049` | `unfs4` (Neutrino, RiptOPL, Launchstation `nfs:`) |
 | UDPBD | UDP | `48573` (`0xBDBD`) | OPL and Neutrino UDPBD (`Virtual exFAT` or raw `.iso`/`.img`) |

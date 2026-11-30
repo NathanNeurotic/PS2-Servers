@@ -50,8 +50,20 @@ OpenWrt source packaging for custom architectures lives in `packaging/openwrt/` 
 Every release publishes SHA-256 digests (`SHA256SUMS.txt` on `main` pre-releases, or `<asset>.sha256.txt` / `<edge>.sha256` on tagged releases) alongside GitHub artifact attestations:
 
 ```sh
-# Check SHA-256 checksums
+# Stable (tagged) release, Linux: each download has its own checksum file
+sha256sum -c PS2Servers-linux-x64.sha256.txt
+
+# Stable (tagged) release, macOS
+shasum -a 256 -c PS2Servers-macos-arm64.zip.sha256.txt
+
+# Edge archives use .sha256 instead of .sha256.txt
+sha256sum -c <edge archive name>.sha256
+
+# Development (main) pre-release only, Linux: one file for everything
 sha256sum -c SHA256SUMS.txt --ignore-missing
+
+# Windows PowerShell, stable release: must print True before you extract or run it
+(Get-FileHash .\PS2Servers-windows-x64-portable.zip -Algorithm SHA256).Hash -eq (Get-Content .\PS2Servers-windows-x64-portable.zip.sha256.txt).Split()[0]
 
 # Verify GitHub build provenance for Desktop or Android downloads
 gh attestation verify PS2Servers-windows-x64-portable.zip -R NathanNeurotic/PS2-Servers

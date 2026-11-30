@@ -51,8 +51,17 @@ jobs:
       - name: Commit and push
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || github.ref != 'refs/heads/main' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # A re-run of an older commit must not put older pages back.
+          if [ "$DRY_RUN" != "true" ]; then
+            main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+            if [ "$main_sha" != "$GITHUB_SHA" ]; then
+              echo "main has moved on to ${main_sha}; not publishing ${GITHUB_SHA}."
+              exit 0
+            fi
+          fi
           cd wiki
           git add -A
           if git diff --cached --quiet; then

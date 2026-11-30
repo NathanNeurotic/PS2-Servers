@@ -149,6 +149,8 @@ try:
     data, addr = s.recvfrom(512)
 except socket.timeout:
     raise SystemExit("no reply: the server is off, older, or unreachable")
+if len(data) &lt; 19:
+    raise SystemExit("reply too short to be a status reply")
 hdr, svc, magic, ver, state, flags, sessions, uptime, n = struct.unpack_from("&lt;HH4sBBHHIB", data)
 if svc != 0xF5F7 or magic != b"PS2S" or ver != 1:
     raise SystemExit("not a status reply this script understands")
