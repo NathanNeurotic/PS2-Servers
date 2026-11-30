@@ -245,6 +245,25 @@ class LauncherLayout(unittest.TestCase):
         self.assertFalse(self.app._nav_collapsed)
         self.assertEqual(panel.winfo_width(), wide)
 
+    def test_a_short_window_keeps_the_panel_foot_and_lets_the_page_list_scroll(self):
+        self.resize(1300, 430)
+        try:
+            canvas = self.app._nav_canvas
+            self.assertTrue(self.app._nav_stop.winfo_ismapped())
+            foot_bottom = (self.app._nav_stop.winfo_rooty()
+                           + self.app._nav_stop.winfo_height())
+            self.assertLessEqual(foot_bottom, self.root.winfo_rooty()
+                                 + self.root.winfo_height())
+            self.assertGreater(self.app.nav.winfo_reqheight(), canvas.winfo_height(),
+                               "this test needs a window too short for the list")
+            canvas.yview_moveto(1.0)
+            self._settle()
+            last = self.app._nav_buttons[self.app.nb.tabs()[-1]]
+            self.assertLessEqual(last.winfo_rooty() + last.winfo_height(),
+                                 canvas.winfo_rooty() + canvas.winfo_height() + 1)
+        finally:
+            self.resize(1300, 760)
+
     def test_the_notebook_shows_no_tab_row_of_its_own(self):
         self.assertFalse(self.app.nb.identify(20, 10))
 

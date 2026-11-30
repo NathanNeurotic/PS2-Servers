@@ -1827,12 +1827,6 @@ class LauncherApp:
         tk.Label(self._nav_brand, text=APP_VERSION_LABEL, font=("", 9),
                  background=p["panel"], foreground=p["muted"]).pack(anchor="w")
 
-        self.nav = tk.Frame(panel, background=p["panel"])
-        self.nav.pack(fill="both", expand=True, pady=(6, 0))
-        self._nav_headers = {
-            name: tk.Label(self.nav, text=name, font=("", 8, "bold"), anchor="w",
-                           background=p["panel"], foreground=p["disabled"])
-            for name in ("SERVERS", "TOOLS")}
         # Foot of the panel: what is running, and the app-wide actions.
         foot = tk.Frame(panel, background=p["panel"])
         foot.pack(side="bottom", fill="x", padx=10, pady=(6, 12))
@@ -1847,6 +1841,49 @@ class LauncherApp:
             row=0, column=0, sticky="ew", padx=(0, 3))
         ttk.Button(self._nav_app_row, text="Quit", width=1, command=self.exit_app).grid(
             row=0, column=1, sticky="ew", padx=(3, 0))
+        # The page list scrolls by itself when the window is too short to show
+        # it all (mouse wheel over the panel); the foot above keeps its place.
+        canvas = tk.Canvas(panel, background=p["panel"], highlightthickness=0,
+                           bd=0, width=1)
+        canvas.pack(fill="both", expand=True, pady=(6, 0))
+        self.nav = tk.Frame(canvas, background=p["panel"])
+        window = canvas.create_window((0, 0), window=self.nav, anchor="nw")
+        self._nav_canvas = canvas
+
+        def fit(_event=None):
+            try:
+                width = self.nav.winfo_reqwidth()
+                canvas.configure(width=width, scrollregion=(
+                    0, 0, width, self.nav.winfo_reqheight()))
+                canvas.itemconfigure(window, width=width)
+                if self.nav.winfo_reqheight() <= canvas.winfo_height():
+                    canvas.yview_moveto(0)
+            except tk.TclError:
+                pass
+
+        self.nav.bind("<Configure>", fit)
+        canvas.bind("<Configure>", fit)
+
+        def wheel(event):
+            # Only when the pointer is over the panel and the list overflows;
+            # otherwise the page's own wheel binding (added later) handles it.
+            try:
+                over = str(self.root.winfo_containing(
+                    event.x_root, event.y_root) or "")
+                if not over.startswith(str(panel)) or canvas.yview() == (0.0, 1.0):
+                    return None
+                up = event.num == 4 or getattr(event, "delta", 0) > 0
+                canvas.yview_scroll(-1 if up else 1, "units")
+            except tk.TclError:
+                return None
+            return "break"
+
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.root.bind(sequence, wheel, add="+")
+        self._nav_headers = {
+            name: tk.Label(self.nav, text=name, font=("", 8, "bold"), anchor="w",
+                           background=p["panel"], foreground=p["disabled"])
+            for name in ("SERVERS", "TOOLS")}
         self.root.bind("<Control-b>", lambda _e: self._toggle_nav(), add="+")
         self._layout_nav()
 
@@ -1960,7 +1997,10 @@ class LauncherApp:
                     self._nav_buttons[tab_id] = button
                     self._nav_rows[tab_id] = bar
                 label = nb.tab(tab_id, "text").strip()
+                # Tk may hand the image back as a one-item list.
                 image = nb.tab(tab_id, "image") or ""
+                if isinstance(image, (tuple, list)):
+                    image = image[0] if image else ""
                 if running_dot and str(image) == running_dot:
                     running += 1
                 style = ("Rail." if collapsed else "") + (
