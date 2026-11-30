@@ -38,10 +38,13 @@ class RawDevice:
         position = sector * 512
         if not 0 <= position <= self.size:
             raise OSError(errno.EINVAL, "Sector is outside this device")
-        self._position = position
-        self._request_end = None if sector_count is None else position + sector_count * 512
-        if self._request_end is not None and not position <= self._request_end <= self.size:
+        # Checked before anything is stored: a refused seek must leave the last
+        # good position, not a half-set one the next read would serve from.
+        request_end = None if sector_count is None else position + sector_count * 512
+        if request_end is not None and not position <= request_end <= self.size:
             raise OSError(errno.EINVAL, "Read request exceeds raw-device capacity")
+        self._position = position
+        self._request_end = request_end
         self._cached_data = b""  # Every UDPBD request seeks; never retain across requests.
 
     def read(self, count):

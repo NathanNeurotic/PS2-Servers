@@ -66,6 +66,14 @@ class RawStorageTests(unittest.TestCase):
         with self.assertRaises(OSError):
             device.read(512)
 
+    def test_a_refused_seek_leaves_the_last_good_position(self):
+        backend = AlignedBackend()
+        device = raw_storage.RawDevice("test", backend)
+        device.seek(3, 1)
+        with self.assertRaises(OSError):
+            device.seek(4, device.sector_count())
+        self.assertEqual(device.read(512), backend.data[1536:2048])
+
     def test_out_of_bounds_wire_request_does_not_read_device(self):
         backend = AlignedBackend()
         server = UDPBD.UdpbdServer.__new__(UDPBD.UdpbdServer)
