@@ -54,6 +54,8 @@ class Ps2ServerService : Service() {
     private val coordinatorListener = object : ServerCoordinator.Listener {
         override fun onStateChanged() {
             syncLocksAndNotification()
+            // A server can end by itself (RetroAchievements can): then drop the notification too.
+            if (!coordinator.isAnyBackgroundWorkActive()) mainHandler.post { stopIfIdle() }
         }
 
         override fun onLogAppended(line: String) = Unit
@@ -93,10 +95,8 @@ class Ps2ServerService : Service() {
         }
         when (intent.action) {
             ACTION_STOP_ALL -> {
-                pendingStarts.set(0)
-                coordinator.stopAll()
-                teardownForegroundAndLocks()
-                stopSelf()
+                // Off the main thread, as the app's own Stop All: RetroAchievements takes a few seconds to close.
+                Thread({ stopAll() }, "ps2-service-stop").start()
                 return START_NOT_STICKY
             }
             ACTION_RESTORE -> {
@@ -204,6 +204,7 @@ class Ps2ServerService : Service() {
 
     override fun onDestroy() {
         restoreExecutor.shutdownNow()
+        mainHandler.removeCallbacksAndMessages(null)
         pendingStarts.set(0)
         coordinator.removeListener(coordinatorListener)
         coordinator.stopAll()

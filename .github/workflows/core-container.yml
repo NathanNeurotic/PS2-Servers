@@ -7,6 +7,9 @@ on:
       - "packaging/docker/Dockerfile.dockerignore"
       - "packaging/docker/entrypoint.py"
       - "ps2servers.py"
+      - "LICENSE"
+      - "NOTICE.md"
+      - "THIRD_PARTY_NOTICES.md"
       - "launcher/**"
       - "udpfs_server/**"
       - "udpbd_server/**"
@@ -119,10 +122,10 @@ jobs:
               args=(--build-arg "VERSION=${GITHUB_REF_NAME#v}" --tag "$image:$GITHUB_REF_NAME")
               # A qualified tag such as v1.0.0-rc1 must not move latest.
               if [[ "$GITHUB_REF_NAME" != *-* ]]; then args+=(--tag "$image:latest"); fi
-            else
-              args=(--build-arg "VERSION=main" --tag "$image:main")
-            fi
-            args+=(--push)
+              args+=(--push)
+            elif [ "$GITHUB_REF" = refs/heads/main ]; then
+              args=(--build-arg "VERSION=main" --tag "$image:main" --push)
+            fi # a manual run on any other branch only builds
           fi
           docker buildx build --platform linux/amd64,linux/arm64 \
             --file packaging/docker/Dockerfile \

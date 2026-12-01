@@ -14,7 +14,7 @@ Automated GitHub Actions workflows compile and attest binaries for all supported
 | macOS Apple Silicon | `PS2Servers-macos-arm64.zip` | Standalone `.app` bundle |
 | macOS Intel x64 | `PS2Servers-macos-x64.zip` | Standalone `.app` bundle |
 | Android 5.0+ Phone / Tablet (API 21+) | `PS2Servers-android.apk` | Universal pure-Kotlin APK (ARM64, ARMv7, x86, x86_64). See [Android & Mobile Data](Android-and-Mobile-Data). |
-| Docker / Unraid (Linux amd64, arm64) | `ghcr.io/nathanneurotic/ps2-servers` | Core image with every server (UDPFS, SMBv1/2/3, HTTP, NFS, UDPBD, RetroAchievements) and CHD. Published when a release is tagged, starting with the first release after v0.9.9 (a manual workflow run also publishes a `:main` test tag). See [Editions](Editions#docker-image). |
+| Docker / Unraid (Linux amd64, arm64) | `ghcr.io/nathanneurotic/ps2-servers` | Core image with every server (UDPFS, SMBv1/2/3, HTTP, NFS, UDPBD, RetroAchievements) and CHD. Published when a release is tagged, starting with the first release after v0.9.9 (a manual workflow run on the main branch also publishes a `:main` test tag). See [Editions](Editions#docker-image). |
 | Docker / Unraid, small hosts | `ghcr.io/nathanneurotic/ps2-servers-edge` | Edge image (UDPFS, guest SMBv1 or UDPBD). Published the same way. See [Edge & OpenWrt](Edge-and-Routers). |
 | Source / Audit | `PS2Servers-source.zip` | Git repository source archive |
 

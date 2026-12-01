@@ -54,9 +54,10 @@ jobs:
           "$AAPT2" dump badging out/PS2Servers-android.apk | tee /tmp/apk-badging.txt
           grep -qE "(minSdk|sdk)Version:'21'" /tmp/apk-badging.txt
           grep -q "targetSdkVersion:'35'" /tmp/apk-badging.txt
+          unzip -Z1 out/PS2Servers-android.apk > /tmp/apk-files.txt
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            unzip -l out/PS2Servers-android.apk "lib/$abi/libps2chd.so" | grep -q libps2chd.so
-            unzip -l out/PS2Servers-android.apk "lib/$abi/libps2ra.so" | grep -q libps2ra.so
+            grep -qx "lib/$abi/libps2chd.so" /tmp/apk-files.txt
+            grep -qx "lib/$abi/libps2ra.so" /tmp/apk-files.txt
           done
           "$APKSIGNER" verify --verbose out/PS2Servers-android.apk
           "$APKSIGNER" verify --verbose out/PS2Servers-android-debug.apk

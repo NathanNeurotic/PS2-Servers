@@ -9,6 +9,7 @@ lines are ones the servers accept.
 import importlib.util
 import os
 import unittest
+from unittest import mock
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DOCKER = os.path.join(_ROOT, "packaging", "docker")
@@ -92,6 +93,29 @@ class ContainerCommandLines(unittest.TestCase):
                 with self.assertRaises(ValueError) as caught:
                     entrypoint.server_commands(env)
                 self.assertIn(word, str(caught.exception))
+
+    def test_the_servers_do_not_see_ro_again(self):
+        # UDPFS reads RO itself, so UDPFS_READ_ONLY=0 only works if RO stays out of its environment.
+        seen = {}
+
+        def run_all(commands):
+            seen["ro"] = os.environ.get("RO")
+            seen["udpfs"] = dict(commands)["udpfs"]
+            return 0
+
+        saved = os.environ.get("RO")
+        os.environ["RO"] = "1"  # as the image sets it
+        try:
+            with mock.patch.object(entrypoint, "run_all", run_all), \
+                    mock.patch.object(entrypoint.os, "chdir"):
+                self.assertEqual(0, entrypoint.main(
+                    [], {"SERVERS": "udpfs,smbv1", "RO": "1", "UDPFS_READ_ONLY": "0"}))
+        finally:
+            os.environ.pop("RO", None)
+            if saved is not None:
+                os.environ["RO"] = saved
+        self.assertIsNone(seen["ro"])
+        self.assertNotIn("--read-only", seen["udpfs"])
 
     def test_a_password_never_reaches_the_log(self):
         args = dict(entrypoint.server_commands(

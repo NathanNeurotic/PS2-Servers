@@ -8,8 +8,8 @@ under the name <SERVER>_<FIELD>, for example SMBV3_PASSWORD or
 UDPFS_PROTOCOL_MODE. Folder settings default to GAMES (/games).
 
 With arguments it runs one server exactly as `ps2servers serve` would. The
-variables above, RO and GAMES included, are not used then; the command line
-says everything:
+variables above are not used then, except that UDPFS itself reads RO, as it
+does outside the container; the command line says everything else:
 
     docker run IMAGE udpfs --root-dir /games --read-only
 
@@ -28,6 +28,7 @@ if not os.path.isdir(os.path.join(APP_DIR, "launcher")):
     APP_DIR = os.path.dirname(os.path.dirname(APP_DIR))  # run from a checkout
 sys.path.insert(0, APP_DIR)
 
+from launcher.achievements import SignalStop  # noqa: E402
 from launcher.servers import REGISTRY  # noqa: E402
 
 TRUE = ("1", "true", "yes", "on")
@@ -114,7 +115,7 @@ def run_all(commands):
         threading.Thread(target=_relay, args=(key, child.stdout), daemon=True).start()
         children.append((key, child))
 
-    stopping = threading.Event()
+    stopping = SignalStop()  # Event.set() in a signal handler can deadlock against wait()
     for name in ("SIGTERM", "SIGINT"):
         signal.signal(getattr(signal, name), lambda *_: stopping.set())
 
@@ -163,6 +164,9 @@ def main(argv=None, environ=None):
     except ValueError as error:
         print("error: {}".format(error), file=sys.stderr)
         return 2
+    # RO is in each server's flags now. UDPFS would read it again, and then
+    # UDPFS_READ_ONLY=0 could not make it writable.
+    os.environ.pop("RO", None)
     if len(commands) == 1:
         key, args = commands[0]
         print("starting: serve {} {}".format(key, _redact(args)), flush=True)

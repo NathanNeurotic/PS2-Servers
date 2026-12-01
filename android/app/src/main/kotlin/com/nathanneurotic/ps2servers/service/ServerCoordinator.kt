@@ -457,6 +457,7 @@ class ServerCoordinator(
 
     fun configuredDirectPaths(serverKey: String? = null): List<String> = synchronized(lock) {
         val out = ArrayList<String>()
+        if (serverKey == "retroachievements") return@synchronized out // it reads no games folder
         if (serverKey == "udpbd" &&
             LauncherConfig.asString(config["android_udpbd_mode"], "virtual_exfat") == "image_file"
         ) {
@@ -627,6 +628,12 @@ class ServerCoordinator(
         synchronized(lock) {
             if (runningEngines[serverKey] !== engine) return
             runningEngines.remove(serverKey)
+            config["last_active_servers"] = runningEngines.keys.toList() // as stopServer does
+            try {
+                LauncherConfig.save(configFile, config)
+            } catch (err: Exception) {
+                appendLog("[${displayNameFor(serverKey)}] Config save warning: ${err.message}")
+            }
         }
         appendLog("[${displayNameFor(serverKey)}] Stopped")
         notifyStateChanged()

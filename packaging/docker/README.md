@@ -73,8 +73,9 @@ value counts as not set, so it keeps its default.
 The remaining names follow the same pattern from the option list in
 [`launcher/servers.py`](../../launcher/servers.py). To run one server with its
 own command line instead, put it after the image name, as with
-`ps2servers serve`. The variables, `RO` and `GAMES` included, are not used
-then, so add `--read-only` yourself if you want it:
+`ps2servers serve`. The variables are not used then, except that UDPFS still
+reads `RO` as it does outside the container. Give any other server its own
+read-only option:
 
 ```sh
 docker run --rm --network host -v /path/to/games:/games:ro \
@@ -97,6 +98,8 @@ network mode, so open these ports on the host firewall for the servers you run:
 | HTTP | TCP `1100` |
 | NFS | TCP `2049` |
 | RetroAchievements | UDP `18194` |
+| RetroAchievements, Caduceus mode | UDP `18197` and `18198` |
+| RetroAchievements LAN viewer (`RETROACHIEVEMENTS_LAN_VIEWER=1`) | TCP `18199` |
 
 SMB, HTTP and NFS need no broadcast, so they also work on a bridge network
 with `-p`. That is the simple way to give Neutrino and Windows the port they
@@ -129,6 +132,11 @@ The account page, where you sign in, answers only on the Docker host itself at
 `http://127.0.0.1:18196/` (the log prints the address). From another computer,
 reach it through SSH: `ssh -L 18196:127.0.0.1:18196 you@docker-host`, then open
 that address in your browser. Achievement sounds are not played in a container.
+
+`RETROACHIEVEMENTS_MODE=caduceus` writes a pairing key, `ART/CADUCEUS.KEY`, into
+the games folder. It needs the games mount without `readonly` and a `--user`
+that can write there; otherwise RetroAchievements stops at start, and the other
+servers stop with it.
 
 ### Set up on Unraid
 

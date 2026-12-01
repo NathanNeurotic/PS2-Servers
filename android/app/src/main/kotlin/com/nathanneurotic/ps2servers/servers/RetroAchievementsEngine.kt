@@ -109,7 +109,9 @@ class RetroAchievementsEngine(
         val started = process
         process = null
         if (started != null) {
-            started.destroy() // SIGTERM: the engine saves and closes
+            // Android 7+: SIGTERM, and the engine retries queued unlocks for 2 s.
+            // Android 5-6: SIGKILL, so no retry window (as the desktop on Windows).
+            started.destroy()
             if (!exited(started, 5_000L)) {
                 if (android.os.Build.VERSION.SDK_INT >= 26) started.destroyForcibly()
                 exited(started, 2_000L)
