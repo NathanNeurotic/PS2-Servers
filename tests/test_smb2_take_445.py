@@ -436,6 +436,9 @@ class Smbv1Take445Tests(unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 smb1._take_445("127.0.0.1")
         self.assertEqual(len(fake.starts()), 1)
+        # Let any stop still pending finish: file sharing must be running.
+        for _ in range(5):
+            fake._status("LanmanServer")
         self.assertEqual(fake.state, "Running")
 
 
