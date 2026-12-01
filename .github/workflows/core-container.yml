@@ -90,7 +90,10 @@ jobs:
       - name: Install the arm64 emulator
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y qemu-user-static
+          # Older runner images call the package qemu-user-static; newer ones
+          # split it into qemu-user plus qemu-user-binfmt.
+          sudo apt-get install -y qemu-user-static || sudo apt-get install -y qemu-user-binfmt
+          docker run --rm --platform linux/arm64 python:3.12-slim uname -m
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
         env:
