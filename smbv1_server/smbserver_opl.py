@@ -1750,6 +1750,16 @@ def _take_445(bind_addr="0.0.0.0"):
     stopped_drivers = []  # in stop order; started again in reverse
     restored = []
 
+    def start(name):
+        # An interrupted stop may still be finishing, and Windows refuses a
+        # start until it has: wait for it, then say so if the start fails.
+        if status(name) == "StopPending":
+            wait_stopped(name)
+        ps("Start-Service %s -ErrorAction SilentlyContinue" % name)
+        if status(name) != "Running":
+            print("  [445] WARNING: %s did not start. In an admin PowerShell: "
+                  "Start-Service %s" % (name, name))
+
     def restore():
         # Once only: the caller's cleanup and the interrupt path below may
         # both reach it.
@@ -1758,9 +1768,9 @@ def _take_445(bind_addr="0.0.0.0"):
         restored.append(True)
         for name in reversed(stopped_drivers):
             print("  [445] restoring %s driver ..." % name)
-            ps("Start-Service %s -ErrorAction SilentlyContinue" % name)
+            start(name)
         print("  [445] restoring LanmanServer ...")
-        ps("Start-Service LanmanServer -ErrorAction SilentlyContinue")
+        start("LanmanServer")
         if browser == "Running":
             ps("Start-Service Browser -ErrorAction SilentlyContinue")
 

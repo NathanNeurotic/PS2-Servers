@@ -426,6 +426,19 @@ class Smbv1Take445Tests(unittest.TestCase):
         self.assertEqual(fake.driver_starts(), ["srv"])
         self.assertEqual(fake.state, "Running")
 
+    def test_interrupted_stop_is_waited_out_before_file_sharing_is_restored(self):
+        fake = FakeServices(delayed_polls=3)
+        sleeps = mock.Mock(side_effect=[KeyboardInterrupt] + [None] * 50)
+        with mock.patch("subprocess.run", side_effect=fake.run), \
+                mock.patch.object(smb1.time, "sleep", sleeps), \
+                mock.patch.object(smb1, "_port_free",
+                                  side_effect=lambda *_a: fake.port_free()):
+            with self.assertRaises(KeyboardInterrupt):
+                smb1._take_445("127.0.0.1")
+        self.assertEqual(len(fake.starts()), 1)
+        self.assertEqual(fake.state, "Running")
+
+
 
 if __name__ == "__main__":
     unittest.main()
