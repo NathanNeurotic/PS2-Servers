@@ -139,7 +139,20 @@ def check(command):
                     if mode == "caduceus":
                         key = (folder / "ART/CADUCEUS.KEY").read_text("ascii").strip()
                         console.sendto(("CADA1 1 G 0 0 0 " + key).encode(), ("127.0.0.1", 18198))
-                        assert console.recvfrom(1024)[0].rstrip(b"\0") == b"CADB1 1 OFFLINE"
+                        # The pairing loop above sent one probe per 0.3 s until the
+                        # engine answered, so late "RAO1 OK" replies can still be
+                        # queued ahead of the answer. Read until the answer arrives.
+                        reply_deadline = time.monotonic() + 10
+                        while True:
+                            try:
+                                reply = console.recvfrom(1024)[0].rstrip(b"\0")
+                            except (socket.timeout, ConnectionResetError):
+                                if time.monotonic() > reply_deadline:
+                                    raise
+                                continue
+                            if reply.startswith(b"CADB1"):
+                                break
+                        assert reply == b"CADB1 1 OFFLINE", reply
                 except BaseException as error:
                     if not isinstance(error, RuntimeError):  # RuntimeError already carries the log
                         report(proc, log)
