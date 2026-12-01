@@ -75,6 +75,13 @@ Compression & image formats on Android:
 - **UDPBD:** serves your chosen Games Folder as a **Virtual exFAT** drive
   automatically, or a single raw `.iso`/`.img` file selected via SAF or path.
 
+**Game Library** (Storage page) lists the images in `DVD/` and `CD/` with their
+title, size, format and the ID in the file name, with a search box. Tap a game
+to read its disc ID from the disc itself (`SYSTEM.CNF` and the program it
+names), the same check the desktop **Inspect disc IDs** runs; a mismatch with
+the file name is shown. It is read-only and keeps nothing: importing images,
+artwork conversion, and editing titles or IDs are Desktop only.
+
 **Session Summary** (off by default, in each server's settings except NFS)
 prints one `SESSION` line per console in the Terminal page when the console has
 been quiet for a minute or the server stops. It is the same line the desktop

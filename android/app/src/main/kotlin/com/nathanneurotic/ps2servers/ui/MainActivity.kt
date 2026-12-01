@@ -347,6 +347,9 @@ class MainActivity : AppCompatActivity() {
         pageServers = findViewById(R.id.pageServers)
         pageNetwork = findViewById(R.id.pageNetwork)
         pageStorage = findViewById(R.id.pageStorage)
+        LibraryPanel(this) {
+            coordinator.resolveVfsRoot(null, readOnly = true, strictWindowsNames = false)
+        }.bind()
         pageTerminal = findViewById(R.id.pageTerminal)
         pageGuide = findViewById(R.id.pageGuide)
         pageAbout = findViewById(R.id.pageAbout)
