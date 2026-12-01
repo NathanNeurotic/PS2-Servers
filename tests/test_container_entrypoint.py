@@ -120,6 +120,31 @@ class ContainerCommandLines(unittest.TestCase):
         self.assertIsNone(seen["ro"])
         self.assertNotIn("--read-only", seen["udpfs"])
 
+    def test_an_empty_ro_keeps_an_explicit_command_read_only(self):
+        # With its own command line UDPFS reads RO itself, and it reads "" as 0.
+        class Exec(Exception):
+            pass
+
+        seen = {}
+
+        def execv(path, args):
+            seen["ro"] = os.environ.get("RO")
+            raise Exec  # execv does not return
+
+        saved = os.environ.get("RO")
+        try:
+            for value, expected in (("", "1"), (" ", "1"), ("0", "0"), ("1", "1")):
+                os.environ["RO"] = value
+                with self.subTest(ro=value):
+                    with mock.patch.object(entrypoint.os, "execv", execv), \
+                            mock.patch.object(entrypoint.os, "chdir"), self.assertRaises(Exec):
+                        entrypoint.main(["udpfs", "--root-dir", "/games"], {})
+                    self.assertEqual(seen["ro"], expected)
+        finally:
+            os.environ.pop("RO", None)
+            if saved is not None:
+                os.environ["RO"] = saved
+
     def test_a_password_never_reaches_the_log(self):
         args = dict(entrypoint.server_commands(
             {"SERVERS": "smbv3", "SMBV3_PASSWORD": "hunter2hunter2"}))["smbv3"]

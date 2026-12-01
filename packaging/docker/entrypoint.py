@@ -154,6 +154,9 @@ def main(argv=None, environ=None):
     environ = os.environ if environ is None else environ
     os.chdir(APP_DIR)
     if argv:
+        # UDPFS reads RO itself here. An empty RO keeps the image's 1, as with the variables.
+        if not os.environ.get("RO", "1").strip():
+            os.environ["RO"] = "1"
         if argv[0].startswith("-"):  # --list, --selfcheck
             command = [sys.executable, os.path.join(APP_DIR, "ps2servers.py"), *argv]
         else:

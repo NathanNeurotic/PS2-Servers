@@ -74,8 +74,8 @@ The remaining names follow the same pattern from the option list in
 [`launcher/servers.py`](../../launcher/servers.py). To run one server with its
 own command line instead, put it after the image name, as with
 `ps2servers serve`. The variables are not used then, except that UDPFS still
-reads `RO` as it does outside the container. Give any other server its own
-read-only option:
+reads `RO` as it does outside the container (an empty `RO` still means `1`).
+Give any other server its own read-only option:
 
 ```sh
 docker run --rm --network host -v /path/to/games:/games:ro \
