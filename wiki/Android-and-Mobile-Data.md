@@ -30,6 +30,7 @@ Compression and block-device notes on Android:
 
 * **ISO, CSO, and ZSO:** supported natively. UDPFS serves CSO and ZSO as virtual `.iso` files. HTTP serves CSO as `.iso`, and ZSO too in the RiptOPL path-aware game list (the legacy flat list sends ZSO as it is). SMBv1 can serve CSO as `.iso` when its compression option is on; ZSO is sent as it is.
 * **CHD:** served as a plain `.iso` over UDPFS, HTTP, and SMBv1 (with its compression option on), using the same `libchdr` decoder as Desktop. A CD CHD is served as one `.iso` of its data; the `.cue`/`.bin` view of a multi-track CD CHD is Desktop/Core only.
+* **Session Summary:** off by default; each server except NFS has the switch. It prints one `SESSION` line per console in the Terminal page, in the same form the desktop servers use.
 * **UDPBD:** defaults to **Virtual exFAT**, exposing your Games Folder directly over UDP `48573` without creating a separate disk image file, or switch to **Raw exFAT Disk Image** and pick an `.iso` or `.img` file via SAF or path.
 
 ## 3. Server Ports & Port 445 on Unrooted Android

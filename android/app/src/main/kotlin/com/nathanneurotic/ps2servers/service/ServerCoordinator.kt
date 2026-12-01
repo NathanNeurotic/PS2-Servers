@@ -15,6 +15,7 @@ import com.nathanneurotic.ps2servers.servers.HttpServerEngine
 import com.nathanneurotic.ps2servers.servers.Nfs4ServerEngine
 import com.nathanneurotic.ps2servers.servers.ServerEngine
 import com.nathanneurotic.ps2servers.servers.Smb2ServerEngine
+import com.nathanneurotic.ps2servers.servers.SessionStats
 import com.nathanneurotic.ps2servers.servers.Smbv1ServerEngine
 import com.nathanneurotic.ps2servers.servers.UdpbdServerEngine
 import com.nathanneurotic.ps2servers.servers.UdpfsServerEngine
@@ -693,6 +694,12 @@ class ServerCoordinator(
         val verbose = LauncherConfig.asBool(settings["verbose"], false)
         val bindIp = LauncherConfig.asString(settings["bind"]).trim()
         val logger: (String) -> Unit = { line -> appendLog(line) }
+        // One SESSION line per console, as on the desktop; off unless asked for.
+        val stats = if (LauncherConfig.asBool(settings["session_summary"], false)) {
+            SessionStats(serverKey, emit = logger)
+        } else {
+            null
+        }
 
         return when (serverKey) {
             "udpfs" -> {
@@ -738,7 +745,8 @@ class ServerCoordinator(
                     maxSessions = LauncherConfig.asInt(settings["max_sessions"], 256),
                     fallbackIntervalMs = (fallbackSec * 1000.0).toLong().coerceAtLeast(10L),
                     verbose = verbose,
-                    log = logger
+                    log = logger,
+                    sessionStats = stats
                 )
             }
             "smbv1" -> {
@@ -758,7 +766,8 @@ class ServerCoordinator(
                     enableCompression = LauncherConfig.asBool(settings["enable_compression"], false),
                     redirect445Enabled = redirect445,
                     verbose = verbose,
-                    log = logger
+                    log = logger,
+                    sessionStats = stats
                 )
             }
             "smbv2", "smbv3" -> {
@@ -785,7 +794,8 @@ class ServerCoordinator(
                     readOnly = readOnly,
                     redirect445Enabled = redirect445,
                     verbose = verbose,
-                    log = logger
+                    log = logger,
+                    sessionStats = stats
                 )
             }
             "http" -> {
@@ -802,7 +812,8 @@ class ServerCoordinator(
                     catalogProfile = normalizedProfile,
                     recursive = LauncherConfig.asBool(settings["recursive"], false),
                     verbose = verbose,
-                    log = logger
+                    log = logger,
+                    sessionStats = stats
                 )
             }
             "nfs" -> {
@@ -846,7 +857,8 @@ class ServerCoordinator(
                         bindIp = bindIp,
                         readOnly = readOnly,
                         verbose = verbose,
-                        log = logger
+                        log = logger,
+                        sessionStats = stats
                     )
                 } else {
                     val vfs = resolveVfsRoot("udpbd", readOnly = true, strictWindowsNames = false)
@@ -857,7 +869,8 @@ class ServerCoordinator(
                         bindIp = bindIp,
                         readOnly = true,
                         verbose = verbose,
-                        log = logger
+                        log = logger,
+                        sessionStats = stats
                     )
                 }
             }

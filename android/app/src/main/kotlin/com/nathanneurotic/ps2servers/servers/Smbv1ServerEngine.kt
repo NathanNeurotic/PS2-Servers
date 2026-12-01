@@ -45,7 +45,8 @@ class Smbv1ServerEngine(
     private val enableCompression: Boolean = false,
     private val redirect445Enabled: Boolean = false,
     private val verbose: Boolean = false,
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    private val sessionStats: SessionStats? = null
 ) : ServerEngine {
 
     companion object {
@@ -188,6 +189,12 @@ class Smbv1ServerEngine(
     private class SearchState(val entries: List<ListedItem>, var cursor: Int)
 
     private inner class ConnState(val sock: Socket) {
+        private val peerIp = sock.inetAddress?.hostAddress ?: "unknown"
+
+        fun count(kind: SessionStats.Kind, amount: Long = 1L) {
+            sessionStats?.record(peerIp, kind, amount)
+        }
+
         var uid = 0
         var nextFid = 0x1000
         var nextTid = 0x0001
@@ -305,6 +312,7 @@ class Smbv1ServerEngine(
             Thread.currentThread().interrupt()
         }
         cleanup()
+        sessionStats?.stop()
     }
 
     private fun cleanup() {
@@ -357,6 +365,7 @@ class Smbv1ServerEngine(
 
     private fun serveClient(sock: Socket) {
         val conn = ConnState(sock)
+        conn.count(SessionStats.Kind.CONNECTIONS)
         try {
             sock.tcpNoDelay = true
             val inp = BufferedInputStream(sock.getInputStream(), 16384)
@@ -367,6 +376,7 @@ class Smbv1ServerEngine(
                 if (msg.size < 33 || !msg.copyOfRange(0, 4).contentEquals(SMB_MAGIC)) continue
                 val r = ParsedReq(msg)
                 if (requireAuth && !conn.loggedOn && r.cmd !in PRE_LOGON_COMMANDS) {
+                    conn.count(SessionStats.Kind.ERRORS)
                     sendSmbReply(out, r.cmd, STATUS_ACCESS_DENIED, r.tid, r.pid, r.uid, r.mid, ByteArray(0), ByteArray(0))
                     continue
                 }
@@ -376,6 +386,7 @@ class Smbv1ServerEngine(
         } catch (_: SocketException) {
         } catch (_: SocketTimeoutException) {
         } catch (e: Exception) {
+            conn.count(SessionStats.Kind.ERRORS)
             if (running.get() && verbose) log("SMBv1 client error: ${e.message}")
         } finally {
             synchronized(activeSockets) { activeSockets.remove(sock) }
@@ -503,6 +514,12 @@ class Smbv1ServerEngine(
     private fun dispatch(conn: ConnState, r: ParsedReq, out: OutputStream) {
         var uidOut = r.uid
         var tidOut = r.tid
+        when (r.cmd) {
+            SMB_COM_OPEN_ANDX, SMB_COM_NT_CREATE_ANDX -> conn.count(SessionStats.Kind.OPEN)
+            SMB_COM_READ_ANDX -> conn.count(SessionStats.Kind.READ)
+            SMB_COM_WRITE_ANDX -> conn.count(SessionStats.Kind.WRITE)
+            SMB_COM_CLOSE -> conn.count(SessionStats.Kind.CLOSE)
+        }
         val statusAndPayload: Triple<Int, ByteArray, ByteArray> = when (r.cmd) {
             SMB_COM_NEGOTIATE -> handleNegotiate(r)
             SMB_COM_SESSION_SETUP_ANDX -> {
@@ -562,9 +579,15 @@ class Smbv1ServerEngine(
         }
         val (status, params, data) = statusAndPayload
         if (status != STATUS_SUCCESS) {
+            // A file the console looked for and did not find is not an error:
+            // loaders probe for optional configs, VMCs and art on every launch.
+            if (status != STATUS_OBJECT_NAME_NOT_FOUND) conn.count(SessionStats.Kind.ERRORS)
             sendSmbReply(out, r.cmd, status, r.tid, r.pid, r.uid, r.mid, ByteArray(0), ByteArray(0))
         } else {
             sendSmbReply(out, r.cmd, status, tidOut, r.pid, uidOut, r.mid, params, data)
+            if (r.cmd == SMB_COM_READ_ANDX && data.isNotEmpty()) {
+                conn.count(SessionStats.Kind.BYTES, data.size.toLong())
+            }
         }
     }
 
@@ -995,6 +1018,7 @@ class Smbv1ServerEngine(
         val setup = if (setupCount >= 1 && r.params.size >= 30) pb.getShort(28).toInt() and 0xFFFF else 0
         val tParams = r.msg.copyOfRange(paramOff, minOf(r.msg.size, paramOff + paramCount))
 
+        if (setup == TRANS2_FIND_FIRST2 || setup == TRANS2_FIND_NEXT2) conn.count(SessionStats.Kind.LIST)
         return when (setup) {
             TRANS2_FIND_FIRST2 -> handleFindFirst2(conn, r, tParams)
             TRANS2_FIND_NEXT2 -> handleFindNext2(conn, r, tParams)

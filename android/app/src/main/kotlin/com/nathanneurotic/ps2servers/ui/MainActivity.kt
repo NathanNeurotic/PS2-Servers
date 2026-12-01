@@ -1231,6 +1231,7 @@ class MainActivity : AppCompatActivity() {
                 addCheckBox("Enable CHD/CSO/ZSO Compression", "enable_compression", true)
                 addCheckBox("Read-Only Share", "read_only", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
                 addTextField("Bind IP Override", "bind", "")
                 addTextField("Disk Image Path (block device, optional)", "block_device", "")
                 addTextField("TX Delay (ms)", "tx_delay_ms", "0")
@@ -1245,6 +1246,7 @@ class MainActivity : AppCompatActivity() {
                 addCheckBox("Read-Only Share", "read_only", false)
                 addCheckBox("Enable CHD/CSO/ZSO Compression", "enable_compression", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
                 addTextField("Bind IP Override", "bind", "")
             }
             "smbv2", "smbv3" -> {
@@ -1256,6 +1258,7 @@ class MainActivity : AppCompatActivity() {
                 addCheckBox("Redirect TCP 445 -> Port (requires root)", "port_445_redirect", false)
                 addCheckBox("Read-Only Share", "read_only", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
                 addTextField("Bind IP Override", "bind", "")
             }
             "http" -> {
@@ -1275,6 +1278,7 @@ class MainActivity : AppCompatActivity() {
                 addCheckBox("Enable CHD/CSO/ZSO Compression", "enable_compression", true)
                 addCheckBox("Recursive Directory Scan", "recursive", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
                 addTextField("Bind IP Override", "bind", "")
             }
             "nfs" -> {
@@ -1319,6 +1323,7 @@ class MainActivity : AppCompatActivity() {
                 addTextField("Fallback Raw Image Path", "image_file", "")
                 addCheckBox("Read-Only", "read_only", false)
                 addCheckBox("Verbose Logging", "verbose", true)
+                addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
             }
         }
     }

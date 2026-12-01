@@ -51,7 +51,8 @@ class UdpfsServerEngine(
     private val maxSessions: Int = DEFAULT_MAX_SESSIONS,
     private val fallbackIntervalMs: Long = DEFAULT_FALLBACK_MS,
     private val verbose: Boolean = false,
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    private val sessionStats: SessionStats? = null
 ) : ServerEngine {
 
     companion object {
@@ -184,6 +185,12 @@ class UdpfsServerEngine(
         fun close() {
             cursor?.close()
         }
+    }
+
+    private fun count(sess: PeerSession, kind: SessionStats.Kind, amount: Long = 1L) {
+        val stats = sessionStats ?: return
+        val ip = (sess.addr as? java.net.InetSocketAddress)?.address?.hostAddress ?: return
+        stats.record(ip, kind, amount)
     }
 
     private inner class PeerSession(val addr: SocketAddress) {
@@ -434,6 +441,7 @@ class UdpfsServerEngine(
         }
         sessions.clear()
         cleanup()
+        sessionStats?.stop()
     }
 
     private fun cleanup() {
@@ -551,6 +559,7 @@ class UdpfsServerEngine(
             val created = PeerSession(addr)
             sessions[addr] = created
             created.start()
+            count(created, SessionStats.Kind.CONNECTIONS)
             return created to true
         }
     }
@@ -817,6 +826,7 @@ class UdpfsServerEngine(
         }
         val bb = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
         val isDir = (payload[1].toInt() and 0xFF) != 0
+        count(sess, if (isDir) SessionStats.Kind.LIST else SessionStats.Kind.OPEN)
         val flags = bb.getShort(2).toInt() and 0xFFFF
         val rawPath = readCString(payload, 8)
 
@@ -939,6 +949,7 @@ class UdpfsServerEngine(
     }
 
     private fun handleClose(sess: PeerSession, payload: ByteArray) {
+        count(sess, SessionStats.Kind.CLOSE)
         if (payload.size < 8) {
             sendCloseReply(sess, -ERR_EINVAL)
             return
@@ -961,6 +972,7 @@ class UdpfsServerEngine(
     }
 
     private fun handleRead(sess: PeerSession, payload: ByteArray) {
+        count(sess, SessionStats.Kind.READ)
         if (payload.size < 12) {
             sendReadResult(sess, -ERR_EINVAL, ByteArray(0))
             return
@@ -986,6 +998,7 @@ class UdpfsServerEngine(
     }
 
     private fun handleWriteReq(sess: PeerSession, payload: ByteArray) {
+        count(sess, SessionStats.Kind.WRITE)
         sess.resetWrite()
         if (payload.size < 12) {
             sendAck(sess, isAck = true)
@@ -1301,6 +1314,7 @@ class UdpfsServerEngine(
     }
 
     private fun handleBread(sess: PeerSession, payload: ByteArray) {
+        count(sess, SessionStats.Kind.READ)
         if (payload.size < 16) {
             sendReadResult(sess, -ERR_EINVAL, ByteArray(0))
             return
@@ -1356,6 +1370,7 @@ class UdpfsServerEngine(
     }
 
     private fun handleBwriteReq(sess: PeerSession, payload: ByteArray) {
+        count(sess, SessionStats.Kind.WRITE)
         sess.resetWrite()
         if (payload.size < 16) {
             sendAck(sess, isAck = true)
@@ -1445,6 +1460,9 @@ class UdpfsServerEngine(
     // ---- Reply builders & UDPRDMA transport ----
 
     private fun sendOpenReply(sess: PeerSession, handle: Int, stat: StatInfo?) {
+        // A missing file is not counted: loaders probe for optional configs,
+        // VMCs and art on every launch.
+        if (handle < 0 && handle != -ERR_ENOENT) count(sess, SessionStats.Kind.ERRORS)
         val s = stat ?: StatInfo(0, 0, 0L, ByteArray(8), ByteArray(8), ByteArray(8))
         val out = ByteArray(40)
         val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
@@ -1459,6 +1477,7 @@ class UdpfsServerEngine(
     }
 
     private fun sendCloseReply(sess: PeerSession, result: Int) {
+        if (result < 0) count(sess, SessionStats.Kind.ERRORS)
         val out = ByteArray(8)
         out[0] = MSG_CLOSE_REPLY.toByte()
         ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN).putInt(4, result)
@@ -1473,6 +1492,7 @@ class UdpfsServerEngine(
     }
 
     private fun sendWriteDone(sess: PeerSession, result: Int) {
+        if (result < 0) count(sess, SessionStats.Kind.ERRORS)
         val out = ByteArray(8)
         out[0] = MSG_WRITE_DONE.toByte()
         ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN).putInt(4, result)
@@ -1537,7 +1557,10 @@ class UdpfsServerEngine(
         val hdr = ByteArray(8)
         hdr[0] = MSG_RESULT_REPLY.toByte()
         ByteBuffer.wrap(hdr).order(ByteOrder.LITTLE_ENDIAN).putInt(4, result)
+        if (result < 0) count(sess, SessionStats.Kind.ERRORS)
         sendRawDataWithHeader(sess, hdr, data)
+        // Count bytes only once the console acknowledged the whole transfer.
+        if (result > 0 && inFlight(sess) == 0) count(sess, SessionStats.Kind.BYTES, result.toLong())
     }
 
     private fun sendAck(sess: PeerSession, isAck: Boolean) {
@@ -1633,6 +1656,8 @@ class UdpfsServerEngine(
                     if (retries >= MAX_WINDOW_RETRIES) return
                 } else {
                     retries = 0
+                    // Progress on a slow link: keep the summary alive.
+                    (sess.addr as? java.net.InetSocketAddress)?.address?.hostAddress?.let { sessionStats?.touch(it) }
                 }
                 continue
             }

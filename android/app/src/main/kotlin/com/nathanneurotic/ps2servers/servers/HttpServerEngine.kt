@@ -41,7 +41,8 @@ class HttpServerEngine(
     private val catalogProfile: String = PROFILE_LEGACY_FLAT,
     private val recursive: Boolean = false,
     private val verbose: Boolean = false,
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    private val sessionStats: SessionStats? = null
 ) : ServerEngine {
     override val key: String = "http"
     override val displayName: String = "HTTP"
@@ -173,6 +174,7 @@ class HttpServerEngine(
             Thread.currentThread().interrupt()
         }
         cleanup()
+        sessionStats?.stop()
     }
 
     private fun cleanup() {
@@ -227,6 +229,11 @@ class HttpServerEngine(
         var cachedSourcePath: String? = null
         var cachedCompressed = false
         var cachedHandle: VfsRandomAccess? = null
+        val peerIp = socket.inetAddress?.hostAddress ?: "unknown"
+        fun count(kind: SessionStats.Kind, amount: Long = 1L) {
+            sessionStats?.record(peerIp, kind, amount)
+        }
+        count(SessionStats.Kind.CONNECTIONS)
         try {
             socket.tcpNoDelay = true
             socket.soTimeout = 120_000
@@ -285,11 +292,13 @@ class HttpServerEngine(
                 val sendBody = method != "HEAD"
                 val normPath = normalizeRequestPath(target)
                 if (normPath == null) {
+                    count(SessionStats.Kind.ERRORS)
                     sendShort(out, 400, "Bad Request", sendBody, close = closeConn)
                     if (closeConn) break else continue
                 }
 
                 if (isGamesCsv(normPath)) {
+                    count(SessionStats.Kind.LIST)
                     val payload = getGamesCsv()
                     serveBytes(out, 200, "OK", "text/csv", payload, sendBody, closeConn)
                     if (closeConn) break else continue
@@ -297,6 +306,7 @@ class HttpServerEngine(
 
                 val entry = lookup(normPath)
                 if (entry == null) {
+                    count(SessionStats.Kind.ERRORS)
                     if (verbose) log("HTTP 404 $normPath")
                     sendShort(out, 404, "Not Found", sendBody, close = closeConn)
                     if (closeConn) break else continue
@@ -306,6 +316,7 @@ class HttpServerEngine(
                 val span = try {
                     parseRange(headers["range"], total)
                 } catch (_: RangeException) {
+                    count(SessionStats.Kind.ERRORS)
                     sendShort(out, 416, "Requested Range Not Satisfiable", sendBody, close = closeConn)
                     if (closeConn) break else continue
                 }
@@ -314,10 +325,12 @@ class HttpServerEngine(
                     if (cachedSourcePath == entry.relSourcePath && cachedCompressed == entry.compressed && cachedHandle != null) {
                         cachedHandle
                     } else {
+                        if (cachedHandle != null) count(SessionStats.Kind.CLOSE)
                         try {
                             cachedHandle?.close()
                         } catch (_: Exception) {
                         }
+                        cachedHandle = null
                         val raw = vfs.openRead(entry.relSourcePath)
                         val opened = if (entry.compressed) {
                             try {
@@ -332,9 +345,11 @@ class HttpServerEngine(
                         cachedSourcePath = entry.relSourcePath
                         cachedCompressed = entry.compressed
                         cachedHandle = opened
+                        count(SessionStats.Kind.OPEN)
                         opened
                     }
                 } catch (e: Exception) {
+                    count(SessionStats.Kind.ERRORS)
                     log("HTTP 500 opening ${entry.relSourcePath}: ${e.message}")
                     sendShort(out, 500, "Internal Server Error", sendBody, close = true)
                     break
@@ -356,6 +371,10 @@ class HttpServerEngine(
                         streamRange(handle, 0L, total, out)
                     }
                     out.flush()
+                    if (sendBody) { // only whole bodies count
+                        count(SessionStats.Kind.READ)
+                        count(SessionStats.Kind.BYTES, total)
+                    }
                 } else {
                     val (start, end) = span
                     val length = end - start + 1L
@@ -372,6 +391,10 @@ class HttpServerEngine(
                         streamRange(handle, start, length, out)
                     }
                     out.flush()
+                    if (sendBody) {
+                        count(SessionStats.Kind.READ)
+                        count(SessionStats.Kind.BYTES, length)
+                    }
                 }
                 if (closeConn) break
             }
@@ -379,8 +402,10 @@ class HttpServerEngine(
         } catch (_: SocketException) {
         } catch (_: SocketTimeoutException) {
         } catch (e: Exception) {
+            count(SessionStats.Kind.ERRORS)
             if (running.get() && verbose) log("HTTP client error: ${e.message}")
         } finally {
+            if (cachedHandle != null) count(SessionStats.Kind.CLOSE)
             synchronized(activeSockets) { activeSockets.remove(socket) }
             try {
                 cachedHandle?.close()

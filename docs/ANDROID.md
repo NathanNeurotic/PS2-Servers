@@ -75,6 +75,11 @@ Compression & image formats on Android:
 - **UDPBD:** serves your chosen Games Folder as a **Virtual exFAT** drive
   automatically, or a single raw `.iso`/`.img` file selected via SAF or path.
 
+**Session Summary** (off by default, in each server's settings except NFS)
+prints one `SESSION` line per console in the Terminal page when the console has
+been quiet for a minute or the server stops. It is the same line the desktop
+servers print; see [HTTP: Session summary](HTTP.md#session-summary-opt-in).
+
 ## Supported servers & port 445
 
 | Server | Protocol | Default Port | PS2 Client Targets |
