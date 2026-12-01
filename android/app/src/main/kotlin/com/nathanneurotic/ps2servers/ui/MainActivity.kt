@@ -1227,10 +1227,14 @@ class MainActivity : AppCompatActivity() {
                         coordinator.updateServerSetting(serverKey, "protocol_mode", chosen)
                     }
                 )
+                addCheckBox("Enforce Modulo Mode", "enforce_modulo", false)
                 addCheckBox("Enable CSO/ZSO Compression", "enable_compression", true)
                 addCheckBox("Read-Only Share", "read_only", false)
                 addCheckBox("Verbose Logging", "verbose", false)
                 addTextField("Bind IP Override", "bind", "")
+                addTextField("Disk Image Path (block device, optional)", "block_device", "")
+                addTextField("TX Delay (ms)", "tx_delay_ms", "0")
+                addTextField("Idle Timeout (seconds)", "peer_timeout", "3600")
             }
             "smbv1" -> {
                 addTextField("Share Name", "share_name", "games")
@@ -1241,6 +1245,7 @@ class MainActivity : AppCompatActivity() {
                 addCheckBox("Read-Only Share", "read_only", false)
                 addCheckBox("Enable CSO/ZSO Compression", "enable_compression", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addTextField("Bind IP Override", "bind", "")
             }
             "smbv2", "smbv3" -> {
                 addTextField("Share Name", "share_name", "games")
@@ -1251,6 +1256,7 @@ class MainActivity : AppCompatActivity() {
                 addCheckBox("Redirect TCP 445 -> Port (requires root)", "port_445_redirect", false)
                 addCheckBox("Read-Only Share", "read_only", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addTextField("Bind IP Override", "bind", "")
             }
             "http" -> {
                 addIntField("Port", "port", 1100)
@@ -1269,6 +1275,7 @@ class MainActivity : AppCompatActivity() {
                 addCheckBox("Enable CSO/ZSO Compression", "enable_compression", true)
                 addCheckBox("Recursive Directory Scan", "recursive", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addTextField("Bind IP Override", "bind", "")
             }
             "nfs" -> {
                 addIntField("Port", "port", 2049)
