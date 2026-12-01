@@ -14,11 +14,13 @@ from unittest import mock
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SMB2 = os.path.join(_ROOT, "smb2_server")
-for path in (_ROOT, _SMB2):
+_SMB1 = os.path.join(_ROOT, "smbv1_server")
+for path in (_ROOT, _SMB2, _SMB1):
     if path not in sys.path:
         sys.path.insert(0, path)
 
 import smb2_server as smb2
+import smbserver_opl as smb1
 from launcher import gui
 
 
@@ -390,6 +392,55 @@ class GuiEffectivePortTests(unittest.TestCase):
                     key, {"take_445": False, "port": "1445"}), "1445")
         self.assertEqual(gui._status_port(
             "http", {"take_445": True, "port": 8080}), 8080)
+
+
+class Smbv1Take445Tests(unittest.TestCase):
+    """The SMBv1 server's takeover pauses the same drivers: stopping
+    LanmanServer alone leaves srvnet bound to 445 (Launchstation issue 394)."""
+
+    def _take(self, fake):
+        with mock.patch("subprocess.run", side_effect=fake.run), \
+                mock.patch.object(smb1.time, "sleep"), \
+                mock.patch.object(smb1, "_port_free",
+                                  side_effect=lambda *_a: fake.port_free()):
+            return smb1._take_445("127.0.0.1")
+
+    def test_pauses_the_drivers_that_still_hold_445_and_restores_in_reverse(self):
+        fake = FakeServices()
+        restore = self._take(fake)
+        self.assertTrue(callable(restore))
+        self.assertEqual(fake.driver_stops(), ["srv", "srv2", "srvnet"])
+        self.assertTrue(fake.port_free())
+        with mock.patch("subprocess.run", side_effect=fake.run):
+            restore()
+            restore()
+        self.assertEqual(fake.driver_starts(), ["srvnet", "srv2", "srv"])
+        self.assertEqual(len(fake.starts()), 1)
+        self.assertEqual(fake.state, "Running")
+
+    def test_refuses_to_pause_a_driver_pinned_by_other_software(self):
+        fake = FakeServices(pinned=["com.docker.service"])
+        self.assertIsNone(self._take(fake))
+        self.assertEqual(fake.drivers["srv2"], "Running")
+        self.assertEqual(fake.drivers["srvnet"], "Running")
+        self.assertEqual(fake.driver_starts(), ["srv"])
+        self.assertEqual(fake.state, "Running")
+
+    def test_interrupted_stop_is_waited_out_before_file_sharing_is_restored(self):
+        fake = FakeServices(delayed_polls=3)
+        sleeps = mock.Mock(side_effect=[KeyboardInterrupt] + [None] * 50)
+        with mock.patch("subprocess.run", side_effect=fake.run), \
+                mock.patch.object(smb1.time, "sleep", sleeps), \
+                mock.patch.object(smb1, "_port_free",
+                                  side_effect=lambda *_a: fake.port_free()):
+            with self.assertRaises(KeyboardInterrupt):
+                smb1._take_445("127.0.0.1")
+        self.assertEqual(len(fake.starts()), 1)
+        # Let any stop still pending finish: file sharing must be running.
+        for _ in range(5):
+            fake._status("LanmanServer")
+        self.assertEqual(fake.state, "Running")
+
 
 
 if __name__ == "__main__":

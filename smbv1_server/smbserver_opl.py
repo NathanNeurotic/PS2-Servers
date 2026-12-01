@@ -1681,6 +1681,13 @@ class SmbServer:
         self.users = {u.casefold(): p for u, p in (users or {}).items()}
 
 
+# The kernel side of Windows file sharing, in the order it has to be paused:
+# srvnet.sys owns the TCP 445 listener and stays loaded while srv2.sys or
+# srv.sys run, even with LanmanServer stopped. Stop only, never disable.
+_SMB_DRIVERS = ("srv", "srv2", "srvnet")
+_TAKE_445_SERVICES = frozenset(("LanmanServer", "Browser") + _SMB_DRIVERS)
+
+
 def _port_free(bind_addr, port):
     """True if a TCP bind on (bind_addr, port) succeeds right now -- the direct
     test for whether Windows has actually released a port, rather than trusting
@@ -1696,8 +1703,9 @@ def _port_free(bind_addr, port):
 
 
 def _take_445(bind_addr="0.0.0.0"):
-    """Stop Windows' LanmanServer so we can bind 445. Returns a restore()
-    callable, or None if the service would not stop or the port stays bound.
+    """Stop Windows' LanmanServer, and its kernel drivers if they still hold
+    the port, so we can bind 445. Returns a restore() callable, or None if
+    something would not stop.
     Reversible: we only Stop (never Disable), so a reboot self-heals even on a
     hard kill."""
     import subprocess
@@ -1728,10 +1736,29 @@ def _take_445(bind_addr="0.0.0.0"):
             time.sleep(0.25)
         return True
 
+    def foreign_dependents(name):
+        # Running services that depend on `name` and are not Windows file
+        # sharing itself. Other people's software is never paused.
+        out = ps("(Get-Service %s -ErrorAction SilentlyContinue).DependentServices"
+                 " | Where-Object { $_.Status -eq 'Running' }"
+                 " | ForEach-Object { $_.Name }" % name).stdout.split()
+        return [n for n in out if n not in _TAKE_445_SERVICES]
+
     was = status("LanmanServer")
     browser = status("Browser")
 
+    stopped_drivers = []  # in stop order; started again in reverse
     restored = []
+
+    def start(name):
+        # An interrupted stop may still be finishing, and Windows refuses a
+        # start until it has: wait for it, then say so if the start fails.
+        if status(name) == "StopPending":
+            wait_stopped(name)
+        ps("Start-Service %s -ErrorAction SilentlyContinue" % name)
+        if status(name) != "Running":
+            print("  [445] WARNING: %s did not start. In an admin PowerShell: "
+                  "Start-Service %s" % (name, name))
 
     def restore():
         # Once only: the caller's cleanup and the interrupt path below may
@@ -1739,8 +1766,11 @@ def _take_445(bind_addr="0.0.0.0"):
         if restored:
             return
         restored.append(True)
+        for name in reversed(stopped_drivers):
+            print("  [445] restoring %s driver ..." % name)
+            start(name)
         print("  [445] restoring LanmanServer ...")
-        ps("Start-Service LanmanServer -ErrorAction SilentlyContinue")
+        start("LanmanServer")
         if browser == "Running":
             ps("Start-Service Browser -ErrorAction SilentlyContinue")
 
@@ -1754,21 +1784,35 @@ def _take_445(bind_addr="0.0.0.0"):
                   + (" stderr: " + res.stderr.strip() if res.stderr.strip() else ""))
             return None
 
-        # Stopping LanmanServer frees 445 only when nothing else keeps the kernel
-        # driver srvnet.sys -- the socket's real owner -- loaded. Docker Desktop's
-        # service depends on it, and on such a machine the port stays bound. We do
-        # not pause other people's software to win the port: name what holds it,
-        # put LanmanServer back, and bail.
+        # Stopping LanmanServer alone leaves its kernel drivers loaded, and
+        # srvnet.sys is the real owner of the 445 listener. Pause them too, in
+        # dependency order, as the SMB2/3 server's takeover does. A driver that
+        # other software depends on (Docker Desktop, for one) is left alone:
+        # name what holds it, put file sharing back, and bail.
         if not _port_free(bind_addr, 445):
-            deps = ps("(Get-Service srvnet -ErrorAction SilentlyContinue)"
-                      ".DependentServices.Name").stdout.split()
-            pinned = [n for n in deps if status(n) == "Running"]
-            print("  [445] port 445 is still bound by the srvnet driver"
-                  + (" -- pinned by %s." % ", ".join(pinned) if pinned else ".")
-                  + " Not pausing other software: use --port N (e.g. 1111) instead "
-                  + "of --take-445.")
-            restore()
-            return None
+            print("  [445] port 445 is still bound by the SMB kernel drivers; "
+                  "pausing them too (srv, srv2, srvnet) ...")
+            for name in _SMB_DRIVERS:
+                if status(name) != "Running":
+                    continue
+                pinned = foreign_dependents(name)
+                if pinned:
+                    print("  [445] %s is pinned by %s. Not pausing other software: "
+                          "use --port N (e.g. 1111) instead of --take-445."
+                          % (name, ", ".join(pinned)))
+                    restore()
+                    return None
+                print("  [445] stopping %s driver ..." % name)
+                stopped_drivers.append(name)  # a failed stop may still change state
+                # No -Force: Windows must refuse rather than stop a dependent
+                # that was not inspected.
+                res = ps("Stop-Service -Name %s -ErrorAction SilentlyContinue" % name)
+                if not wait_stopped(name):
+                    print("  [445] could not stop the %s driver." % name
+                          + (" stderr: " + res.stderr.strip() if res.stderr.strip() else ""))
+                    restore()
+                    return None
+            # Release can lag the driver stop by a moment; _bind_listener retries.
     except BaseException:
         # Stopped (Stop button, Ctrl+C) while the service was going down: put
         # it back before leaving, or file sharing stays off until a reboot.
