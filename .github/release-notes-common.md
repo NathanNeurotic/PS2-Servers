@@ -5,6 +5,10 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- Windows 64-bit portable folder: `PS2Servers-windows-x64-portable.zip` is part of the release again (#361). v1.0.0 shipped without it because a packaging check that waits for the RetroAchievements engine failed on a leftover reply, so that zip was skipped. Until now, Check for updates on the 64-bit portable folder found no download; it finds one in this release. The rest of the release is unchanged. Tested on Linux only; not yet run from a packaged Windows build.
+
+### Earlier, in v1.0.0
+
 - Desktop: the row of tabs is replaced by a side panel that runs the full height of the window. It lists the servers with a running or stopped dot, then Library, Terminal, Sessions and About, shows how many servers are running, and holds Stop all, Restart and Quit. The button at its top (or Ctrl+B) folds it to a narrow rail of dots; the choice is remembered. The pages themselves are unchanged. Host-tested under a virtual display only; not yet looked at on a real Windows or macOS desktop.
 - Docker and Unraid: two images for Linux amd64 and arm64 are published with each tagged version release (not with the rolling `main-` builds). `ghcr.io/nathanneurotic/ps2-servers` is Core: UDPFS, SMBv1, SMBv2, SMBv3, HTTP, NFS, UDPBD and RetroAchievements with CHD, several servers in one container (`SERVERS=udpfs,smbv3,http`), every desktop setting a variable such as `SMBV3_PASSWORD`. `ghcr.io/nathanneurotic/ps2-servers-edge` is the small Edge image (UDPFS, guest SMBv1 or UDPBD). Read-only by default (`RO=1`). Setup notes are in packaging/docker/README.md. CI builds both and reads files back over UDPFS and HTTP; not yet run on an Unraid host or with a real PS2.
 - Android: settings panels for UDPFS Modulo mode, block device, delay and peer timeout, and for the bind address; CHD games are served as `.iso`; an optional session summary; a read-only game library on the Storage page; and an experimental RetroAchievements bridge, off by default. Host-tested only; not yet run on an Android device or with a real PS2.
