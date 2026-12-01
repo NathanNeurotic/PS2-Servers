@@ -1,1 +1,1 @@
-**PS2 Servers Wiki** | [GitHub Releases](https://github.com/NathanNeurotic/PS2-Servers/releases) | [Documentation Site](https://nathanneurotic.github.io/PS2-Servers/) | [RiptOPL Docs](https://nathanneurotic.github.io/RiptOPL/)
+**PS2 Servers Wiki** | [GitHub Releases](https://github.com/NathanNeurotic/PS2-Servers/releases) | [Documentation Site](https://nathanneurotic.github.io/PS2-Servers/) | [RiptOPL Docs](https://nathanneurotic.github.io/RiptOPL/) | [PlayStation 2 Software Plaza](https://github.com/NathanNeurotic/PS2SP)
