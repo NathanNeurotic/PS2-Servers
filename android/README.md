@@ -19,6 +19,7 @@ Native Kotlin Android implementation (Android 5.0 / API 21+) of the network serv
 | HTTP | TCP | `1100` | OPL `legacy-flat` and RiptOPL `riptopl-path-aware` (`games.csv` + `Range` 206) |
 | NFSv4 | TCP | `2049` | `unfs4` (Neutrino / `nfsman` / RiptOPL / Launchstation) ONC RPC NFSv4.0 |
 | UDPBD | UDP | `48573` (`0xBDBD`) | Virtual exFAT from the shared folder, or raw `.iso`/`.img` disk image |
+| RetroAchievements | UDP | `18194` | Experimental, off by default. The desktop engine in `xeRAbora` mode; sign in on the phone-only page at `127.0.0.1:18196` |
 
 ## Port 445 on Unrooted Android
 
@@ -52,11 +53,11 @@ From `android/`:
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
 ```
 
-The build needs the Android NDK and CMake (Gradle installs both when the SDK licences are accepted) and downloads `libchdr` at the commit `build/build_libchdr.py` pins. The CHD decode tests are skipped unless the decoder is also built for the build machine:
+The build needs the Android NDK and CMake (Gradle installs both when the SDK licences are accepted) and downloads `libchdr` at the commit `build/build_libchdr.py` pins. The same build produces the RetroAchievements engine (`libps2ra.so`, a program packaged with the native libraries; its HTTPS calls go through the app). The CHD decode tests and the RetroAchievements engine test are skipped unless both are also built for the build machine:
 
 ```bash
 cmake -S app/src/main/cpp -B /tmp/chdhost -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp/chdhost
-PS2SERVERS_CHD_HOST_LIB=/tmp/chdhost/libps2chd.so ./gradlew testDebugUnitTest
+PS2SERVERS_CHD_HOST_LIB=/tmp/chdhost/libps2chd.so PS2SERVERS_RA_HOST_ENGINE=/tmp/chdhost/ps2ra ./gradlew testDebugUnitTest
 ```
 
 Outputs `android/app/build/outputs/apk/debug/app-debug.apk` and `android/app/build/outputs/apk/release/app-release.apk` (uses release signing only when `ANDROID_KEYSTORE_BASE64` or `ANDROID_KEYSTORE_PATH` is set together with `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`; falls back to debug signing otherwise).

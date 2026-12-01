@@ -12,7 +12,7 @@ object LauncherConfig {
     const val FILENAME = "launcher.json"
     const val VERBOSE_MIGRATION_KEY = "verbose_default_on"
 
-    val SERVER_KEYS = listOf("udpfs", "smbv1", "smbv2", "smbv3", "http", "nfs", "udpbd")
+    val SERVER_KEYS = listOf("udpfs", "smbv1", "smbv2", "smbv3", "http", "nfs", "udpbd", "retroachievements")
 
     val PROTOCOL_MODE_CHOICES = listOf(
         "Auto (recommended)" to "auto",
@@ -116,6 +116,10 @@ object LauncherConfig {
                 "read_only" to false,
                 "verbose" to true,
                 "session_summary" to false
+            )
+            "retroachievements" -> linkedMapOf(
+                "test_mode" to false,
+                "watch_format" to "ranl"
             )
             else -> linkedMapOf()
         }

@@ -1569,7 +1569,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
-                                android:text="• Zero telemetry, zero analytics, and zero background cloud endpoints.\n• Foreground service holds partial WakeLock and low-latency/high-perf WiFiLock only while servers or Mobile Data NAT are active, and MulticastLock when UDPFS or UDPBD is running.\n• Licensed under Academic Free License v3.0 (AFL-3.0)."
+                                android:text="• Zero telemetry and zero analytics. The only internet services the app contacts are retroachievements.org, while you have RetroAchievements switched on, and GitHub for the update check.\n• Foreground service holds partial WakeLock and low-latency/high-perf WiFiLock only while servers or Mobile Data NAT are active, and MulticastLock when UDPFS or UDPBD is running.\n• Licensed under Academic Free License v3.0 (AFL-3.0). Includes libchdr, xeRAbora and rcheevos; their licences are inside the APK as assets/THIRD_PARTY_LICENSES.txt."
                                 android:textColor="@color/ps2_text"
                                 android:textSize="12sp" />
                         </LinearLayout>

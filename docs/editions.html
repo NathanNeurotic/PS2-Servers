@@ -140,7 +140,8 @@ python ps2servers.py serve udpbd /srv/images/ps2.img --read-only</code></pre>
     <tr><td><b>UDPBD</b> (UDP 48573)</td><td>Image, raw drive, virtual exFAT folder</td><td>Image, raw drive, virtual exFAT folder</td><td>Image</td><td>Image, virtual exFAT folder</td></tr>
     <tr><td><b>ISO / CSO / ZSO</b></td><td>Yes</td><td>Yes (ZSO needs the <code>lz4</code> package)</td><td>Yes</td><td>Yes</td></tr>
     <tr><td><b>CHD</b></td><td>Yes</td><td>Yes, with libchdr installed</td><td>Only in a source build with <code>-tags chd</code></td><td>Yes, as <code>.iso</code></td></tr>
-    <tr><td><b>Game library and RetroAchievements pages</b></td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td><b>Game library</b></td><td>Yes</td><td>No</td><td>No</td><td>Read-only list and disc ID check</td></tr>
+    <tr><td><b>RetroAchievements</b> (experimental)</td><td>Yes</td><td>Docker image, or a source checkout with the engine built</td><td>No</td><td><code>xeRAbora</code> mode only</td></tr>
     <tr><td><b>Mobile data sharing help</b></td><td>No</td><td>No</td><td>No</td><td>Yes</td></tr>
     <tr><td><b>Service files</b></td><td>No</td><td>systemd, OpenRC, Docker image</td><td>systemd, OpenWrt package source, Docker image</td><td>Android foreground service</td></tr>
     <tr><td><b>Updates itself</b></td><td>Yes, Check for updates</td><td>No</td><td>No</td><td>Yes, Check for updates</td></tr>

@@ -18,10 +18,12 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.nathanneurotic.ps2servers.servers.RetroAchievementsEngine
 import com.nathanneurotic.ps2servers.R
 import com.nathanneurotic.ps2servers.config.LauncherConfig
 import com.nathanneurotic.ps2servers.net.NetworkAddressHelper
 import com.nathanneurotic.ps2servers.ui.MainActivity
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -61,7 +63,10 @@ class Ps2ServerService : Service() {
         super.onCreate()
         coordinator = ServerCoordinator(
             configFile = ServerCoordinator.defaultConfigFile(applicationContext),
-            safBridge = AndroidSafBridge(applicationContext)
+            safBridge = AndroidSafBridge(applicationContext),
+            raEngineFile = File(applicationInfo.nativeLibraryDir, RetroAchievementsEngine.BINARY_NAME),
+            raProfileDir = File(filesDir, "retroachievements"),
+            processId = android.os.Process.myPid()
         )
         coordinator.addListener(coordinatorListener)
         ensureNotificationChannel()

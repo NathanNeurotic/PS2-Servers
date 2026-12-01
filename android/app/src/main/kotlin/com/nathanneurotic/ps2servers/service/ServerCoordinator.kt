@@ -13,6 +13,7 @@ import com.nathanneurotic.ps2servers.net.PortBindCheck
 import com.nathanneurotic.ps2servers.net.RedirectStatus
 import com.nathanneurotic.ps2servers.servers.HttpServerEngine
 import com.nathanneurotic.ps2servers.servers.Nfs4ServerEngine
+import com.nathanneurotic.ps2servers.servers.RetroAchievementsEngine
 import com.nathanneurotic.ps2servers.servers.ServerEngine
 import com.nathanneurotic.ps2servers.servers.Smb2ServerEngine
 import com.nathanneurotic.ps2servers.servers.SessionStats
@@ -132,7 +133,11 @@ class ServerCoordinator(
     private val configFile: File,
     private val safBridge: SafBridge? = null,
     private val redirectHelper: Port445RedirectHelper = Port445RedirectHelper(),
-    private val natController: MobileDataNatController = MobileDataNatController()
+    private val natController: MobileDataNatController = MobileDataNatController(),
+    /** The achievement engine program and its private profile folder; null where there is none. */
+    private val raEngineFile: File? = null,
+    private val raProfileDir: File? = null,
+    private val processId: Int = 0
 ) {
     interface Listener {
         fun onStateChanged()
@@ -163,6 +168,7 @@ class ServerCoordinator(
             "http" -> "HTTP"
             "nfs" -> "NFSv4"
             "udpbd" -> "UDPBD"
+            "retroachievements" -> "RetroAchievements"
             else -> key.uppercase(Locale.US)
         }
 
@@ -366,6 +372,11 @@ class ServerCoordinator(
             appendLog("[Mobile Data] ${res.message}")
             notifyStateChanged()
         }
+    }
+
+    /** The achievement account page, or null while the engine is not running. */
+    fun retroAchievementsAccountUrl(): String? = synchronized(lock) {
+        (runningEngines["retroachievements"] as? RetroAchievementsEngine)?.accountUrl
     }
 
     fun needsMulticastLock(): Boolean = synchronized(lock) {
@@ -873,6 +884,22 @@ class ServerCoordinator(
                         sessionStats = stats
                     )
                 }
+            }
+            "retroachievements" -> {
+                val engine = raEngineFile
+                val profile = raProfileDir
+                if (engine == null || profile == null) {
+                    throw IOException("RetroAchievements is not available in this build of the app.")
+                }
+                requireBindablePort(serverKey, RetroAchievementsEngine.DEFAULT_PORT, false)
+                RetroAchievementsEngine(
+                    binary = engine,
+                    profileDir = profile,
+                    parentPid = processId,
+                    testMode = LauncherConfig.asBool(settings["test_mode"], false),
+                    indexedReads = LauncherConfig.asString(settings["watch_format"], "ranl") == "ran2",
+                    log = logger
+                )
             }
             else -> throw IllegalArgumentException("Unsupported server key: $serverKey")
         }

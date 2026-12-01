@@ -82,6 +82,16 @@ names), the same check the desktop **Inspect disc IDs** runs; a mismatch with
 the file name is shown. It is read-only and keeps nothing: importing images,
 artwork conversion, and editing titles or IDs are Desktop only.
 
+**RetroAchievements** (experimental, off by default) is the last card on the
+Servers page. It runs the desktop's achievement engine (`xeRAbora` mode) on UDP
+port `18194` for achievement-enabled RiptOPL builds. Start it, tap **Open
+Achievement Account** and sign in on the page that opens in the phone's
+browser; that page is on the phone only (`127.0.0.1:18196`). The sign-in is
+kept in the app's private storage. The app talks to `retroachievements.org`
+only while this server is running. Not on Android: unlock sounds, `Caduceus`
+mode, the OBS/stream files, the network gamepad and Discord Rich Presence. It
+has not yet been tested on a phone or with a real PS2.
+
 **Session Summary** (off by default, in each server's settings except NFS)
 prints one `SESSION` line per console in the Terminal page when the console has
 been quiet for a minute or the server stops. It is the same line the desktop

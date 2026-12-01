@@ -29,3 +29,42 @@ if(NOT ANDROID)
     find_package(JNI REQUIRED)
     target_include_directories(ps2chd PRIVATE ${JNI_INCLUDE_DIRS})
 endif()
+
+# RetroAchievements: the same vendored xeRAbora/rcheevos engine the desktop
+# runs (build/build_achievements.py), as a program the app starts. Its HTTPS
+# goes through the app (http_relay.c) instead of libcurl.
+set(RA ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../vendor/retroachievements)
+set(RC ${RA}/rcheevos)
+set(XC ${RA}/xerabora/client/src)
+file(GLOB RA_RHASH ${RC}/src/rhash/*.c)
+add_executable(ps2ra
+    http_relay.c
+    ${XC}/diag.c ${XC}/main.c ${XC}/badge_data.c ${XC}/config.c ${XC}/console.c
+    ${XC}/discord.c ${XC}/follow.c ${XC}/log.c ${XC}/platform.c ${XC}/ra.c
+    ${XC}/raweb.c ${XC}/snapshot.c ${XC}/sound.c ${XC}/sounds_data.c
+    ${XC}/ui_page.c ${XC}/watchlist.c ${XC}/webui.c
+    ${RC}/src/rcheevos/alloc.c ${RC}/src/rcheevos/condition.c ${RC}/src/rcheevos/condset.c
+    ${RC}/src/rcheevos/consoleinfo.c ${RC}/src/rcheevos/format.c ${RC}/src/rcheevos/lboard.c
+    ${RC}/src/rcheevos/memref.c ${RC}/src/rcheevos/operand.c ${RC}/src/rcheevos/richpresence.c
+    ${RC}/src/rcheevos/runtime.c ${RC}/src/rcheevos/runtime_progress.c ${RC}/src/rcheevos/trigger.c
+    ${RC}/src/rcheevos/value.c
+    ${RC}/src/rapi/rc_api_common.c ${RC}/src/rapi/rc_api_editor.c ${RC}/src/rapi/rc_api_info.c
+    ${RC}/src/rapi/rc_api_runtime.c ${RC}/src/rapi/rc_api_user.c
+    ${RC}/src/rc_client.c ${RC}/src/rc_compat.c ${RC}/src/rc_util.c ${RC}/src/rc_version.c
+    ${RA_RHASH})
+target_include_directories(ps2ra PRIVATE
+    ${XC} ${RC}/include ${RC}/src ${RC}/src/rcheevos ${RC}/src/rapi ${RA}/xerabora/protocol)
+target_compile_definitions(ps2ra PRIVATE
+    XERABORA_VERSION="0.1.0-alpha.16+ps2servers.ran2")
+set_target_properties(ps2ra PROPERTIES C_STANDARD 99 C_EXTENSIONS ON)
+target_link_libraries(ps2ra PRIVATE m)
+if(ANDROID)
+    # Android only lets an app run a program it shipped as lib*.so in its
+    # native library folder, so the engine is packaged under that name.
+    set_target_properties(ps2ra PROPERTIES
+        OUTPUT_NAME "libps2ra.so"
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_LIBRARY_OUTPUT_DIRECTORY})
+else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(ps2ra PRIVATE Threads::Threads)
+endif()

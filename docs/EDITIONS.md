@@ -84,6 +84,6 @@ optionally share Mobile Data internet with your PS2. See [Android setup](ANDROID
 | Raspberry Pi | Edge |
 | OpenWrt router | Edge |
 | NAS or embedded Linux | Edge |
-| Need CHD now | Desktop/Core |
+| Need CHD now | Desktop, Core, or Android |
 | Need UDPBD | Any edition; validate the chosen build and loader on your console |
 | Need HTTP game serving, NFS or SMB2/3 | Desktop, Core, or Android |

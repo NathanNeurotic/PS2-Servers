@@ -142,16 +142,27 @@ android {
         jvmTarget = "1.8"
     }
 
+    // The achievement engine is a program, not a library: it has to be
+    // unpacked into the app's native library folder to be started.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     lint {
         abortOnError = true
     }
 
-    // The CHD decode tests load a copy of the JNI library built for this
-    // machine; without PS2SERVERS_CHD_HOST_LIB they are skipped.
+    // The CHD decode tests and the achievement engine tests use copies of the
+    // native code built for this machine; without these they are skipped.
     testOptions {
         unitTests.all { test ->
             System.getenv("PS2SERVERS_CHD_HOST_LIB")?.takeIf { it.isNotBlank() }?.let {
                 test.systemProperty("ps2servers.chd.lib", it)
+            }
+            System.getenv("PS2SERVERS_RA_HOST_ENGINE")?.takeIf { it.isNotBlank() }?.let {
+                test.systemProperty("ps2servers.ra.engine", it)
             }
         }
     }

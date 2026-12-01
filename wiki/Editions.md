@@ -57,8 +57,8 @@ The Android app implements all seven game servers in Kotlin for Android 5.0 (API
 | UDPBD (`48573`) | Image, Raw, Virtual exFAT | Image, Raw, Virtual exFAT | Image | Image, Virtual exFAT |
 | ISO / CSO / ZSO | Yes | Yes | Yes | Yes |
 | CHD (`libchdr`) | Yes | Yes | CGO source build only | Yes (as `.iso`) |
-| RetroAchievements | Yes | Docker image, or a source checkout with the engine built | No | No |
-| Game Library | Yes | No | No | No |
+| RetroAchievements | Yes | Docker image, or a source checkout with the engine built | No | `xeRAbora` mode only (experimental) |
+| Game Library | Yes | No | No | Read-only list and disc ID check |
 | Mobile Data Internet NAT / Guide | No | No | No | Yes |
 | Web Management UI | No | No | Yes (`8082`) | No |
 | Check for updates | Yes | No | No | Yes |

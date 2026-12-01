@@ -32,6 +32,7 @@ Compression and block-device notes on Android:
 * **CHD:** served as a plain `.iso` over UDPFS, HTTP, and SMBv1 (with its compression option on), using the same `libchdr` decoder as Desktop. A CD CHD is served as one `.iso` of its data; the `.cue`/`.bin` view of a multi-track CD CHD is Desktop/Core only.
 * **Game Library:** the Storage page lists the games in `DVD/` and `CD/` with a search box; tap one to read its disc ID from the disc itself. It is read-only. Importing images, artwork conversion, and editing titles or IDs are Desktop only.
 * **Session Summary:** off by default; each server except NFS has the switch. It prints one `SESSION` line per console in the Terminal page, in the same form the desktop servers use.
+* **RetroAchievements (experimental):** off by default; the last card on the Servers page. It runs the desktop's achievement engine in `xeRAbora` mode on UDP `18194`. Start it, tap **Open Achievement Account**, and sign in on the page that opens in the phone's browser (that page is on the phone only). The app contacts `retroachievements.org` only while this server runs. Unlock sounds, `Caduceus` mode, stream files, the network gamepad, and Discord Rich Presence are Desktop only. Not yet tested on a phone or with a real PS2.
 * **UDPBD:** defaults to **Virtual exFAT**, exposing your Games Folder directly over UDP `48573` without creating a separate disk image file, or switch to **Raw exFAT Disk Image** and pick an `.iso` or `.img` file via SAF or path.
 
 ## 3. Server Ports & Port 445 on Unrooted Android

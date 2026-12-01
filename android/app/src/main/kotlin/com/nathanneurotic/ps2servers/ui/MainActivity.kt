@@ -57,6 +57,7 @@ import com.nathanneurotic.ps2servers.net.NetworkAddressCandidate
 import com.nathanneurotic.ps2servers.net.NetworkAddressHelper
 import com.nathanneurotic.ps2servers.net.OplHintFormatter
 import com.nathanneurotic.ps2servers.net.RiptOplProfileFormatter
+import com.nathanneurotic.ps2servers.servers.RetroAchievementsEngine
 import com.nathanneurotic.ps2servers.service.AndroidSafBridge
 import com.nathanneurotic.ps2servers.service.Ps2ServerService
 import com.nathanneurotic.ps2servers.service.ServerCoordinator
@@ -149,7 +150,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedRiptoplKey = "smbv1"
 
     private val recommendedKeys = listOf("udpfs", "smbv1", "smbv2", "smbv3")
-    private val extraKeys = listOf("http", "nfs", "udpbd")
+    private val extraKeys = listOf("http", "nfs", "udpbd", "retroachievements")
     private val riptoplKeys = listOf("smbv1", "udpfs", "http", "udpbd", "smbv2", "smbv3")
 
     private data class CardRefs(
@@ -250,7 +251,10 @@ class MainActivity : AppCompatActivity() {
 
         localCoordinator = ServerCoordinator(
             configFile = ServerCoordinator.defaultConfigFile(applicationContext),
-            safBridge = AndroidSafBridge(applicationContext)
+            safBridge = AndroidSafBridge(applicationContext),
+            raEngineFile = File(applicationInfo.nativeLibraryDir, RetroAchievementsEngine.BINARY_NAME),
+            raProfileDir = File(filesDir, "retroachievements"),
+            processId = android.os.Process.myPid()
         )
         localCoordinator.addListener(serviceListener)
 
@@ -1163,6 +1167,7 @@ class MainActivity : AppCompatActivity() {
         "http" -> "Stateless HTTP Range catalog & ISO streaming"
         "nfs" -> "NFSv4 TCP backing store (Neutrino)"
         "udpbd" -> "UDP block device / Virtual exFAT folder"
+        "retroachievements" -> "Experimental: softcore achievements for xeRAbora-style loaders"
         else -> "PS2 network server"
     }
 
@@ -1327,6 +1332,45 @@ class MainActivity : AppCompatActivity() {
                 addCheckBox("Read-Only", "read_only", false)
                 addCheckBox("Verbose Logging", "verbose", true)
                 addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
+            }
+            "retroachievements" -> {
+                container.addView(TextView(this).apply {
+                    text = "Start it, then open the account page to sign in. The page works on this device only. " +
+                        "Stop and start again after changing a setting."
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(context, R.color.ps2_muted))
+                })
+                container.addView(MaterialButton(this).apply {
+                    text = "Open Achievement Account"
+                    isAllCaps = false
+                    setBackgroundColor(ContextCompat.getColor(context, R.color.ps2_panel_active))
+                    setTextColor(ContextCompat.getColor(context, R.color.ps2_accent_glow))
+                    setOnClickListener {
+                        val url = coordinator.retroAchievementsAccountUrl()
+                        if (url == null) {
+                            Toast.makeText(context, "Start RetroAchievements first.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "No browser found. Open $url yourself.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                })
+                addCheckBox("Test achievements without submitting unlocks", "test_mode", false)
+                container.addView(
+                    addSpinnerRow(
+                        label = "Console read support",
+                        choices = listOf(
+                            "ranl" to "Legacy loader",
+                            "ran2" to "xeRAbora 2 / updated RiptOPL"
+                        ),
+                        currentValue = LauncherConfig.asString(settings["watch_format"], "ranl")
+                    ) { chosen ->
+                        coordinator.updateServerSetting(serverKey, "watch_format", chosen)
+                    }
+                )
             }
         }
     }
@@ -1723,10 +1767,11 @@ class MainActivity : AppCompatActivity() {
                 "http" -> 1100
                 "nfs" -> 2049
                 "udpbd" -> 48573
+                "retroachievements" -> 18194
                 else -> 0
             }
             val shownPort = snap?.boundPort ?: LauncherConfig.asInt(typedSettings["port"], defaultPort)
-            val proto = if (key == "udpfs" || key == "udpbd") "UDP" else "TCP"
+            val proto = if (key == "udpfs" || key == "udpbd" || key == "retroachievements") "UDP" else "TCP"
             if (isRunning) {
                 refs.portBadge.setBackgroundResource(R.drawable.bg_pill_running)
                 refs.portBadge.setTextColor(ContextCompat.getColor(this, R.color.ps2_ok))
