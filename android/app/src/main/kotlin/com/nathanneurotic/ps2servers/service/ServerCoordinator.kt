@@ -13,8 +13,10 @@ import com.nathanneurotic.ps2servers.net.PortBindCheck
 import com.nathanneurotic.ps2servers.net.RedirectStatus
 import com.nathanneurotic.ps2servers.servers.HttpServerEngine
 import com.nathanneurotic.ps2servers.servers.Nfs4ServerEngine
+import com.nathanneurotic.ps2servers.servers.RetroAchievementsEngine
 import com.nathanneurotic.ps2servers.servers.ServerEngine
 import com.nathanneurotic.ps2servers.servers.Smb2ServerEngine
+import com.nathanneurotic.ps2servers.servers.SessionStats
 import com.nathanneurotic.ps2servers.servers.Smbv1ServerEngine
 import com.nathanneurotic.ps2servers.servers.UdpbdServerEngine
 import com.nathanneurotic.ps2servers.servers.UdpfsServerEngine
@@ -131,7 +133,11 @@ class ServerCoordinator(
     private val configFile: File,
     private val safBridge: SafBridge? = null,
     private val redirectHelper: Port445RedirectHelper = Port445RedirectHelper(),
-    private val natController: MobileDataNatController = MobileDataNatController()
+    private val natController: MobileDataNatController = MobileDataNatController(),
+    /** The achievement engine program and its private profile folder; null where there is none. */
+    private val raEngineFile: File? = null,
+    private val raProfileDir: File? = null,
+    private val processId: Int = 0
 ) {
     interface Listener {
         fun onStateChanged()
@@ -162,6 +168,7 @@ class ServerCoordinator(
             "http" -> "HTTP"
             "nfs" -> "NFSv4"
             "udpbd" -> "UDPBD"
+            "retroachievements" -> "RetroAchievements"
             else -> key.uppercase(Locale.US)
         }
 
@@ -367,6 +374,11 @@ class ServerCoordinator(
         }
     }
 
+    /** The achievement account page, or null while the engine is not running. */
+    fun retroAchievementsAccountUrl(): String? = synchronized(lock) {
+        (runningEngines["retroachievements"] as? RetroAchievementsEngine)?.accountUrl
+    }
+
     fun needsMulticastLock(): Boolean = synchronized(lock) {
         runningEngines.containsKey("udpfs") || runningEngines.containsKey("udpbd")
     }
@@ -445,6 +457,7 @@ class ServerCoordinator(
 
     fun configuredDirectPaths(serverKey: String? = null): List<String> = synchronized(lock) {
         val out = ArrayList<String>()
+        if (serverKey == "retroachievements") return@synchronized out // it reads no games folder
         if (serverKey == "udpbd" &&
             LauncherConfig.asString(config["android_udpbd_mode"], "virtual_exfat") == "image_file"
         ) {
@@ -567,6 +580,7 @@ class ServerCoordinator(
         }
         appendLog("[${displayNameFor(serverKey)}] Started on port ${engine.boundPort}")
         notifyStateChanged()
+        if (engine is RetroAchievementsEngine && !engine.isRunning) engineEnded(serverKey, engine) // ended while starting
         return ServerStatusSnapshot(
             key = serverKey,
             displayName = displayNameFor(serverKey),
@@ -607,6 +621,22 @@ class ServerCoordinator(
             appendLog("[${displayNameFor(serverKey)}] Stopped")
             notifyStateChanged()
         }
+    }
+
+    /** A server that ended by itself, as the achievement engine can: forget it as a stop would. */
+    private fun engineEnded(serverKey: String, engine: ServerEngine) {
+        synchronized(lock) {
+            if (runningEngines[serverKey] !== engine) return
+            runningEngines.remove(serverKey)
+            config["last_active_servers"] = runningEngines.keys.toList() // as stopServer does
+            try {
+                LauncherConfig.save(configFile, config)
+            } catch (err: Exception) {
+                appendLog("[${displayNameFor(serverKey)}] Config save warning: ${err.message}")
+            }
+        }
+        appendLog("[${displayNameFor(serverKey)}] Stopped")
+        notifyStateChanged()
     }
 
     fun stopAll() {
@@ -693,6 +723,12 @@ class ServerCoordinator(
         val verbose = LauncherConfig.asBool(settings["verbose"], false)
         val bindIp = LauncherConfig.asString(settings["bind"]).trim()
         val logger: (String) -> Unit = { line -> appendLog(line) }
+        // One SESSION line per console, as on the desktop; off unless asked for.
+        val stats = if (LauncherConfig.asBool(settings["session_summary"], false)) {
+            SessionStats(serverKey, emit = logger)
+        } else {
+            null
+        }
 
         return when (serverKey) {
             "udpfs" -> {
@@ -738,7 +774,8 @@ class ServerCoordinator(
                     maxSessions = LauncherConfig.asInt(settings["max_sessions"], 256),
                     fallbackIntervalMs = (fallbackSec * 1000.0).toLong().coerceAtLeast(10L),
                     verbose = verbose,
-                    log = logger
+                    log = logger,
+                    sessionStats = stats
                 )
             }
             "smbv1" -> {
@@ -758,7 +795,8 @@ class ServerCoordinator(
                     enableCompression = LauncherConfig.asBool(settings["enable_compression"], false),
                     redirect445Enabled = redirect445,
                     verbose = verbose,
-                    log = logger
+                    log = logger,
+                    sessionStats = stats
                 )
             }
             "smbv2", "smbv3" -> {
@@ -785,7 +823,8 @@ class ServerCoordinator(
                     readOnly = readOnly,
                     redirect445Enabled = redirect445,
                     verbose = verbose,
-                    log = logger
+                    log = logger,
+                    sessionStats = stats
                 )
             }
             "http" -> {
@@ -802,7 +841,8 @@ class ServerCoordinator(
                     catalogProfile = normalizedProfile,
                     recursive = LauncherConfig.asBool(settings["recursive"], false),
                     verbose = verbose,
-                    log = logger
+                    log = logger,
+                    sessionStats = stats
                 )
             }
             "nfs" -> {
@@ -846,7 +886,8 @@ class ServerCoordinator(
                         bindIp = bindIp,
                         readOnly = readOnly,
                         verbose = verbose,
-                        log = logger
+                        log = logger,
+                        sessionStats = stats
                     )
                 } else {
                     val vfs = resolveVfsRoot("udpbd", readOnly = true, strictWindowsNames = false)
@@ -857,9 +898,29 @@ class ServerCoordinator(
                         bindIp = bindIp,
                         readOnly = true,
                         verbose = verbose,
-                        log = logger
+                        log = logger,
+                        sessionStats = stats
                     )
                 }
+            }
+            "retroachievements" -> {
+                val engine = raEngineFile
+                val profile = raProfileDir
+                if (engine == null || profile == null) {
+                    throw IOException("RetroAchievements is not available in this build of the app.")
+                }
+                requireBindablePort(serverKey, RetroAchievementsEngine.DEFAULT_PORT, false)
+                lateinit var ra: RetroAchievementsEngine
+                ra = RetroAchievementsEngine(
+                    binary = engine,
+                    profileDir = profile,
+                    parentPid = processId,
+                    testMode = LauncherConfig.asBool(settings["test_mode"], false),
+                    indexedReads = LauncherConfig.asString(settings["watch_format"], "ranl") == "ran2",
+                    log = logger,
+                    onExit = { engineEnded(serverKey, ra) }
+                )
+                ra
             }
             else -> throw IllegalArgumentException("Unsupported server key: $serverKey")
         }

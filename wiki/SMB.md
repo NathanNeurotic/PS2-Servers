@@ -33,4 +33,4 @@ PS2 Servers implements user-space **SMBv1** and **SMBv2/SMBv3** servers so you n
 
 * **Batched directory listings:** `TRANS2 FIND_FIRST2` / `FIND_NEXT2` pack entries up to 2 KiB with 8-byte alignment for fast RiptOPL Ember browsing.
 * **Security & VMC writes:** When an SMBv1 password is configured, clients must authenticate before accessing the share. Writable shares allow file/folder rename, delete (except on share root or open files), and Virtual Memory Card (VMC) writes when supported by your loader.
-* **Optional decompression:** Desktop and Android SMBv1 can decode **CSO** (and Desktop **CHD**) as read-only virtual `.iso` files.
+* **Optional decompression:** Desktop and Android SMBv1 can decode **CSO** and **CHD** as read-only virtual `.iso` files.

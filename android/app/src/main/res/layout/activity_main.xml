@@ -924,6 +924,79 @@
                                 android:visibility="gone" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
+                    <!-- Game Library: a read-only list of the games folder -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.PS2Servers.Card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/library_title"
+                                android:textColor="@color/ps2_text"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/library_hint"
+                                android:textColor="@color/ps2_muted"
+                                android:textSize="12sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <EditText
+                                    android:id="@+id/editLibrarySearch"
+                                    style="@style/Widget.PS2Servers.EditText"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="8dp"
+                                    android:layout_weight="1"
+                                    android:hint="@string/library_search_hint"
+                                    android:importantForAutofill="no"
+                                    android:inputType="text"
+                                    android:maxLines="1" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnLibraryScan"
+                                    style="@style/Widget.PS2Servers.Button.Primary"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/library_scan" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/textLibraryStatus"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/library_not_scanned"
+                                android:textColor="@color/ps2_accent_glow"
+                                android:textSize="12sp" />
+
+                            <LinearLayout
+                                android:id="@+id/listLibraryGames"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:orientation="vertical" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
             </ScrollView>
 
@@ -1496,7 +1569,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
-                                android:text="• Zero telemetry, zero analytics, and zero background cloud endpoints.\n• Foreground service holds partial WakeLock and low-latency/high-perf WiFiLock only while servers or Mobile Data NAT are active, and MulticastLock when UDPFS or UDPBD is running.\n• Licensed under Academic Free License v3.0 (AFL-3.0)."
+                                android:text="• Zero telemetry and zero analytics. The only internet services the app contacts are retroachievements.org, while you have RetroAchievements switched on, and GitHub for the update check.\n• Foreground service holds partial WakeLock and low-latency/high-perf WiFiLock only while servers or Mobile Data NAT are active, and MulticastLock when UDPFS or UDPBD is running.\n• Licensed under Academic Free License v3.0 (AFL-3.0). Includes libchdr, xeRAbora and rcheevos; their licences are inside the APK as assets/THIRD_PARTY_LICENSES.txt."
                                 android:textColor="@color/ps2_text"
                                 android:textSize="12sp" />
                         </LinearLayout>

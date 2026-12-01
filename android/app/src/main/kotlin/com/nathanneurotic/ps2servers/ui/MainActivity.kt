@@ -57,6 +57,7 @@ import com.nathanneurotic.ps2servers.net.NetworkAddressCandidate
 import com.nathanneurotic.ps2servers.net.NetworkAddressHelper
 import com.nathanneurotic.ps2servers.net.OplHintFormatter
 import com.nathanneurotic.ps2servers.net.RiptOplProfileFormatter
+import com.nathanneurotic.ps2servers.servers.RetroAchievementsEngine
 import com.nathanneurotic.ps2servers.service.AndroidSafBridge
 import com.nathanneurotic.ps2servers.service.Ps2ServerService
 import com.nathanneurotic.ps2servers.service.ServerCoordinator
@@ -149,7 +150,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedRiptoplKey = "smbv1"
 
     private val recommendedKeys = listOf("udpfs", "smbv1", "smbv2", "smbv3")
-    private val extraKeys = listOf("http", "nfs", "udpbd")
+    private val extraKeys = listOf("http", "nfs", "udpbd", "retroachievements")
     private val riptoplKeys = listOf("smbv1", "udpfs", "http", "udpbd", "smbv2", "smbv3")
 
     private data class CardRefs(
@@ -250,7 +251,10 @@ class MainActivity : AppCompatActivity() {
 
         localCoordinator = ServerCoordinator(
             configFile = ServerCoordinator.defaultConfigFile(applicationContext),
-            safBridge = AndroidSafBridge(applicationContext)
+            safBridge = AndroidSafBridge(applicationContext),
+            raEngineFile = File(applicationInfo.nativeLibraryDir, RetroAchievementsEngine.BINARY_NAME),
+            raProfileDir = File(filesDir, "retroachievements"),
+            processId = android.os.Process.myPid()
         )
         localCoordinator.addListener(serviceListener)
 
@@ -347,6 +351,9 @@ class MainActivity : AppCompatActivity() {
         pageServers = findViewById(R.id.pageServers)
         pageNetwork = findViewById(R.id.pageNetwork)
         pageStorage = findViewById(R.id.pageStorage)
+        LibraryPanel(this) {
+            coordinator.resolveVfsRoot(null, readOnly = true, strictWindowsNames = false)
+        }.bind()
         pageTerminal = findViewById(R.id.pageTerminal)
         pageGuide = findViewById(R.id.pageGuide)
         pageAbout = findViewById(R.id.pageAbout)
@@ -1160,6 +1167,7 @@ class MainActivity : AppCompatActivity() {
         "http" -> "Stateless HTTP Range catalog & ISO streaming"
         "nfs" -> "NFSv4 TCP backing store (Neutrino)"
         "udpbd" -> "UDP block device / Virtual exFAT folder"
+        "retroachievements" -> "Experimental: softcore achievements for xeRAbora-style loaders"
         else -> "PS2 network server"
     }
 
@@ -1227,10 +1235,15 @@ class MainActivity : AppCompatActivity() {
                         coordinator.updateServerSetting(serverKey, "protocol_mode", chosen)
                     }
                 )
-                addCheckBox("Enable CSO/ZSO Compression", "enable_compression", true)
+                addCheckBox("Enforce Modulo Mode", "enforce_modulo", false)
+                addCheckBox("Enable CHD/CSO/ZSO Compression", "enable_compression", true)
                 addCheckBox("Read-Only Share", "read_only", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
                 addTextField("Bind IP Override", "bind", "")
+                addTextField("Disk Image Path (block device, optional)", "block_device", "")
+                addTextField("TX Delay (ms)", "tx_delay_ms", "0")
+                addTextField("Idle Timeout (seconds)", "peer_timeout", "3600")
             }
             "smbv1" -> {
                 addTextField("Share Name", "share_name", "games")
@@ -1239,8 +1252,10 @@ class MainActivity : AppCompatActivity() {
                 addTextField("Password", "password", "")
                 addCheckBox("Redirect TCP 445 -> Port (requires root)", "port_445_redirect", false)
                 addCheckBox("Read-Only Share", "read_only", false)
-                addCheckBox("Enable CSO/ZSO Compression", "enable_compression", false)
+                addCheckBox("Enable CHD/CSO/ZSO Compression", "enable_compression", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
+                addTextField("Bind IP Override", "bind", "")
             }
             "smbv2", "smbv3" -> {
                 addTextField("Share Name", "share_name", "games")
@@ -1251,6 +1266,8 @@ class MainActivity : AppCompatActivity() {
                 addCheckBox("Redirect TCP 445 -> Port (requires root)", "port_445_redirect", false)
                 addCheckBox("Read-Only Share", "read_only", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
+                addTextField("Bind IP Override", "bind", "")
             }
             "http" -> {
                 addIntField("Port", "port", 1100)
@@ -1266,9 +1283,11 @@ class MainActivity : AppCompatActivity() {
                         coordinator.updateServerSetting(serverKey, "catalog_profile", chosen)
                     }
                 )
-                addCheckBox("Enable CSO/ZSO Compression", "enable_compression", true)
+                addCheckBox("Enable CHD/CSO/ZSO Compression", "enable_compression", true)
                 addCheckBox("Recursive Directory Scan", "recursive", false)
                 addCheckBox("Verbose Logging", "verbose", false)
+                addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
+                addTextField("Bind IP Override", "bind", "")
             }
             "nfs" -> {
                 addIntField("Port", "port", 2049)
@@ -1312,6 +1331,46 @@ class MainActivity : AppCompatActivity() {
                 addTextField("Fallback Raw Image Path", "image_file", "")
                 addCheckBox("Read-Only", "read_only", false)
                 addCheckBox("Verbose Logging", "verbose", true)
+                addCheckBox("Session Summary (one line per console in the log)", "session_summary", false)
+            }
+            "retroachievements" -> {
+                container.addView(TextView(this).apply {
+                    text = "Start it, then open the account page to sign in. The page works on this device only. " +
+                        "Stop and start again after changing a setting."
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(context, R.color.ps2_muted))
+                })
+                container.addView(MaterialButton(this).apply {
+                    text = "Open Achievement Account"
+                    isAllCaps = false
+                    setBackgroundColor(ContextCompat.getColor(context, R.color.ps2_panel_active))
+                    setTextColor(ContextCompat.getColor(context, R.color.ps2_accent_glow))
+                    setOnClickListener {
+                        val url = coordinator.retroAchievementsAccountUrl()
+                        if (url == null) {
+                            Toast.makeText(context, "Start RetroAchievements first.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "No browser found. Open $url yourself.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                })
+                addCheckBox("Test achievements without submitting unlocks", "test_mode", false)
+                container.addView(
+                    addSpinnerRow(
+                        label = "Console read support",
+                        choices = listOf(
+                            "ranl" to "Legacy loader",
+                            "ran2" to "xeRAbora 2 / updated RiptOPL"
+                        ),
+                        currentValue = LauncherConfig.asString(settings["watch_format"], "ranl")
+                    ) { chosen ->
+                        coordinator.updateServerSetting(serverKey, "watch_format", chosen)
+                    }
+                )
             }
         }
     }
@@ -1708,10 +1767,11 @@ class MainActivity : AppCompatActivity() {
                 "http" -> 1100
                 "nfs" -> 2049
                 "udpbd" -> 48573
+                "retroachievements" -> 18194
                 else -> 0
             }
             val shownPort = snap?.boundPort ?: LauncherConfig.asInt(typedSettings["port"], defaultPort)
-            val proto = if (key == "udpfs" || key == "udpbd") "UDP" else "TCP"
+            val proto = if (key == "udpfs" || key == "udpbd" || key == "retroachievements") "UDP" else "TCP"
             if (isRunning) {
                 refs.portBadge.setBackgroundResource(R.drawable.bg_pill_running)
                 refs.portBadge.setTextColor(ContextCompat.getColor(this, R.color.ps2_ok))

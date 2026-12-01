@@ -41,7 +41,8 @@ class Smb2ServerEngine(
     private val readOnly: Boolean = false,
     private val redirect445Enabled: Boolean = false,
     private val verbose: Boolean = false,
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    private val sessionStats: SessionStats? = null
 ) : ServerEngine {
 
     companion object {
@@ -174,6 +175,12 @@ class Smb2ServerEngine(
     private class NegClaims(val caps: Int, val guid: ByteArray, val mode: Int, val dialects: IntArray)
 
     private inner class ConnState(val sock: Socket) {
+        val peerIp = sock.inetAddress?.hostAddress ?: "unknown"
+
+        fun count(kind: SessionStats.Kind, amount: Long = 1L) {
+            sessionStats?.record(peerIp, kind, amount)
+        }
+
         var dialect: Int = 0
         var sessionId: Long = 0L
         var authenticated = false
@@ -338,6 +345,7 @@ class Smb2ServerEngine(
             Thread.currentThread().interrupt()
         }
         cleanup()
+        sessionStats?.stop()
     }
 
     private fun cleanup() {
@@ -391,6 +399,7 @@ class Smb2ServerEngine(
     private fun serveClient(sock: Socket) {
         val conn = ConnState(sock)
         activeConns.add(conn)
+        conn.count(SessionStats.Kind.CONNECTIONS)
         try {
             sock.tcpNoDelay = true
             val inp = BufferedInputStream(sock.getInputStream(), 32768)
@@ -404,6 +413,7 @@ class Smb2ServerEngine(
         } catch (_: SocketException) {
         } catch (_: SocketTimeoutException) {
         } catch (e: Exception) {
+            conn.count(SessionStats.Kind.ERRORS)
             if (running.get() && verbose) log("$displayName client error: ${e.message}")
         } finally {
             synchronized(activeSockets) { activeSockets.remove(sock) }
@@ -527,7 +537,7 @@ class Smb2ServerEngine(
                 sigRefusal != null -> Triple(sigRefusal, errorBody(), null)
                 opCount >= MAX_COMPOUND_OPS || replyBytesAccum + 152 + plannedExtra > MAX_COMPOUND_REPLY_BYTES ->
                     Triple(STATUS_INSUFFICIENT_RESOURCES, errorBody(), null)
-                else -> handleOne(conn, hdr, body)
+                else -> countedHandle(conn, hdr, body)
             }
             opCount++
             val (status, replyBody, tidOverride) = result
@@ -579,6 +589,40 @@ class Smb2ServerEngine(
             out.write(piece)
         }
         if (out.size() > 0) sendNetbios(conn.sock, out.toByteArray())
+        // Count served bytes only once the reply left. A READ reply is a
+        // 16-byte body followed by the data.
+        for (part in replies) {
+            if (part.hdr.command == CMD_READ && part.status == STATUS_SUCCESS && part.body.size > 16) {
+                conn.count(SessionStats.Kind.BYTES, (part.body.size - 16).toLong())
+            }
+        }
+    }
+
+    /** [handleOne], counted for the session summary as the desktop server counts it. */
+    private fun countedHandle(conn: ConnState, hdr: HeaderParsed, body: ByteArray): Triple<Int?, ByteArray, Int?> {
+        val kind = when (hdr.command) {
+            CMD_CREATE -> SessionStats.Kind.OPEN
+            CMD_QUERY_DIRECTORY -> SessionStats.Kind.LIST
+            CMD_READ -> SessionStats.Kind.READ
+            CMD_WRITE -> SessionStats.Kind.WRITE
+            CMD_CLOSE -> SessionStats.Kind.CLOSE
+            else -> null
+        }
+        if (kind != null) conn.count(kind)
+        val result = handleOne(conn, hdr, body)
+        val status = result.first
+        // Part of a normal exchange, not errors: a probe for an optional file,
+        // the end of a file or a listing, and the sign-in round trip.
+        val expected = (hdr.command == CMD_CREATE && status == STATUS_OBJECT_NAME_NOT_FOUND) ||
+            (hdr.command == CMD_READ && status == STATUS_END_OF_FILE) ||
+            (hdr.command == CMD_QUERY_DIRECTORY && status == STATUS_NO_MORE_FILES) ||
+            (hdr.command == CMD_SESSION_SETUP && status == STATUS_MORE_PROCESSING_REQUIRED)
+        if (status != null && status != STATUS_SUCCESS && !expected) {
+            conn.count(SessionStats.Kind.ERRORS)
+        } else if (kind == null) {
+            sessionStats?.touch(conn.peerIp) // ECHO and the like: busy, not idle
+        }
+        return result
     }
 
     private fun handleSmb1Upgrade(conn: ConnState, msg: ByteArray) {

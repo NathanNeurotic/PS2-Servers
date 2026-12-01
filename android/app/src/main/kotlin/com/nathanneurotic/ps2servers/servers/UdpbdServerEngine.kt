@@ -27,7 +27,8 @@ class UdpbdServerEngine(
     private val bindIp: String = "",
     private val readOnly: Boolean = false,
     private val verbose: Boolean = false,
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    private val sessionStats: SessionStats? = null
 ) : ServerEngine {
     override val key: String = "udpbd"
     override val displayName: String = "UDPBD"
@@ -141,6 +142,13 @@ class UdpbdServerEngine(
             Thread.currentThread().interrupt()
         }
         cleanup()
+        sessionStats?.stop()
+    }
+
+    private fun count(addr: SocketAddress, kind: SessionStats.Kind, amount: Long = 1L) {
+        val stats = sessionStats ?: return
+        val ip = (addr as? java.net.InetSocketAddress)?.address?.hostAddress ?: return
+        stats.record(ip, kind, amount)
     }
 
     private fun cleanup() {
@@ -174,6 +182,11 @@ class UdpbdServerEngine(
             val cmd = data[0].toInt() and 0x1F
             try {
                 when (cmd) {
+                    CMD_INFO -> count(addr, SessionStats.Kind.CONNECTIONS) // the console (re)mounted the disk
+                    CMD_READ -> if (len >= 8) count(addr, SessionStats.Kind.READ)
+                    CMD_WRITE -> if (len >= 8) count(addr, SessionStats.Kind.WRITE)
+                }
+                when (cmd) {
                     CMD_INFO -> handleInfo(sock, dev, addr, data)
                     CMD_READ -> if (len >= 8) handleRead(sock, dev, addr, data)
                     CMD_WRITE -> if (len >= 8) handleWrite(sock, dev, addr, data)
@@ -181,6 +194,7 @@ class UdpbdServerEngine(
                     else -> if (verbose) log("UDPBD ignored unknown cmd=0x${cmd.toString(16)} from $addr")
                 }
             } catch (e: Exception) {
+                count(addr, SessionStats.Kind.ERRORS)
                 log("UDPBD error handling cmd=0x${cmd.toString(16)}: ${e.message}")
             }
         }
@@ -292,6 +306,7 @@ class UdpbdServerEngine(
             System.arraycopy(packBlockType(blockShift, blockCount), 0, packet, 2, 4)
             System.arraycopy(chunk, 0, packet, 6, chunk.size)
             send(sock, packet, addr)
+            count(addr, SessionStats.Kind.BYTES, chunk.size.toLong())
             cmdPkt = (cmdPkt + 1) and 0xFF
         }
     }
@@ -358,6 +373,7 @@ class UdpbdServerEngine(
     }
 
     private fun sendWriteDone(sock: DatagramSocket, addr: SocketAddress, cmdId: Int, result: Int) {
+        if (result < 0) count(addr, SessionStats.Kind.ERRORS)
         val reply = ByteArray(6)
         System.arraycopy(packHeader(CMD_WRITE_DONE, cmdId, (cmdId + 1) and 0xFF), 0, reply, 0, 2)
         ByteBuffer.wrap(reply, 2, 4).order(ByteOrder.LITTLE_ENDIAN).putInt(result)

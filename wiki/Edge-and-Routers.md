@@ -36,4 +36,6 @@ docker run -d --name ps2-edge --restart unless-stopped --network host \
 
 Use host networking: the PS2 finds the server by broadcast, which does not reach a container on Docker's default bridge network. See `packaging/docker/README.md` in the repository for Unraid steps and the other server modes.
 
+For SMBv2/SMBv3, HTTP, NFS, RetroAchievements or CHD games in Docker, use the full [Core image](Editions#docker-image) instead.
+
 See `docs/EDGE.md`, `docs/EDGE-WHICH-BUILD.md`, and `docs/OPENWRT.md` in the repository for full CLI flags and OpenWrt SDK build steps.

@@ -45,4 +45,9 @@
     <string name="root_nat_bridge_title">Root NAT Bridge (Android 5–10 / DNS Redirect)</string>
     <string name="nat_lan_iface_hint">LAN interface override (auto, e.g. eth0 / rndis0)</string>
     <string name="nat_cell_iface_hint">Mobile interface override (auto, e.g. rmnet_data0)</string>
+    <string name="library_title">Game Library</string>
+    <string name="library_hint">Lists the games in the DVD and CD folders. Tap a game to read its disc ID from the disc itself. Nothing is changed.</string>
+    <string name="library_search_hint">Search title or ID</string>
+    <string name="library_scan">Scan</string>
+    <string name="library_not_scanned">Not scanned yet.</string>
 </resources>

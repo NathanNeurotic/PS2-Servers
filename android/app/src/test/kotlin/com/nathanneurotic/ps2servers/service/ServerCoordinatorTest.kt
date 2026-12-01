@@ -5,13 +5,17 @@ import com.nathanneurotic.ps2servers.net.MobileDataNatController
 import com.nathanneurotic.ps2servers.net.Port445RedirectHelper
 import com.nathanneurotic.ps2servers.net.ShellResult
 import com.nathanneurotic.ps2servers.net.ShellRunner
+import com.nathanneurotic.ps2servers.servers.RetroAchievementsEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.net.DatagramSocket
+import java.util.concurrent.atomic.AtomicInteger
 
 class ServerCoordinatorTest {
     @Rule
@@ -308,6 +312,48 @@ class ServerCoordinatorTest {
         coordinator.updateServerSetting("udpfs", "block_device", "/sdcard/PS2/udpfs.img")
         assertEquals(listOf("/sdcard/PS2/udpfs.img"), coordinator.configuredDirectPaths("udpfs"))
         assertEquals("/sdcard/PS2/udpfs.img", coordinator.configuredDirectPath("udpfs"))
+
+        // RetroAchievements reads no games folder, so it needs no storage permission for one.
+        coordinator.updateTopLevel("android_saf_tree_uri", "")
+        coordinator.updateTopLevel("android_fallback_path", "/sdcard/PS2")
+        assertEquals(listOf("/sdcard/PS2"), coordinator.configuredDirectPaths("http"))
+        assertEquals(emptyList<String>(), coordinator.configuredDirectPaths("retroachievements"))
+    }
+
+    @Test
+    fun anAchievementEngineThatEndsByItselfIsForgotten() {
+        val binary = System.getProperty("ps2servers.ra.engine").orEmpty().takeIf { it.isNotEmpty() }?.let(::File)
+        assumeTrue(binary != null && binary.canExecute() && File("/proc/self").exists())
+        val configFile = File(tempFolder.root, "launcher.json")
+        val coordinator = ServerCoordinator(
+            configFile = configFile, safBridge = null, raEngineFile = binary,
+            raProfileDir = tempFolder.newFolder("ra"), processId = File("/proc/self").canonicalFile.name.toInt())
+        val changes = AtomicInteger()
+        coordinator.addListener(object : ServerCoordinator.Listener {
+            override fun onStateChanged() {
+                changes.incrementAndGet()
+            }
+
+            override fun onLogAppended(line: String) = Unit
+        })
+        // Hold the console port (if nothing else does), so the engine gives up on its own.
+        val taken = runCatching { DatagramSocket(RetroAchievementsEngine.DEFAULT_PORT) }.getOrNull()
+        try {
+            coordinator.startServer("retroachievements")
+            val deadline = System.currentTimeMillis() + 20_000L
+            // The engine is dropped first and listeners hear about it just after, so wait for both.
+            while ((coordinator.isAnyBackgroundWorkActive() || changes.get() < 2) &&
+                System.currentTimeMillis() < deadline
+            ) {
+                Thread.sleep(50L)
+            }
+            assertFalse("the ended engine should be dropped", coordinator.isAnyBackgroundWorkActive())
+            assertTrue("listeners should hear about it", changes.get() >= 2)
+            assertEquals(emptyList<Any?>(), LauncherConfig.load(configFile)["last_active_servers"])
+        } finally {
+            coordinator.stopAll()
+            taken?.close()
+        }
     }
 
     @Test

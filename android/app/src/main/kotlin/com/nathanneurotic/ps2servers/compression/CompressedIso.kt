@@ -15,7 +15,12 @@ import java.util.zip.Inflater
 object CompressedIso {
     private const val MAX_BLOCK_SIZE = 16 * 1024 * 1024
     private const val MAX_OFFSET_TABLE_ENTRIES = 8_388_608L
-    val SUPPORTED_EXTENSIONS = listOf(".zso", ".ziso", ".cso", ".ciso")
+    private val ALWAYS_SUPPORTED = listOf(".zso", ".ziso", ".cso", ".ciso")
+
+    /** CHD is offered only when its decoder loaded, as on a desktop without libchdr. */
+    val SUPPORTED_EXTENSIONS: List<String> by lazy {
+        if (ChdNative.available) ALWAYS_SUPPORTED + ".chd" else ALWAYS_SUPPORTED
+    }
 
     internal fun readBoundedOffsetTable(
         raw: VfsRandomAccess,
@@ -100,6 +105,9 @@ object CompressedIso {
             val header = ByteArray(24)
             val n = access.readAt(0L, header, 0, 24)
             if (n < 24) return null
+            if (ChdLayout.isChd(header, n)) {
+                return if (ChdNative.available) ChdLayout.read(access).isoSize else null
+            }
             val bb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
             val magic = header.copyOfRange(0, 4)
             val isCso = magic.contentEquals("CISO".toByteArray(Charsets.US_ASCII))
@@ -120,6 +128,7 @@ object CompressedIso {
         return when {
             lower.endsWith(".cso") || lower.endsWith(".ciso") -> CsoRandomAccess(underlying, cacheSize)
             lower.endsWith(".zso") || lower.endsWith(".ziso") -> ZsoRandomAccess(underlying, cacheSize)
+            lower.endsWith(".chd") -> ChdRandomAccess(underlying, cacheSize)
             else -> throw IOException("Unsupported compressed image extension: $name")
         }
     }

@@ -40,6 +40,22 @@ android {
         targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersionName
+
+        externalNativeBuild {
+            cmake {
+                // 16 KB pages: required by newer phones, harmless on older ones.
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+            }
+        }
+    }
+
+    // CHD decoding: libchdr, the same decoder and pin the desktop uses.
+    ndkVersion = "27.2.12479018"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     val keystoreB64 = System.getenv("ANDROID_KEYSTORE_BASE64")?.trim().orEmpty()
@@ -126,8 +142,29 @@ android {
         jvmTarget = "1.8"
     }
 
+    // The achievement engine is a program, not a library: it has to be
+    // unpacked into the app's native library folder to be started.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     lint {
         abortOnError = true
+    }
+
+    // The CHD decode tests and the achievement engine tests use copies of the
+    // native code built for this machine; without these they are skipped.
+    testOptions {
+        unitTests.all { test ->
+            System.getenv("PS2SERVERS_CHD_HOST_LIB")?.takeIf { it.isNotBlank() }?.let {
+                test.systemProperty("ps2servers.chd.lib", it)
+            }
+            System.getenv("PS2SERVERS_RA_HOST_ENGINE")?.takeIf { it.isNotBlank() }?.let {
+                test.systemProperty("ps2servers.ra.engine", it)
+            }
+        }
     }
 }
 

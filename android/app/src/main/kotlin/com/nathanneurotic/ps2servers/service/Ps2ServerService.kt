@@ -18,10 +18,12 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.nathanneurotic.ps2servers.servers.RetroAchievementsEngine
 import com.nathanneurotic.ps2servers.R
 import com.nathanneurotic.ps2servers.config.LauncherConfig
 import com.nathanneurotic.ps2servers.net.NetworkAddressHelper
 import com.nathanneurotic.ps2servers.ui.MainActivity
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -52,6 +54,8 @@ class Ps2ServerService : Service() {
     private val coordinatorListener = object : ServerCoordinator.Listener {
         override fun onStateChanged() {
             syncLocksAndNotification()
+            // A server can end by itself (RetroAchievements can): then drop the notification too.
+            if (!coordinator.isAnyBackgroundWorkActive()) mainHandler.post { stopIfIdle() }
         }
 
         override fun onLogAppended(line: String) = Unit
@@ -61,7 +65,10 @@ class Ps2ServerService : Service() {
         super.onCreate()
         coordinator = ServerCoordinator(
             configFile = ServerCoordinator.defaultConfigFile(applicationContext),
-            safBridge = AndroidSafBridge(applicationContext)
+            safBridge = AndroidSafBridge(applicationContext),
+            raEngineFile = File(applicationInfo.nativeLibraryDir, RetroAchievementsEngine.BINARY_NAME),
+            raProfileDir = File(filesDir, "retroachievements"),
+            processId = android.os.Process.myPid()
         )
         coordinator.addListener(coordinatorListener)
         ensureNotificationChannel()
@@ -89,9 +96,12 @@ class Ps2ServerService : Service() {
         when (intent.action) {
             ACTION_STOP_ALL -> {
                 pendingStarts.set(0)
-                coordinator.stopAll()
-                teardownForegroundAndLocks()
-                stopSelf()
+                // Off the main thread, as the app's own Stop All: RetroAchievements takes a few seconds to close.
+                // Then stopIfIdle, so a server started in the meantime keeps its notification and locks.
+                Thread({
+                    coordinator.stopAll()
+                    mainHandler.post { stopIfIdle() }
+                }, "ps2-service-stop").start()
                 return START_NOT_STICKY
             }
             ACTION_RESTORE -> {
@@ -193,12 +203,12 @@ class Ps2ServerService : Service() {
     fun stopAll() {
         pendingStarts.set(0)
         coordinator.stopAll()
-        teardownForegroundAndLocks()
-        stopSelf()
+        mainHandler.post { stopIfIdle() } // as the notification's Stop all: a server started meanwhile keeps running
     }
 
     override fun onDestroy() {
         restoreExecutor.shutdownNow()
+        mainHandler.removeCallbacksAndMessages(null)
         pendingStarts.set(0)
         coordinator.removeListener(coordinatorListener)
         coordinator.stopAll()

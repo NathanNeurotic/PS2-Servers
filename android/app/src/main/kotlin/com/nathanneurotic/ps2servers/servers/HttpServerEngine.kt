@@ -22,6 +22,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -41,7 +42,8 @@ class HttpServerEngine(
     private val catalogProfile: String = PROFILE_LEGACY_FLAT,
     private val recursive: Boolean = false,
     private val verbose: Boolean = false,
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    private val sessionStats: SessionStats? = null
 ) : ServerEngine {
     override val key: String = "http"
     override val displayName: String = "HTTP"
@@ -166,13 +168,17 @@ class HttpServerEngine(
             } catch (_: Exception) {
             }
         }
-        workerPool?.shutdownNow()
+        val workers = workerPool
+        workers?.shutdownNow()
         try {
             acceptThread?.join(1500L)
+            // Let the workers count their last reads and closes before the final summary.
+            if (sessionStats != null) workers?.awaitTermination(1500L, TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
         cleanup()
+        sessionStats?.stop()
     }
 
     private fun cleanup() {
@@ -227,6 +233,11 @@ class HttpServerEngine(
         var cachedSourcePath: String? = null
         var cachedCompressed = false
         var cachedHandle: VfsRandomAccess? = null
+        val peerIp = socket.inetAddress?.hostAddress ?: "unknown"
+        fun count(kind: SessionStats.Kind, amount: Long = 1L) {
+            sessionStats?.record(peerIp, kind, amount)
+        }
+        count(SessionStats.Kind.CONNECTIONS)
         try {
             socket.tcpNoDelay = true
             socket.soTimeout = 120_000
@@ -285,11 +296,13 @@ class HttpServerEngine(
                 val sendBody = method != "HEAD"
                 val normPath = normalizeRequestPath(target)
                 if (normPath == null) {
+                    count(SessionStats.Kind.ERRORS)
                     sendShort(out, 400, "Bad Request", sendBody, close = closeConn)
                     if (closeConn) break else continue
                 }
 
                 if (isGamesCsv(normPath)) {
+                    count(SessionStats.Kind.LIST)
                     val payload = getGamesCsv()
                     serveBytes(out, 200, "OK", "text/csv", payload, sendBody, closeConn)
                     if (closeConn) break else continue
@@ -297,6 +310,7 @@ class HttpServerEngine(
 
                 val entry = lookup(normPath)
                 if (entry == null) {
+                    count(SessionStats.Kind.ERRORS)
                     if (verbose) log("HTTP 404 $normPath")
                     sendShort(out, 404, "Not Found", sendBody, close = closeConn)
                     if (closeConn) break else continue
@@ -306,6 +320,7 @@ class HttpServerEngine(
                 val span = try {
                     parseRange(headers["range"], total)
                 } catch (_: RangeException) {
+                    count(SessionStats.Kind.ERRORS)
                     sendShort(out, 416, "Requested Range Not Satisfiable", sendBody, close = closeConn)
                     if (closeConn) break else continue
                 }
@@ -314,10 +329,12 @@ class HttpServerEngine(
                     if (cachedSourcePath == entry.relSourcePath && cachedCompressed == entry.compressed && cachedHandle != null) {
                         cachedHandle
                     } else {
+                        if (cachedHandle != null) count(SessionStats.Kind.CLOSE)
                         try {
                             cachedHandle?.close()
                         } catch (_: Exception) {
                         }
+                        cachedHandle = null
                         val raw = vfs.openRead(entry.relSourcePath)
                         val opened = if (entry.compressed) {
                             try {
@@ -332,9 +349,11 @@ class HttpServerEngine(
                         cachedSourcePath = entry.relSourcePath
                         cachedCompressed = entry.compressed
                         cachedHandle = opened
+                        count(SessionStats.Kind.OPEN)
                         opened
                     }
                 } catch (e: Exception) {
+                    count(SessionStats.Kind.ERRORS)
                     log("HTTP 500 opening ${entry.relSourcePath}: ${e.message}")
                     sendShort(out, 500, "Internal Server Error", sendBody, close = true)
                     break
@@ -353,9 +372,13 @@ class HttpServerEngine(
                     )
                     out.write(hdr)
                     if (sendBody) {
-                        streamRange(handle, 0L, total, out)
+                        streamRange(handle, 0L, total, out, peerIp)
                     }
                     out.flush()
+                    if (sendBody) { // only whole bodies count
+                        count(SessionStats.Kind.READ)
+                        count(SessionStats.Kind.BYTES, total)
+                    }
                 } else {
                     val (start, end) = span
                     val length = end - start + 1L
@@ -369,9 +392,13 @@ class HttpServerEngine(
                     )
                     out.write(hdr)
                     if (sendBody) {
-                        streamRange(handle, start, length, out)
+                        streamRange(handle, start, length, out, peerIp)
                     }
                     out.flush()
+                    if (sendBody) {
+                        count(SessionStats.Kind.READ)
+                        count(SessionStats.Kind.BYTES, length)
+                    }
                 }
                 if (closeConn) break
             }
@@ -379,8 +406,10 @@ class HttpServerEngine(
         } catch (_: SocketException) {
         } catch (_: SocketTimeoutException) {
         } catch (e: Exception) {
+            count(SessionStats.Kind.ERRORS)
             if (running.get() && verbose) log("HTTP client error: ${e.message}")
         } finally {
+            if (cachedHandle != null) count(SessionStats.Kind.CLOSE)
             synchronized(activeSockets) { activeSockets.remove(socket) }
             try {
                 cachedHandle?.close()
@@ -466,7 +495,7 @@ class HttpServerEngine(
         out.flush()
     }
 
-    private fun streamRange(handle: VfsRandomAccess, offset: Long, length: Long, out: OutputStream) {
+    private fun streamRange(handle: VfsRandomAccess, offset: Long, length: Long, out: OutputStream, peer: String) {
         var pos = offset
         var remaining = length
         val buf = ByteArray(64 * 1024)
@@ -480,6 +509,7 @@ class HttpServerEngine(
                 throw IOException("Short read at offset=$pos")
             }
             out.write(buf, 0, n)
+            sessionStats?.touch(peer) // a long transfer is not an idle console
             pos += n
             remaining -= n
         }
