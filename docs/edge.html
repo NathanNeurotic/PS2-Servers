@@ -136,7 +136,7 @@ It can rewrite settings, restart services and list folders. There is no HTTPS, s
 <p>There is an Edge container image for Linux amd64 and arm64. It serves a games folder over UDPFS, read-only, as a non-root user.</p>
 
 <div class="callout warn"><div class="h">The image is published with releases</div>
-<code>ghcr.io/nathanneurotic/ps2-servers-edge</code> is built and pushed only when a version is released. It was added after v0.9.9, so the first image arrives with the next release. Until then, build it yourself with the command at the end of this section.
+<code>ghcr.io/nathanneurotic/ps2-servers-edge</code> is built and pushed only when a version is released, starting with v1.0.0. To build it yourself instead, use the command at the end of this section.
 </div>
 
 <pre><code>docker run -d --name ps2-edge --restart unless-stopped --network host \

@@ -772,8 +772,8 @@ class MainActivity : AppCompatActivity() {
                 packageManager.getPackageInfo(packageName, 0).versionName
             }
         } catch (_: Exception) {
-            "0.9.9"
-        } ?: "0.9.9"
+            "1.0.0"
+        } ?: "1.0.0"
 
         findViewById<TextView>(R.id.textAboutVersion).text = "Android Edition · v$versionName"
         val header = navigationView.getHeaderView(0)
