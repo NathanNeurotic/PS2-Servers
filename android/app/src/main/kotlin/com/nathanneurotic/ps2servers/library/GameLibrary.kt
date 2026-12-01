@@ -57,7 +57,7 @@ object GameLibrary {
     fun scan(vfs: VfsRoot): List<LibraryGame> {
         val extensions = imageExtensions()
         val games = ArrayList<LibraryGame>()
-        val top = vfs.list("") // a folder that cannot be read is an error, not an empty library
+        val top = vfs.list("") // the folder layer lists a folder it cannot read as empty, as the servers expect
         for (wanted in FOLDERS) {
             val dir = top.firstOrNull { it.isDirectory && it.name.equals(wanted, ignoreCase = true) } ?: continue
             for (entry in vfs.list(dir.relativePath)) {

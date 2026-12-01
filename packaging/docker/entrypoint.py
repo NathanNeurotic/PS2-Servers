@@ -32,7 +32,7 @@ from launcher.achievements import SignalStop  # noqa: E402
 from launcher.servers import REGISTRY  # noqa: E402
 
 TRUE = ("1", "true", "yes", "on")
-FALSE = ("0", "false", "no", "off", "")
+FALSE = ("0", "false", "no", "off")  # an empty value keeps its default; spaces alone are refused
 # Fields that take the shared games folder when nothing else is set.
 GAMES_FIELDS = ("games_folder", "root_dir")
 # A fixed UDPFS data port can be opened in a firewall or published.

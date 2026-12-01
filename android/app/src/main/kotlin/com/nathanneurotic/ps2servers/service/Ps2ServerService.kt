@@ -95,8 +95,13 @@ class Ps2ServerService : Service() {
         }
         when (intent.action) {
             ACTION_STOP_ALL -> {
+                pendingStarts.set(0)
                 // Off the main thread, as the app's own Stop All: RetroAchievements takes a few seconds to close.
-                Thread({ stopAll() }, "ps2-service-stop").start()
+                // Then stopIfIdle, so a server started in the meantime keeps its notification and locks.
+                Thread({
+                    coordinator.stopAll()
+                    mainHandler.post { stopIfIdle() }
+                }, "ps2-service-stop").start()
                 return START_NOT_STICKY
             }
             ACTION_RESTORE -> {
@@ -198,8 +203,7 @@ class Ps2ServerService : Service() {
     fun stopAll() {
         pendingStarts.set(0)
         coordinator.stopAll()
-        teardownForegroundAndLocks()
-        stopSelf()
+        mainHandler.post { stopIfIdle() } // as the notification's Stop all: a server started meanwhile keeps running
     }
 
     override fun onDestroy() {

@@ -88,7 +88,10 @@ class ContainerCommandLines(unittest.TestCase):
                           ({"RO": "maybe"}, "RO"),
                           ({"SERVERS": "retroachievements",
                             "XDG_CONFIG_HOME": "/nonexistent"}, "/nonexistent"),
-                          ({"UDPFS_READ_ONLY": "si"}, "UDPFS_READ_ONLY")):
+                          ({"UDPFS_READ_ONLY": "si"}, "UDPFS_READ_ONLY"),
+                          # Spaces alone are not empty: refused, not read as 0 (writable).
+                          ({"RO": " "}, "RO"),
+                          ({"SERVERS": "smbv1", "SMBV1_READ_ONLY": "\t"}, "SMBV1_READ_ONLY")):
             with self.subTest(env=env):
                 with self.assertRaises(ValueError) as caught:
                     entrypoint.server_commands(env)

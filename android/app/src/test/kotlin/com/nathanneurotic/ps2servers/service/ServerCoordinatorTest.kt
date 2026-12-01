@@ -341,7 +341,10 @@ class ServerCoordinatorTest {
         try {
             coordinator.startServer("retroachievements")
             val deadline = System.currentTimeMillis() + 20_000L
-            while (coordinator.isAnyBackgroundWorkActive() && System.currentTimeMillis() < deadline) {
+            // The engine is dropped first and listeners hear about it just after, so wait for both.
+            while ((coordinator.isAnyBackgroundWorkActive() || changes.get() < 2) &&
+                System.currentTimeMillis() < deadline
+            ) {
                 Thread.sleep(50L)
             }
             assertFalse("the ended engine should be dropped", coordinator.isAnyBackgroundWorkActive())
