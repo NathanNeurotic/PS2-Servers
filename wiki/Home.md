@@ -36,7 +36,8 @@ Download the latest stable release from [GitHub Releases](https://github.com/Nat
 | macOS | `PS2Servers-macos-arm64.zip` / `PS2Servers-macos-x64.zip` | Apple Silicon and Intel builds |
 | Android 5.0+ Phone / Tablet | `PS2Servers-android.apk` | Universal APK (ARM64, ARMv7, x86, x86_64) |
 | Routers, Pi, NAS, SBCs | `PS2ServersEdge-<version>-<target>` | See [Downloads & Releases](Downloads-and-Releases) and [Edge & OpenWrt](Edge-and-Routers) |
-| Docker / Unraid (Linux amd64, arm64) | `ghcr.io/nathanneurotic/ps2-servers-edge` | Edge image, published with each tagged release starting with the first release after v0.9.9. See [Edge & OpenWrt](Edge-and-Routers) |
+| Docker / Unraid (Linux amd64, arm64) | `ghcr.io/nathanneurotic/ps2-servers` | Core image with every server and CHD, published with each tagged release starting with the first release after v0.9.9. See [Editions](Editions#docker-image) |
+| Docker / Unraid, small hosts | `ghcr.io/nathanneurotic/ps2-servers-edge` | Edge image, published the same way. See [Edge & OpenWrt](Edge-and-Routers) |
 | Source Archive | `PS2Servers-source.zip` | Full repository source snapshot |
 
 ## Related Documentation

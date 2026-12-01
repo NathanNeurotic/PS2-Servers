@@ -24,6 +24,10 @@ ps2servers serve http --root-dir /games --port 1100
 ps2servers serve nfs --root-dir /games
 ```
 
+Core is also published as a container image, `ghcr.io/nathanneurotic/ps2-servers`,
+with CHD support and the RetroAchievements engine built in. It can run several
+servers in one container; see the [Docker setup](../packaging/docker/README.md).
+
 Here `ps2servers` means the packaged executable, optionally installed under that
 name; from source use `python ps2servers.py`. The internal `--serve` spelling remains supported for existing packaged
 re-execution and scripts.
@@ -76,7 +80,7 @@ optionally share Mobile Data internet with your PS2. See [Android setup](ANDROID
 | Android 5.0+ phone or tablet | Android (`PS2Servers-android.apk`) |
 | Android serving + Mobile Data internet sharing | Android (`PS2Servers-android.apk`) |
 | Linux server with Python | Core |
-| Docker host | Edge for minimal UDPFS; Core for full Python features |
+| Docker host or Unraid | Core image for every server and CHD; Edge image for a very small host |
 | Raspberry Pi | Edge |
 | OpenWrt router | Edge |
 | NAS or embedded Linux | Edge |

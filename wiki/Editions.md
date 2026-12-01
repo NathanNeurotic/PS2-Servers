@@ -24,6 +24,19 @@ python ps2servers.py serve nfs --root-dir /srv/ps2
 python ps2servers.py serve udpbd /srv/images/ps2.img --read-only
 ```
 
+### Docker image
+
+`ghcr.io/nathanneurotic/ps2-servers` is Core in a container for Linux amd64 and arm64, with `libchdr`, `lz4` and the RetroAchievements engine built in. It is published only when a release is tagged, starting with the first release after v0.9.9. `SERVERS` picks the servers; every desktop setting is a variable named `<SERVER>_<SETTING>`.
+
+```sh
+docker run -d --name ps2-servers --restart unless-stopped --network host \
+  -e SERVERS=udpfs,smbv1,smbv3,http,nfs -e SMBV3_PASSWORD='a long password' \
+  --mount type=bind,src=/path/to/games,dst=/games,readonly \
+  ghcr.io/nathanneurotic/ps2-servers:latest
+```
+
+Use host networking so the PS2's broadcast search reaches UDPFS and UDPBD. It refuses writes until `RO=0`. See `packaging/docker/README.md` in the repository for every variable, the ports, saves, RetroAchievements sign-in and Unraid steps. Not yet tested on Unraid or with a real PS2.
+
 ## 3. Edge (Go Native)
 
 Edge is a statically linked Go binary designed for OpenWrt routers, Raspberry Pi, NAS units, Docker, and small Linux systems. It supports `UDPFS`, guest `SMBv1`, `UDPBD`, CSO/ZSO decompression, and a password-gated Web UI on TCP `8082`. It excludes `HTTP` game streaming, `NFSv4`, `SMBv2`/`SMBv3`, and bundled `CHD` (`libchdr` requires an optional `-tags chd` CGO build).
@@ -44,8 +57,9 @@ The Android app implements all seven game servers in pure Kotlin for Android 5.0
 | UDPBD (`48573`) | Image, Raw, Virtual exFAT | Image, Raw, Virtual exFAT | Image | Image, Virtual exFAT |
 | ISO / CSO / ZSO | Yes | Yes | Yes | Yes |
 | CHD (`libchdr`) | Yes | Yes | CGO source build only | No |
-| RetroAchievements / Game Library | Yes | No | No | No |
+| RetroAchievements | Yes | Docker image, or a source checkout with the engine built | No | No |
+| Game Library | Yes | No | No | No |
 | Mobile Data Internet NAT / Guide | No | No | No | Yes |
 | Web Management UI | No | No | Yes (`8082`) | No |
 | Check for updates | Yes | No | No | Yes |
-| Docker image | No | No | Yes | No |
+| Docker image | No | Yes (`ps2-servers`) | Yes (`ps2-servers-edge`) | No |

@@ -1,0 +1,120 @@
+name: Core container image
+
+on:
+  pull_request:
+    paths:
+      - "packaging/docker/Dockerfile"
+      - "packaging/docker/Dockerfile.dockerignore"
+      - "packaging/docker/entrypoint.py"
+      - "launcher/servers.py"
+      - "launcher/serve.py"
+      - "build/build_libchdr.py"
+      - "build/build_achievements.py"
+      - "build/build_ra_evaluator.py"
+      - "conformance/integration/udpfs_probe.py"
+      - ".github/workflows/core-container.yml"
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Build the image and use every server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the local image
+        run: docker build -f packaging/docker/Dockerfile -t ps2-servers:test .
+      - name: Start every server on host networking and read through three of them
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          mkdir "$root/DVD"
+          python3 - "$root" <<'PY'
+          import pathlib
+          import sys
+          root = pathlib.Path(sys.argv[1])
+          data = bytes(i % 256 for i in range(1024))
+          (root / "probe.iso").write_bytes(data)
+          (root / "DVD" / "SLUS_000.01.Probe.iso").write_bytes(data * 64)
+          PY
+          chmod -R a+rX "$root"
+          container="$(docker run --detach --network host \
+            --env SERVERS=udpfs,smbv1,smbv3,http,nfs,udpbd,retroachievements \
+            --env SMBV3_PASSWORD=container-smoke-test \
+            --mount "type=bind,src=$root,dst=/games,readonly" ps2-servers:test)"
+          trap 'docker logs "$container"; docker rm -f "$container"' EXIT
+          for _ in $(seq 1 100); do
+            if [ "$(ss -lntuH | grep -cE ':(62966|48573|18194|1025|1445|1100|2049)\b')" -ge 7 ]; then break; fi
+            sleep 0.2
+          done
+          test "$(docker inspect -f '{{.State.Running}}' "$container")" = true
+          for port in 62966 48573 18194 1025 1445 1100 2049; do
+            ss -lntuH | grep -qE ":$port\b" || { echo "nothing listens on $port"; exit 1; }
+          done
+          python3 conformance/integration/udpfs_probe.py \
+            --host 127.0.0.1 --port 62966 --root "$root" --path probe.iso
+          curl --fail --silent http://127.0.0.1:1100/games.csv | grep -q "SLUS_000.01"
+          curl --fail --silent "http://127.0.0.1:1100/DVD/SLUS_000.01.Probe.iso" \
+            | cmp - "$root/DVD/SLUS_000.01.Probe.iso"
+          docker exec "$container" python -c "
+          import sys
+          sys.path.insert(0, '/app/udpfs_server')
+          from compressed_iso import chd
+          import lz4.block
+          assert chd._lib is not None, chd._libchdr_error
+          "
+          docker stop --time 15 "$container"
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$container")" = 0
+
+  images:
+    name: Build amd64 and arm64, publish on a tag or a manual run
+    needs: smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the version tag
+        if: github.ref_type == 'tag'
+        run: python3 tools/version_source.py --check-tag "$GITHUB_REF_NAME"
+      - name: Install the arm64 emulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y qemu-user-static
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build the platform index
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx create --driver docker-container --use
+          args=(--build-arg "VERSION=dev")
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              args=(--build-arg "VERSION=${GITHUB_REF_NAME#v}" --tag "$image:$GITHUB_REF_NAME")
+              # A qualified tag such as v1.0.0-rc1 must not move latest.
+              if [[ "$GITHUB_REF_NAME" != *-* ]]; then args+=(--tag "$image:latest"); fi
+            else
+              args=(--build-arg "VERSION=main" --tag "$image:main")
+            fi
+            args+=(--push)
+          fi
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --file packaging/docker/Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            "${args[@]}" .
