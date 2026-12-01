@@ -26,8 +26,10 @@ class LibraryPanel(private val activity: Activity, private val openGamesFolder: 
     private val list: LinearLayout = activity.findViewById(R.id.listLibraryGames)
 
     private var games: List<LibraryGame> = emptyList()
+    private var scanned: VfsRoot? = null // the folder [games] came from; taps read from it
     private val inspected = HashMap<String, DiscIdentity>()
     private var busy = false
+    private var searchChanged = false // typed while busy; applied when the work ends
 
     fun bind() {
         scan.setOnClickListener { startScan() }
@@ -46,21 +48,26 @@ class LibraryPanel(private val activity: Activity, private val openGamesFolder: 
         scan.isEnabled = false
         status.text = "Scanning…"
         Thread({
-            val result = runCatching { GameLibrary.scan(openGamesFolder()) }
+            val result = runCatching { openGamesFolder().let { it to GameLibrary.scan(it) } }
             activity.runOnUiThread {
                 busy = false
                 if (!alive()) return@runOnUiThread
                 scan.isEnabled = true
                 inspected.clear()
-                games = result.getOrDefault(emptyList())
+                scanned = result.getOrNull()?.first
+                games = result.getOrNull()?.second.orEmpty()
+                render() // also clears the rows of an earlier scan when this one failed
                 result.exceptionOrNull()?.let { status.text = it.message ?: it.javaClass.simpleName }
-                    ?: render()
             }
         }, "ps2servers-library-scan").apply { isDaemon = true }.start()
     }
 
     private fun render() {
-        if (busy) return
+        if (busy) {
+            searchChanged = true
+            return
+        }
+        searchChanged = false
         val shown = GameLibrary.filter(games, search.text?.toString().orEmpty())
         list.removeAllViews()
         for (game in shown.take(MAX_ROWS)) list.addView(row(game))
@@ -95,17 +102,18 @@ class LibraryPanel(private val activity: Activity, private val openGamesFolder: 
     }
 
     private fun inspect(game: LibraryGame, row: TextView) {
+        val folder = scanned ?: return
         if (busy) return
         busy = true
         row.text = "${describe(game)}\nReading the disc…"
         Thread({
-            val result = runCatching { GameLibrary.inspect(openGamesFolder(), game) }
+            val result = runCatching { GameLibrary.inspect(folder, game) }
                 .getOrElse { DiscIdentity("unavailable", detail = it.message ?: it.javaClass.simpleName) }
             activity.runOnUiThread {
                 busy = false
                 if (!alive()) return@runOnUiThread
                 inspected[game.relativePath] = result
-                row.text = describe(game)
+                if (searchChanged) render() else row.text = describe(game)
             }
         }, "ps2servers-library-inspect").apply { isDaemon = true }.start()
     }

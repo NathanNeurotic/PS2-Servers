@@ -579,6 +579,7 @@ class ServerCoordinator(
         }
         appendLog("[${displayNameFor(serverKey)}] Started on port ${engine.boundPort}")
         notifyStateChanged()
+        if (engine is RetroAchievementsEngine && !engine.isRunning) engineEnded(serverKey, engine) // ended while starting
         return ServerStatusSnapshot(
             key = serverKey,
             displayName = displayNameFor(serverKey),
@@ -619,6 +620,16 @@ class ServerCoordinator(
             appendLog("[${displayNameFor(serverKey)}] Stopped")
             notifyStateChanged()
         }
+    }
+
+    /** A server that ended by itself, as the achievement engine can: forget it as a stop would. */
+    private fun engineEnded(serverKey: String, engine: ServerEngine) {
+        synchronized(lock) {
+            if (runningEngines[serverKey] !== engine) return
+            runningEngines.remove(serverKey)
+        }
+        appendLog("[${displayNameFor(serverKey)}] Stopped")
+        notifyStateChanged()
     }
 
     fun stopAll() {
@@ -892,14 +903,17 @@ class ServerCoordinator(
                     throw IOException("RetroAchievements is not available in this build of the app.")
                 }
                 requireBindablePort(serverKey, RetroAchievementsEngine.DEFAULT_PORT, false)
-                RetroAchievementsEngine(
+                lateinit var ra: RetroAchievementsEngine
+                ra = RetroAchievementsEngine(
                     binary = engine,
                     profileDir = profile,
                     parentPid = processId,
                     testMode = LauncherConfig.asBool(settings["test_mode"], false),
                     indexedReads = LauncherConfig.asString(settings["watch_format"], "ranl") == "ran2",
-                    log = logger
+                    log = logger,
+                    onExit = { engineEnded(serverKey, ra) }
                 )
+                ra
             }
             else -> throw IllegalArgumentException("Unsupported server key: $serverKey")
         }

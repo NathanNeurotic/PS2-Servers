@@ -41,7 +41,8 @@ back together.
 ### Settings
 
 Every setting on a desktop server card has a variable named
-`<SERVER>_<SETTING>`. Tick boxes take `1` or `0`.
+`<SERVER>_<SETTING>`. Tick boxes take `1` or `0`. A variable set to an empty
+value counts as not set, so it keeps its default.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -57,7 +58,7 @@ Every setting on a desktop server card has a variable named
 | `SMBV1_USERNAME`, `SMBV1_PASSWORD` | `guest`, blank | Leave as they are for OPL |
 | `SMBV2_PORT`, `SMBV3_PORT` | `1445` | TCP port. Run one of the two, or give them different ports |
 | `SMBV2_USERNAME`, `SMBV3_USERNAME` | `ps2` | Login name |
-| `SMBV2_PASSWORD`, `SMBV3_PASSWORD` | none | Required, unless `SMBV3_OPEN_SHARE=1` |
+| `SMBV2_PASSWORD`, `SMBV3_PASSWORD` | none | Required, unless that server's `SMBV2_OPEN_SHARE=1` or `SMBV3_OPEN_SHARE=1` |
 | `SMBV1_SHARE_NAME`, `SMBV2_SHARE_NAME`, `SMBV3_SHARE_NAME` | `games` | Share name |
 | `HTTP_PORT` | `1100` | TCP port |
 | `HTTP_CATALOG_PROFILE` | `legacy-flat` | `legacy-flat` (OPL-HTTP) or `riptopl-path-aware` |
@@ -72,7 +73,8 @@ Every setting on a desktop server card has a variable named
 The remaining names follow the same pattern from the option list in
 [`launcher/servers.py`](../../launcher/servers.py). To run one server with its
 own command line instead, put it after the image name, as with
-`ps2servers serve`:
+`ps2servers serve`. The variables, `RO` and `GAMES` included, are not used
+then, so add `--read-only` yourself if you want it:
 
 ```sh
 docker run --rm --network host -v /path/to/games:/games:ro \
@@ -134,8 +136,9 @@ In **Docker → Add Container**, set **Repository** to
 `ghcr.io/nathanneurotic/ps2-servers:latest` and **Network Type** to **Host**.
 Add a path mapping from your games share, such as `/mnt/user/ps2-games`, to
 `/games`. Add a variable `SERVERS` with the servers you want, and
-`SMBV3_PASSWORD` if SMBv2 or SMBv3 is among them. For saves add the variable
-`RO` = `0` and put `--user 99:100` in **Extra Parameters**.
+`SMBV2_PASSWORD` if `smbv2` is among them or `SMBV3_PASSWORD` if `smbv3` is.
+For saves add the variable `RO` = `0` and put `--user 99:100` in
+**Extra Parameters**.
 
 ### Build from source
 

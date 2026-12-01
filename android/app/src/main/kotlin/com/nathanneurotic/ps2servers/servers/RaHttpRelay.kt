@@ -9,8 +9,9 @@ import java.net.Socket
 import java.net.URL
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Makes the achievement engine's HTTPS calls for it (see cpp/http_relay.c for
@@ -32,13 +33,20 @@ class RaHttpRelay(private val fetch: (Request) -> Response = ::httpsFetch) {
         private set
 
     private var server: ServerSocket? = null
-    private var pool: ExecutorService? = null
+    private var pool: ThreadPoolExecutor? = null
+
+    /** One accepted connection, so a queued one can still be closed on stop. */
+    private inner class Job(val client: Socket) : Runnable {
+        override fun run() = serve(client)
+    }
 
     @Synchronized
     fun start() {
         if (server != null) return
         val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
-        val workers = Executors.newFixedThreadPool(MAX_WORKERS) { r ->
+        // A few workers and a short queue; a caller past that is refused (closed).
+        val workers = ThreadPoolExecutor(MAX_WORKERS, MAX_WORKERS, 0L, TimeUnit.MILLISECONDS,
+            ArrayBlockingQueue<Runnable>(MAX_QUEUED)) { r ->
             Thread(r, "ps2servers-ra-http").apply { isDaemon = true }
         }
         server = socket
@@ -52,7 +60,7 @@ class RaHttpRelay(private val fetch: (Request) -> Response = ::httpsFetch) {
                     break
                 }
                 try {
-                    workers.execute { serve(client) }
+                    workers.execute(Job(client))
                 } catch (_: Exception) {
                     runCatching { client.close() }
                 }
@@ -63,7 +71,7 @@ class RaHttpRelay(private val fetch: (Request) -> Response = ::httpsFetch) {
     @Synchronized
     fun stop() {
         runCatching { server?.close() }
-        pool?.shutdownNow()
+        pool?.shutdownNow()?.forEach { (it as? Job)?.let { job -> runCatching { job.client.close() } } }
         server = null
         pool = null
     }
@@ -125,6 +133,7 @@ class RaHttpRelay(private val fetch: (Request) -> Response = ::httpsFetch) {
 
     companion object {
         private const val MAX_WORKERS = 4
+        private const val MAX_QUEUED = 16
         private const val MAX_URL = 8192
         private const val MAX_POST = 4 * 1024 * 1024
         private const val MAX_BODY = 64 * 1024 * 1024

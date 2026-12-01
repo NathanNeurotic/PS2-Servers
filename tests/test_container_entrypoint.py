@@ -59,6 +59,15 @@ class ContainerCommandLines(unittest.TestCase):
         self.assertIn("--read-only", commands["smbv1"])
         self.assertIn("--allow-writes", commands["nfs"])
 
+    def test_empty_values_keep_the_defaults(self):
+        # Compose and Kubernetes often pass a variable that is set but empty.
+        env = {"SERVERS": "", "RO": "", "GAMES": "", "UDPFS_DATA_PORT": "",
+               "UDPFS_ENABLE_COMPRESSION": ""}
+        self.assertEqual(entrypoint.server_commands(env), entrypoint.server_commands({}))
+        commands = dict(entrypoint.server_commands({"SERVERS": "udpfs,nfs", "RO": ""}))
+        self.assertIn("--read-only", commands["udpfs"])
+        self.assertNotIn("--allow-writes", commands["nfs"])
+
     def test_choices_and_folders_reach_the_command_line(self):
         env = {"SERVERS": "udpfs,http,udpbd", "GAMES": "/mnt/ps2",
                "UDPFS_PROTOCOL_MODE": "modulo", "UDPFS_VERBOSE": "1",

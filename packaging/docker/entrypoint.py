@@ -7,9 +7,14 @@ the same code the desktop launcher uses, so every desktop setting exists here
 under the name <SERVER>_<FIELD>, for example SMBV3_PASSWORD or
 UDPFS_PROTOCOL_MODE. Folder settings default to GAMES (/games).
 
-With arguments it runs one server exactly as `ps2servers serve` would:
+With arguments it runs one server exactly as `ps2servers serve` would. The
+variables above, RO and GAMES included, are not used then; the command line
+says everything:
 
     docker run IMAGE udpfs --root-dir /games --read-only
+
+A variable that is set but empty counts as not set, as orchestrators often
+pass empty values.
 """
 
 import os
@@ -44,12 +49,12 @@ def _flag(name, raw):
 
 def server_values(key, environ):
     """The desktop card's values for one server, read from the environment."""
-    games = environ.get("GAMES", "/games")
-    read_only = _flag("RO", environ.get("RO", "1"))
+    games = environ.get("GAMES") or "/games"
+    read_only = _flag("RO", environ.get("RO") or "1")
     values = {}
     for field in REGISTRY[key].fields:
         name = "{}_{}".format(key, field.key).upper()
-        raw = environ.get(name, CONTAINER_DEFAULTS.get((key, field.key)))
+        raw = environ.get(name) or CONTAINER_DEFAULTS.get((key, field.key))
         if raw is not None:
             values[field.key] = _flag(name, raw) if field.kind == "bool" else raw
         elif field.key in GAMES_FIELDS:
@@ -70,7 +75,7 @@ def server_values(key, environ):
 
 def server_commands(environ):
     """[(key, argv)] for every server named in SERVERS."""
-    keys = [k.strip().lower() for k in environ.get("SERVERS", "udpfs").split(",") if k.strip()]
+    keys = [k.strip().lower() for k in (environ.get("SERVERS") or "udpfs").split(",") if k.strip()]
     if not keys:
         raise ValueError("SERVERS is empty; name at least one of " + ", ".join(REGISTRY))
     commands = []
@@ -80,7 +85,7 @@ def server_commands(environ):
         if key in [k for k, _ in commands]:
             raise ValueError("SERVERS names {} twice".format(key))
         commands.append((key, REGISTRY[key].build_argv(server_values(key, environ))))
-    config = environ.get("XDG_CONFIG_HOME", "/config")
+    config = environ.get("XDG_CONFIG_HOME") or "/config"
     if "retroachievements" in keys and not os.access(config, os.W_OK | os.X_OK):
         raise ValueError("RetroAchievements keeps its sign-in in {0}, which user {1}:{2} "
                          "cannot write. Mount a folder that user owns at {0}."

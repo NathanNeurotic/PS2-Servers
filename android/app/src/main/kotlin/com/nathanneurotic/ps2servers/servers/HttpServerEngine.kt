@@ -22,6 +22,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -167,9 +168,12 @@ class HttpServerEngine(
             } catch (_: Exception) {
             }
         }
-        workerPool?.shutdownNow()
+        val workers = workerPool
+        workers?.shutdownNow()
         try {
             acceptThread?.join(1500L)
+            // Let the workers count their last reads and closes before the final summary.
+            if (sessionStats != null) workers?.awaitTermination(1500L, TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
@@ -368,7 +372,7 @@ class HttpServerEngine(
                     )
                     out.write(hdr)
                     if (sendBody) {
-                        streamRange(handle, 0L, total, out)
+                        streamRange(handle, 0L, total, out, peerIp)
                     }
                     out.flush()
                     if (sendBody) { // only whole bodies count
@@ -388,7 +392,7 @@ class HttpServerEngine(
                     )
                     out.write(hdr)
                     if (sendBody) {
-                        streamRange(handle, start, length, out)
+                        streamRange(handle, start, length, out, peerIp)
                     }
                     out.flush()
                     if (sendBody) {
@@ -491,7 +495,7 @@ class HttpServerEngine(
         out.flush()
     }
 
-    private fun streamRange(handle: VfsRandomAccess, offset: Long, length: Long, out: OutputStream) {
+    private fun streamRange(handle: VfsRandomAccess, offset: Long, length: Long, out: OutputStream, peer: String) {
         var pos = offset
         var remaining = length
         val buf = ByteArray(64 * 1024)
@@ -505,6 +509,7 @@ class HttpServerEngine(
                 throw IOException("Short read at offset=$pos")
             }
             out.write(buf, 0, n)
+            sessionStats?.touch(peer) // a long transfer is not an idle console
             pos += n
             remaining -= n
         }

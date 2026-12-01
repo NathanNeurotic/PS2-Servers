@@ -57,10 +57,10 @@ object GameLibrary {
     fun scan(vfs: VfsRoot): List<LibraryGame> {
         val extensions = imageExtensions()
         val games = ArrayList<LibraryGame>()
-        val top = runCatching { vfs.list("") }.getOrDefault(emptyList())
+        val top = vfs.list("") // a folder that cannot be read is an error, not an empty library
         for (wanted in FOLDERS) {
             val dir = top.firstOrNull { it.isDirectory && it.name.equals(wanted, ignoreCase = true) } ?: continue
-            for (entry in runCatching { vfs.list(dir.relativePath) }.getOrDefault(emptyList())) {
+            for (entry in vfs.list(dir.relativePath)) {
                 if (entry.isDirectory) continue
                 val lower = entry.name.lowercase(Locale.US)
                 val ext = extensions.firstOrNull { lower.endsWith(it) } ?: continue

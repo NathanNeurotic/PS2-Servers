@@ -24,7 +24,8 @@ object ChdNative {
         }
     }
 
-    external fun nativeOpen(source: VfsRandomAccess): Long
+    /** A handle, or 0 with the reason in status[0]. A handle may be negative (tagged pointer). */
+    external fun nativeOpen(source: VfsRandomAccess, status: IntArray): Long
     external fun nativeReadHunk(handle: Long, hunk: Int, out: ByteArray): Int
     external fun nativeClose(handle: Long)
 }
@@ -176,12 +177,9 @@ class ChdRandomAccess(
     init {
         if (!ChdNative.available) throw IOException("CHD support is not available in this build")
         layout = ChdLayout.read(raw)
-        handle = ChdNative.nativeOpen(raw)
-        if (handle <= 0L) {
-            val code = handle
-            handle = 0L
-            throw IOException("CHD could not be opened (code $code)")
-        }
+        val status = IntArray(1)
+        handle = ChdNative.nativeOpen(raw, status)
+        if (handle == 0L) throw IOException("CHD could not be opened (code ${status[0]})")
         hunk = ByteArray(layout.hunkBytes)
         uncompressedSize = layout.isoSize
         blockSize = layout.blockSize

@@ -26,7 +26,7 @@ python ps2servers.py serve udpbd /srv/images/ps2.img --read-only
 
 ### Docker image
 
-`ghcr.io/nathanneurotic/ps2-servers` is Core in a container for Linux amd64 and arm64, with `libchdr`, `lz4` and the RetroAchievements engine built in. It is published only when a release is tagged, starting with the first release after v0.9.9. `SERVERS` picks the servers; every desktop setting is a variable named `<SERVER>_<SETTING>`.
+`ghcr.io/nathanneurotic/ps2-servers` is Core in a container for Linux amd64 and arm64, with `libchdr`, `lz4` and the RetroAchievements engine built in. It is published when a release is tagged, starting with the first release after v0.9.9; a manual run of its workflow also publishes a `:main` test tag. `SERVERS` picks the servers; every desktop setting is a variable named `<SERVER>_<SETTING>`.
 
 ```sh
 docker run -d --name ps2-servers --restart unless-stopped --network host \

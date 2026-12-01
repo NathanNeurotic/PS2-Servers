@@ -24,7 +24,8 @@ class RetroAchievementsEngine(
     private val indexedReads: Boolean = false,
     private val consolePort: Int = DEFAULT_PORT,
     private val relay: RaHttpRelay = RaHttpRelay(),
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    private val onExit: () -> Unit = {} // the engine ended by itself, not through stop()
 ) : ServerEngine {
     override val key: String = "retroachievements"
     override val displayName: String = "RetroAchievements"
@@ -99,6 +100,7 @@ class RetroAchievementsEngine(
         if (process === started && running.compareAndSet(true, false)) {
             relay.stop()
             log("RetroAchievements engine stopped on its own (exit code $code).")
+            runCatching { onExit() }
         }
     }
 

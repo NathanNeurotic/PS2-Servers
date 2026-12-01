@@ -131,9 +131,31 @@ class RetroAchievementsTest {
     }
 
     @Test
+    fun anEngineThatEndsByItselfSaysSo() {
+        val binary = hostEngine()
+        assumeTrue(binary != null && binary.canExecute() && File("/proc/self").exists())
+        // The console port is already taken, so the engine gives up on its own.
+        java.net.DatagramSocket(0).use { taken ->
+            val ended = java.util.concurrent.CountDownLatch(1)
+            val engine = RetroAchievementsEngine(
+                binary = binary!!, profileDir = tmp.newFolder("ends"), parentPid = pid(),
+                consolePort = taken.localPort, relay = relay(), onExit = { ended.countDown() })
+            engine.start()
+            try {
+                assertTrue("the engine should end by itself",
+                    ended.await(20, java.util.concurrent.TimeUnit.SECONDS))
+                assertFalse(engine.isRunning)
+                assertNull(engine.accountUrl)
+            } finally {
+                engine.stop()
+            }
+        }
+    }
+
+    @Test
     fun aMissingEngineIsAPlainError() {
         val engine = RetroAchievementsEngine(
-            binary = File(tmp.root, "absent"), profileDir = tmp.newFolder("p"), parentPid = pid())
+            binary = File(tmp.root, "absent"), profileDir = tmp.newFolder("p"), parentPid = 1)
         try {
             engine.start()
             org.junit.Assert.fail("expected a refusal")

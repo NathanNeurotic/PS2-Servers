@@ -5,6 +5,9 @@
  * (size() and readAt()), so one path serves plain files and Storage Access
  * Framework documents alike. Every failure comes back to Kotlin as an error
  * code; nothing here throws or aborts.
+ *
+ * A handle is a pointer and may have its top bit set (Android tags heap
+ * pointers on arm64), so 0 is the only "no handle" value.
  */
 #include <jni.h>
 #include <stdint.h>
@@ -120,10 +123,18 @@ static void release(JNIEnv *env, chd_source *s)
     free(s);
 }
 
-/* Returns a handle (> 0), or -(1000 + chd_error), or -1 for a setup failure. */
+static jlong open_failed(JNIEnv *env, jintArray status, jint code)
+{
+    if (status != NULL && (*env)->GetArrayLength(env, status) > 0)
+        (*env)->SetIntArrayRegion(env, status, 0, 1, &code);
+    clear_exception(env);
+    return 0;
+}
+
+/* Returns a handle, or 0 with status[0] set to 1000 + chd_error (-1 for a setup failure). */
 JNIEXPORT jlong JNICALL
 Java_com_nathanneurotic_ps2servers_compression_ChdNative_nativeOpen(
-    JNIEnv *env, jobject thiz, jobject source)
+    JNIEnv *env, jobject thiz, jobject source, jintArray status)
 {
     chd_source *s;
     jclass type;
@@ -133,10 +144,10 @@ Java_com_nathanneurotic_ps2servers_compression_ChdNative_nativeOpen(
     (void)thiz;
 
     if (source == NULL)
-        return -1;
+        return open_failed(env, status, -1);
     s = (chd_source *)calloc(1, sizeof(*s));
     if (s == NULL)
-        return -1;
+        return open_failed(env, status, -1);
     s->env = env;
     type = (*env)->GetObjectClass(env, source);
     s->size = (*env)->GetMethodID(env, type, "size", "()J");
@@ -144,23 +155,23 @@ Java_com_nathanneurotic_ps2servers_compression_ChdNative_nativeOpen(
     s->source = (*env)->NewGlobalRef(env, source);
     if (clear_exception(env) || s->size == NULL || s->read_at == NULL || s->source == NULL) {
         release(env, s);
-        return -1;
+        return open_failed(env, status, -1);
     }
     err = chd_open_core_file_callbacks(&SOURCE_CALLBACKS, s, CHD_OPEN_READ, NULL, &s->chd);
     if (err != CHDERR_NONE) {
         s->chd = NULL;
         release(env, s);
-        return -(jlong)(1000 + (int)err);
+        return open_failed(env, status, 1000 + (jint)err);
     }
     header = chd_get_header(s->chd);
     if (header == NULL || header->hunkbytes == 0 || header->hunkbytes > MAX_HUNK_BYTES) {
         release(env, s);
-        return -1;
+        return open_failed(env, status, -1);
     }
     hunks = (header->logicalbytes + header->hunkbytes - 1) / header->hunkbytes;
     if (hunks > UINT32_MAX) {
         release(env, s);
-        return -1;
+        return open_failed(env, status, -1);
     }
     s->hunk_bytes = header->hunkbytes;
     s->hunk_count = (uint32_t)hunks;

@@ -2,12 +2,20 @@ name: Core container image
 
 on:
   pull_request:
-    paths:
+    paths: # everything the image is built from
       - "packaging/docker/Dockerfile"
       - "packaging/docker/Dockerfile.dockerignore"
       - "packaging/docker/entrypoint.py"
-      - "launcher/servers.py"
-      - "launcher/serve.py"
+      - "ps2servers.py"
+      - "launcher/**"
+      - "udpfs_server/**"
+      - "udpbd_server/**"
+      - "smbv1_server/**"
+      - "smb2_server/**"
+      - "http_server/**"
+      - "nfs4_server/**"
+      - "vendor/retroachievements/**"
+      - "native/ra_watch_probe.c"
       - "build/build_libchdr.py"
       - "build/build_achievements.py"
       - "build/build_ra_evaluator.py"
