@@ -67,7 +67,7 @@ optionally share Mobile Data internet with your PS2. See [Android setup](ANDROID
 - Pure-Kotlin implementation of UDPFS, SMBv1, SMBv2/SMBv3, HTTP, NFSv4, and UDPBD
 - Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE`) + fallback directory
 - Foreground service with wake lock, low-latency Wi-Fi lock, and multicast lock
-- CSO/ZSO decompression and Virtual exFAT UDPBD mode (no CHD decoder bundled)
+- CHD/CSO/ZSO decompression and Virtual exFAT UDPBD mode
 - Unrooted high ports (`1025`/`1445`) plus optional root TCP `445` redirect and Mobile Data NAT bridge
 
 ## Selection guide

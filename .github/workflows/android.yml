@@ -27,6 +27,12 @@ jobs:
             android/gradle/wrapper/gradle-wrapper.properties
             android/**/*.gradle.kts
 
+      - name: Build the CHD decoder for this machine (for the decode tests)
+        run: |
+          cmake -S android/app/src/main/cpp -B "$RUNNER_TEMP/chdhost" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/chdhost" --parallel
+          echo "PS2SERVERS_CHD_HOST_LIB=$RUNNER_TEMP/chdhost/libps2chd.so" >> "$GITHUB_ENV"
+
       - name: Run unit tests, lint, and assemble APKs
         working-directory: android
         run: |
@@ -47,6 +53,9 @@ jobs:
           "$AAPT2" dump badging out/PS2Servers-android.apk | tee /tmp/apk-badging.txt
           grep -qE "(minSdk|sdk)Version:'21'" /tmp/apk-badging.txt
           grep -q "targetSdkVersion:'35'" /tmp/apk-badging.txt
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            unzip -l out/PS2Servers-android.apk "lib/$abi/libps2chd.so" | grep -q libps2chd.so
+          done
           "$APKSIGNER" verify --verbose out/PS2Servers-android.apk
           "$APKSIGNER" verify --verbose out/PS2Servers-android-debug.apk
 

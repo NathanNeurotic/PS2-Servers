@@ -68,7 +68,10 @@ Compression & image formats on Android:
 
 - **ISO / CSO / ZSO:** served natively, with transparent CSO/ZSO `.iso`
   decompression enabled by default for UDPFS and HTTP (optional for SMBv1).
-- **CHD:** not bundled in the Android APK; use Desktop or Core for `.chd`.
+- **CHD:** served as a plain `.iso` over UDPFS, HTTP and (with its option on)
+  SMBv1, decoded by the same `libchdr` the desktop uses. A CD CHD is served as
+  one `.iso` of its data; the `.cue`/`.bin` view of a multi-track CD CHD is
+  Desktop/Core only.
 - **UDPBD:** serves your chosen Games Folder as a **Virtual exFAT** drive
   automatically, or a single raw `.iso`/`.img` file selected via SAF or path.
 

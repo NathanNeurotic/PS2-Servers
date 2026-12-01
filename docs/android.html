@@ -104,7 +104,7 @@ gh attestation verify PS2Servers-android.apk -R NathanNeurotic/PS2-Servers</code
 <ol>
   <li>Tap <b>Choose Folder (SAF)</b> to grant persistent access via Android's Storage Access Framework to the parent folder containing your uppercase <code>DVD/</code> and <code>CD/</code> directories.</li>
   <li>If your device uses a direct path, enter it under <b>Fallback path</b> or tap <b>Use App Folder</b> to serve files placed in the app's media directory.</li>
-  <li><b>CSO and ZSO</b> games are served as plain <code>.iso</code> files over UDPFS. Over HTTP, CSO is served as <code>.iso</code>, and ZSO is too in the RiptOPL game list format (otherwise it is sent as it is). SMBv1 can serve CSO as <code>.iso</code> when its compression option is on; ZSO is sent as it is. <b>CHD</b> requires Desktop or Core. See <a href="compression.html">Compressed Disc Formats</a>.</li>
+  <li><b>CSO and ZSO</b> games are served as plain <code>.iso</code> files over UDPFS. Over HTTP, CSO is served as <code>.iso</code>, and ZSO is too in the RiptOPL game list format (otherwise it is sent as it is). SMBv1 can serve CSO as <code>.iso</code> when its compression option is on; ZSO is sent as it is. <b>CHD</b> games are served as plain <code>.iso</code> files the same way over UDPFS, HTTP and SMBv1; a CD game with several tracks still needs Desktop or Core. See <a href="compression.html">Compressed Disc Formats</a>.</li>
   <li><b>UDPBD</b> automatically serves your Games Folder as a <b>Virtual exFAT</b> drive, or lets you pick a single raw <code>.iso</code> / <code>.img</code> file.</li>
 </ol>
 

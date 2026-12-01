@@ -12,7 +12,7 @@ Native Kotlin Android implementation (Android 5.0 / API 21+) of the network serv
 
 | Server | Protocol | Default Port | Notes |
 | --- | --- | --- | --- |
-| UDPFS | UDP | `62966` (`0xF5F6`) | OPL / Neutrino UDPFS (`auto`, `standard`, `modulo`), CSO/ZSO decompression, router status (`0xF5F7`) |
+| UDPFS | UDP | `62966` (`0xF5F6`) | OPL / Neutrino UDPFS (`auto`, `standard`, `modulo`), CHD/CSO/ZSO decompression, router status (`0xF5F7`) |
 | SMBv1 | TCP | `1025` | OPL / POPStarter / Launchstation direct-TCP SMB1, RAP `NetShareEnum`, capped TRANS2 `FIND_FIRST2`/`FIND_NEXT2` |
 | SMBv2 | TCP | `1445` | RiptOPL / Launchstation SMB `2.0.2`–`2.1` |
 | SMBv3 | TCP | `1445` | Neutrino SMB (`usmb2`) / Windows 11 compatible SMB `3.0.2` (`IPC$` `srvsvc`); both need TCP 445 |
@@ -50,6 +50,13 @@ From `android/`:
 
 ```bash
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+```
+
+The build needs the Android NDK and CMake (Gradle installs both when the SDK licences are accepted) and downloads `libchdr` at the commit `build/build_libchdr.py` pins. The CHD decode tests are skipped unless the decoder is also built for the build machine:
+
+```bash
+cmake -S app/src/main/cpp -B /tmp/chdhost -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp/chdhost
+PS2SERVERS_CHD_HOST_LIB=/tmp/chdhost/libps2chd.so ./gradlew testDebugUnitTest
 ```
 
 Outputs `android/app/build/outputs/apk/debug/app-debug.apk` and `android/app/build/outputs/apk/release/app-release.apk` (uses release signing only when `ANDROID_KEYSTORE_BASE64` or `ANDROID_KEYSTORE_PATH` is set together with `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`; falls back to debug signing otherwise).

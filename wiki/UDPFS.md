@@ -5,7 +5,7 @@ UDPFS serves game directories (`DVD/`, `CD/`, `VMC/`, `ART/`) and optional block
 ## Key Features Across Editions
 
 * **Automatic Protocol Negotiation (`Auto`):** Detects per session whether a client speaks **Standard** (`DATA` seq = `0` after `DISCOVERY` seq = `0`) or **Modulo** (`DATA` seq = `(DISCOVERY + 1) mod 4096`) and handles `4095 -> 0` wrap and loader handoffs without breaking open handles.
-* **Compression:** Decompresses **CSO** and **ZSO** across Desktop, Core, Edge, and Android. Desktop and Core also decode **CHD** (`libchdr`), including virtual `.cue`/`.bin` pairs for multi-track CD CHDs (Edge can add CHD via source `-tags chd` builds).
+* **Compression:** Decompresses **CSO** and **ZSO** across Desktop, Core, Edge, and Android. Desktop, Core, and Android also decode **CHD** (`libchdr`); Desktop and Core add virtual `.cue`/`.bin` pairs for multi-track CD CHDs (Edge can add CHD via source `-tags chd` builds).
 * **Router Status (`PS2S`):** Answers discovery/router status probes (`0xF5F7` / `0xF5F6` depending on configuration).
 
 ## Quick Setup

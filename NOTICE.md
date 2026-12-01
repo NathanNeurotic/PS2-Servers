@@ -93,7 +93,9 @@ image paths rely on libraries that users may install separately:
 
 `libchdr` is licensed under BSD 3-Clause and has its own third-party dependency
 licenses. PS2 Servers loads libchdr dynamically when present; it does not vendor
-libchdr source code in this repository.
+libchdr source code in this repository. The Android app and the Core container
+image build libchdr from its public source at the commit `build/build_libchdr.py`
+pins and ship the result.
 
 ## Build-only tooling
 

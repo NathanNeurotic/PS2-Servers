@@ -1228,7 +1228,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 )
                 addCheckBox("Enforce Modulo Mode", "enforce_modulo", false)
-                addCheckBox("Enable CSO/ZSO Compression", "enable_compression", true)
+                addCheckBox("Enable CHD/CSO/ZSO Compression", "enable_compression", true)
                 addCheckBox("Read-Only Share", "read_only", false)
                 addCheckBox("Verbose Logging", "verbose", false)
                 addTextField("Bind IP Override", "bind", "")
@@ -1243,7 +1243,7 @@ class MainActivity : AppCompatActivity() {
                 addTextField("Password", "password", "")
                 addCheckBox("Redirect TCP 445 -> Port (requires root)", "port_445_redirect", false)
                 addCheckBox("Read-Only Share", "read_only", false)
-                addCheckBox("Enable CSO/ZSO Compression", "enable_compression", false)
+                addCheckBox("Enable CHD/CSO/ZSO Compression", "enable_compression", false)
                 addCheckBox("Verbose Logging", "verbose", false)
                 addTextField("Bind IP Override", "bind", "")
             }
@@ -1272,7 +1272,7 @@ class MainActivity : AppCompatActivity() {
                         coordinator.updateServerSetting(serverKey, "catalog_profile", chosen)
                     }
                 )
-                addCheckBox("Enable CSO/ZSO Compression", "enable_compression", true)
+                addCheckBox("Enable CHD/CSO/ZSO Compression", "enable_compression", true)
                 addCheckBox("Recursive Directory Scan", "recursive", false)
                 addCheckBox("Verbose Logging", "verbose", false)
                 addTextField("Bind IP Override", "bind", "")

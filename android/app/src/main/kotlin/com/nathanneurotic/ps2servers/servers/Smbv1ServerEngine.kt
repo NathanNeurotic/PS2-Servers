@@ -139,7 +139,9 @@ class Smbv1ServerEngine(
     private val effectiveReadOnly = readOnly || vfs.isReadOnly
     private val normalizedShareName = shareName.trim().ifEmpty { "games" }
     private val requireAuth = password.isNotEmpty()
-    private val compressionExts = listOf(".cso", ".ciso")
+    // CHD first, as on the desktop; it is offered only when its decoder loaded.
+    private val compressionExts =
+        listOf(".chd", ".cso", ".ciso").filter { it in CompressedIso.SUPPORTED_EXTENSIONS }
 
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null

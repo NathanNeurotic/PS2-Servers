@@ -43,7 +43,7 @@ Edge is a statically linked Go binary designed for OpenWrt routers, Raspberry Pi
 
 ## 4. Android (`PS2Servers-android.apk`)
 
-The Android app implements all seven game servers in pure Kotlin for Android 5.0 (API 21) and newer phones or tablets. It uses Storage Access Framework folders or fallback paths, holds foreground service wake/Wi-Fi/multicast locks while active, decompresses CSO/ZSO images, builds Virtual exFAT drives for UDPBD, and adds [Mobile Data internet sharing helpers](Android-and-Mobile-Data). CHD decoding is omitted from the universal APK.
+The Android app implements all seven game servers in Kotlin for Android 5.0 (API 21) and newer phones or tablets. It uses Storage Access Framework folders or fallback paths, holds foreground service wake/Wi-Fi/multicast locks while active, decompresses CHD/CSO/ZSO images, builds Virtual exFAT drives for UDPBD, and adds [Mobile Data internet sharing helpers](Android-and-Mobile-Data).
 
 ## Feature Matrix
 
@@ -56,7 +56,7 @@ The Android app implements all seven game servers in pure Kotlin for Android 5.0
 | NFSv4 (`2049`, `unfs4`) | Yes | Yes | No | Yes |
 | UDPBD (`48573`) | Image, Raw, Virtual exFAT | Image, Raw, Virtual exFAT | Image | Image, Virtual exFAT |
 | ISO / CSO / ZSO | Yes | Yes | Yes | Yes |
-| CHD (`libchdr`) | Yes | Yes | CGO source build only | No |
+| CHD (`libchdr`) | Yes | Yes | CGO source build only | Yes (as `.iso`) |
 | RetroAchievements | Yes | Docker image, or a source checkout with the engine built | No | No |
 | Game Library | Yes | No | No | No |
 | Mobile Data Internet NAT / Guide | No | No | No | Yes |
