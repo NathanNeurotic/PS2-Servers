@@ -77,9 +77,10 @@ bug reports. Authentication is not a reason to expose the server to the internet
 [Neutrino](https://github.com/ps2max32/neutrino)'s SMB driver
 ([ps2max32/neutrino PR #236](https://github.com/ps2max32/neutrino/pull/236), by
 Ronnie Sahlberg — [@sahlberg](https://github.com/sahlberg); merged 2026-10-31)
-reads games with [usmb2](https://github.com/sahlberg/usmb2). It needs a complete
-Neutrino folder built after that merge: upstream's latest development build is still v1.8.0-61-g7be8de2 of 2026-08-31 (checked 2026-11-13) and has no SMB driver, so the Neutrino in the RiptOPL and
-Launchstation kits cannot use it yet. With such a Neutrino, it needs:
+reads games with [usmb2](https://github.com/sahlberg/usmb2). Install the complete
+Neutrino folder from [v1.9.0-beta](https://github.com/ps2max32/neutrino/releases/tag/v1.9.0-beta)
+or a later build that includes the SMB driver. The separate development release
+tagged `latest` at commit `7be8de2` predates the driver. Use these settings:
 
 | Setting | Value |
 |---|---|
@@ -99,6 +100,13 @@ Port 445 on each OS:
   Stopping the card does not remove that rule; remove it yourself (for example
   before starting Samba again):
   `sudo iptables -t nat -D PREROUTING -p tcp --dport 445 -j REDIRECT --to-ports 1445`.
+
+RiptOPL's game list and Neutrino's game reader open separate SMB connections.
+RiptOPL v1.0.3 offers SMB 2.0.2 and 2.1 first and falls back to its OPL core
+if the browsing connection uses a dialect below SMB 3.0. This can happen
+with the SMBv3 card, which also accepts SMB2 clients. If RiptOPL shows that
+warning with the SMBv3 card running, check the negotiated dialect in the
+server log and use the OPL core for SMB playback with that setup.
 
 The server answers a client that sends bare NTLMSSP with a bare NTLMSSP
 challenge, as usmb2 requires. `conformance/integration/neutrino_smb/run.py`
