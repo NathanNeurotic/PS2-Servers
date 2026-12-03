@@ -382,22 +382,27 @@ class Smb2Server:
         if stats is not None:
             stats.record(conn.peer[0], kind, count)
 
-    def _serve_client(self, sock, peer):
+    def _serve_client(self, sock, peer, first=None):
+        # first: a message already read off this socket by another server on
+        # the same port (the SMBv1 server hands over SMB2 connections). That
+        # server already counted the connection in the session summary.
         conn = Connection(self, sock, peer)
         log("connect from", peer)
-        self._session_record(conn, "connections")
+        if first is None:
+            self._session_record(conn, "connections")
         try:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            while not self._stop.is_set():
+            if first is not None:
+                self._dispatch_all(conn, first)
+            while not self._stop.is_set() and not conn.terminate:
                 msg = wire.recv_msg(sock)
                 if msg is None:
                     break
                 if msg == b"":
                     continue
                 self._dispatch_all(conn, msg)
-                if conn.terminate:
-                    log("terminating connection from", peer, "as the protocol requires")
-                    break
+            if conn.terminate:
+                log("terminating connection from", peer, "as the protocol requires")
         except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
             log("client", peer, "went away")
         except OSError as e:

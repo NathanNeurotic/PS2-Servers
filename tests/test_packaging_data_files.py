@@ -129,8 +129,10 @@ class SiblingImportsAreShippedTests(unittest.TestCase):
                     continue  # local sibling, not stdlib
                 # Ignore local packages / third-party libs handled via INCLUDE_PACKAGES or sys.path
                 # smb2_paths: nfs4_server.py imports it from smb2_server/, which ships it.
+                # smb2_wire, smb2_auth: smbserver_opl.py imports them from smb2_server/ too
+                # (its SMB2/3 handoff), and build.py ships both.
                 if name in ("compressed_iso", "lz4", "launcher", "udpfs_server", "smb2_server",
-                            "smbv1_server", "udpbd_server", "smb2_paths"):
+                            "smbv1_server", "udpbd_server", "smb2_paths", "smb2_wire", "smb2_auth"):
                     continue
                 with self.subTest(source=rel, stdlib_module=name):
                     self.assertIn(

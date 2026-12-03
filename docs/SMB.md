@@ -84,7 +84,7 @@ tagged `latest` at commit `7be8de2` predates the driver. Use these settings:
 
 | Setting | Value |
 |---|---|
-| Card | **SMBv3**. usmb2 offers only SMB 3.0, so the SMBv2 card refuses it and says so in the log. |
+| Card | **SMBv3**, or **SMBv1**: the SMBv1 card hands an SMB2/3 client on its port to the SMB2/3 server, over the same share and login, so one card on 445 serves OPL's SMBv1 core and Neutrino. usmb2 offers only SMB 3.0, so the SMBv2 card refuses it and says so in the log. |
 | Port | **445**. The driver has no port setting. |
 | Share | The share name the loader passes (`share=` in `bsd-smb.toml`). Set on the card's **Share name** box (default `games`); case does not matter. |
 | Login | The card's username and password, or a **No password** card with any user, such as Neutrino's default `guest` and a blank password. Neutrino keeps at most 31 bytes of the user name and of the password, and hashes the password byte by byte rather than as UTF-8, so use plain ASCII for both, 31 characters or fewer. |
@@ -103,10 +103,9 @@ Port 445 on each OS:
 
 RiptOPL's game list and Neutrino's game reader open separate SMB connections.
 RiptOPL v1.0.3 offers SMB 2.0.2 and 2.1 first and falls back to its OPL core
-if the browsing connection uses a dialect below SMB 3.0. This can happen
-with the SMBv3 card, which also accepts SMB2 clients. If RiptOPL shows that
-warning with the SMBv3 card running, check the negotiated dialect in the
-server log and use the OPL core for SMB playback with that setup.
+if the browsing connection uses a dialect below SMB 3.0, which the SMBv3 card
+answers with 2.1. RiptOPL builds after 2026-12-03 drop that check and start
+the core you picked.
 
 The server answers a client that sends bare NTLMSSP with a bare NTLMSSP
 challenge, as usmb2 requires. `conformance/integration/neutrino_smb/run.py`
