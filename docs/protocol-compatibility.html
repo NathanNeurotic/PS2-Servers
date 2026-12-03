@@ -113,11 +113,11 @@ PS2 Servers implements the <b>UDPFS</b> protocol designed by <a href="https://gi
     <tr>
       <td><b>Neutrino (Core)</b></td>
       <td><span class="icon icon-bad"></span> No</td>
-      <td><span class="icon icon-good"></span> <a href="smb.html#neutrino-smb">SMB 3.0 via usmb2</a> (merged 2026-10-31, not in a release or development build yet); read-only ISO, TCP 445; console validation pending</td>
+      <td><span class="icon icon-good"></span> <a href="smb.html#neutrino-smb">SMB 3.0 via usmb2</a> in v1.9.0-beta; read-only ISO, TCP 445; console validation pending</td>
       <td><span class="icon icon-good"></span> Yes</td>
       <td><span class="icon icon-good"></span> Yes</td>
       <td><span class="icon icon-bad"></span> No</td>
-      <td><span class="icon icon-good"></span> <a href="nfs.html">NFS 4.0 via unfs4</a> (merged 2026-11-12, not in a release or development build yet); read-only ISO, TCP 2049; console validation pending</td>
+      <td><span class="icon icon-good"></span> <a href="nfs.html">NFS 4.0 via unfs4</a> in v1.9.0-beta; read-only ISO, TCP 2049; console validation pending</td>
     </tr>
     <tr>
       <td><b>NHDDL (Neutrino GUI)</b></td>
@@ -139,7 +139,7 @@ PS2 Servers implements the <b>UDPFS</b> protocol designed by <a href="https://gi
     </tr>
   </tbody>
 </table>
-<p><a href="https://github.com/NathanNeurotic/Launchstation">Launchstation</a>, a file manager rather than a loader, browses SMB2/SMB3 shares (<code>smb:</code>) and NFS exports (<code>nfs:</code>) from these servers; see <a href="smb.html#riptopl-launchstation-smb2">SMB</a> and <a href="nfs.html">NFS</a>. The Neutrino rows are for a Neutrino built after the backend was merged: upstream's latest development build is still v1.8.0-61-g7be8de2 of 2026-08-31 (checked 2026-11-13) and has neither.</p>
+<p><a href="https://github.com/NathanNeurotic/Launchstation">Launchstation</a>, a file manager rather than a loader, browses SMB2/SMB3 shares (<code>smb:</code>) and NFS exports (<code>nfs:</code>) from these servers; see <a href="smb.html#riptopl-launchstation-smb2">SMB</a> and <a href="nfs.html">NFS</a>. <a href="https://github.com/ps2max32/neutrino/releases/tag/v1.9.0-beta">Neutrino v1.9.0-beta</a> includes both drivers. The older development release tagged <code>latest</code> at commit <code>7be8de2</code> predates them.</p>
 
 <h2 id="core-vs-edge">2. Core (Python) vs Edge (Go) Wire Differences</h2>
 <p>While both implementations produce compatible network flows, they differ in several low-level operational details:</p>

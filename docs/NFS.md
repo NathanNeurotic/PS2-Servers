@@ -10,11 +10,11 @@ clients built on [unfs4](https://github.com/sahlberg/unfs4) by Ronnie Sahlberg:
 - Launchstation's `nfs:` file-manager driver (Launchstation pull request 366).
 
 All three were merged on 2026-11-12. RiptOPL and Launchstation have them in
-their rolling builds. No Neutrino release or development build has its NFS mode
-yet: upstream's latest development build is still v1.8.0-61-g7be8de2 of 2026-08-31 (checked 2026-11-13), so
-RiptOPL runs an NFS game set to Neutrino on its OPL core instead. POPSTARTER
-(`.VCD`) games cannot launch over NFS in RiptOPL; use SMB for them. This mode is
-new and has not been tested on a real PS2.
+their rolling builds. [Neutrino v1.9.0-beta](https://github.com/ps2max32/neutrino/releases/tag/v1.9.0-beta)
+includes the read-only NFS driver. The older development release tagged `latest`
+at commit `7be8de2` predates it. If the installed Neutrino lacks the driver,
+RiptOPL falls back to the OPL core. POPSTARTER (`.VCD`) games use SMB for network
+play. Neutrino's NFS path still needs physical-console testing.
 
 NFS adds nothing over SMB or UDPFS for a loader that already speaks those. It is
 here for clients that speak NFS.
