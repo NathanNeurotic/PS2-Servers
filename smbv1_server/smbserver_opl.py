@@ -1588,6 +1588,7 @@ def serve_conn(server, sock, addr):
                     activity(conn.peer, "SMB2/3 client refused", "smb2_server is not available beside this server")
                     break
                 activity(conn.peer, "SMB2/3 client", "handed to the SMB2/3 server")
+                server.smb2.session_stats = getattr(server, "session_stats", None)  # one summary for the port
                 server.smb2._serve_client(sock, addr, first=msg)
                 break
             if len(msg) >= 64 and msg[0:4] == SMB2_MAGIC:

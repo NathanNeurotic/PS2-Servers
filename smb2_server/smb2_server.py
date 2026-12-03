@@ -384,10 +384,12 @@ class Smb2Server:
 
     def _serve_client(self, sock, peer, first=None):
         # first: a message already read off this socket by another server on
-        # the same port (the SMBv1 server hands over SMB2 connections).
+        # the same port (the SMBv1 server hands over SMB2 connections). That
+        # server already counted the connection in the session summary.
         conn = Connection(self, sock, peer)
         log("connect from", peer)
-        self._session_record(conn, "connections")
+        if first is None:
+            self._session_record(conn, "connections")
         try:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             if first is not None:

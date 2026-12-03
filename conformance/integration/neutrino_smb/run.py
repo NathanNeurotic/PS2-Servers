@@ -181,8 +181,9 @@ def exercise(work, exe):
     from smb2_auth import Authenticator
     from smb2_paths import Share
     from smb2_server import Smb2Server
-    sys.path[:0] = [str(ROOT / "smbv1_server")]
+    sys.path[:0] = [str(ROOT / "smbv1_server"), str(ROOT)]
     import smbserver_opl as smbv1
+    from launcher.session_stats import SessionStats
 
     root = work / "games"
     (root / "DVD").mkdir(parents=True)
@@ -196,6 +197,10 @@ def exercise(work, exe):
             # The SMBv1 server's own port, as "Take port 445" gives it (issue 467).
             server = smbv1.SmbServer({"games": smbv1.Share("games", str(root))}, True,
                                      users=auth)
+            # The session summary covers what the SMB2/3 server serves on this port.
+            lines = []
+            server.session_stats = SessionStats("smbv1", emit=lines.append)
+            summaries.append((server.session_stats, lines))
             lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             lsock.bind(("127.0.0.1", 0))
             lsock.listen(4)
@@ -246,6 +251,7 @@ def exercise(work, exe):
         print("PASS  " + label, flush=True)
 
     smb3, smb2 = wire.CEILING_SMB3, wire.CEILING_SMB2
+    summaries = []
     users = Authenticator({"ps2": "a long PS2 password"})
     dvd = "DVD/" + game                    # as -dvd=smb:DVD/<file> passes it
 
@@ -262,6 +268,14 @@ def exercise(work, exe):
               "smbv1", None, "guest", "", "games", dvd)
     expect_ok("SMBv1 server's port, with a user: same name and password over SMB 3.0",
               "smbv1", {"ps2": "a long PS2 password"}, "ps2", "a long PS2 password", "games", dvd)
+    for stats, lines in summaries:
+        stats.stop()  # prints each console's SESSION line
+        server_stats_line = lines[-1] if lines else ""
+        fields = dict(f.split("=", 1) for f in server_stats_line.split()[2:] if "=" in f)
+        if (fields.get("connections") != "1" or fields.get("open", "0") == "0"
+                or fields.get("bytes") is None or int(fields["bytes"]) < len(payload)):
+            raise AssertionError("SMBv1 port session summary missed the SMB2/3 traffic: " + repr(lines))
+    print("PASS  SMBv1 port session summary counts the handed-over SMB 3.0 session once", flush=True)
     expect_refused("wrong password is refused", "LOGIN_FAILED",
                    smb3, users, "ps2", "wrong", "games", dvd)
     expect_refused("SMBv2 mode refuses it: usmb2 offers only SMB 3.0", "LOGIN_FAILED",
