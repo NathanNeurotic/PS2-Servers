@@ -1583,6 +1583,13 @@ def serve_conn(server, sock, addr):
                 break
             if msg == b"":
                 continue  # keep-alive
+            if len(msg) >= 64 and msg[0:4] == SMB2_MAGIC and server.smb_version == 1:
+                if server.smb2 is None:
+                    activity(conn.peer, "SMB2/3 client refused", "smb2_server is not available beside this server")
+                    break
+                activity(conn.peer, "SMB2/3 client", "handed to the SMB2/3 server")
+                server.smb2._serve_client(sock, addr, first=msg)
+                break
             if len(msg) >= 64 and msg[0:4] == SMB2_MAGIC:
                 r2 = Smb2Req(msg)
                 conn.smb2_requests += 1
@@ -1679,6 +1686,28 @@ class SmbServer:
         # are tested against, so configuring credentials must be the thing that
         # changes it -- never the default.
         self.users = {u.casefold(): p for u, p in (users or {}).items()}
+        # SMB2/3 clients on this port (Neutrino's usmb2 offers SMB 3.0 only)
+        # are served by the real SMB2/3 server over the same shares and users.
+        self.smb2 = _smb2_server_for(shares, read_only, self.users) if self.smb_version == 1 else None
+
+
+def _smb2_server_for(shares, read_only, users):
+    """The SMB2/3 server for SMB2 connections that reach the SMBv1 port, or None
+    where smb2_server is not beside this script (a stand-alone build): those
+    connections are then closed, never answered with an empty share."""
+    here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "smb2_server")
+    if os.path.isdir(here) and here not in sys.path:
+        sys.path.append(here)
+    try:
+        import smb2_wire
+        from smb2_auth import Authenticator
+        from smb2_paths import Share as Smb2Share
+        from smb2_server import Smb2Server
+    except ImportError:
+        return None
+    auth = Authenticator(users) if users else Authenticator.open()
+    return Smb2Server({name: Smb2Share(name, sh.root, read_only=read_only) for name, sh in shares.items()},
+                      auth, ceiling=smb2_wire.CEILING_SMB3, read_only=read_only)
 
 
 # The kernel side of Windows file sharing, in the order it has to be paused:

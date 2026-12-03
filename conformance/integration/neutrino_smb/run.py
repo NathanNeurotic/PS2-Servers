@@ -22,6 +22,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -180,6 +181,8 @@ def exercise(work, exe):
     from smb2_auth import Authenticator
     from smb2_paths import Share
     from smb2_server import Smb2Server
+    sys.path[:0] = [str(ROOT / "smbv1_server")]
+    import smbserver_opl as smbv1
 
     root = work / "games"
     (root / "DVD").mkdir(parents=True)
@@ -189,11 +192,31 @@ def exercise(work, exe):
     (root / "DVD" / game).write_bytes(payload)
 
     def run(ceiling, auth, user, password, share, path):
-        server = Smb2Server({"games": Share("games", str(root))}, auth,
-                            ceiling=ceiling, read_only=True)
-        port = server.listen("127.0.0.1", 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+        if ceiling == "smbv1":
+            # The SMBv1 server's own port, as "Take port 445" gives it (issue 467).
+            server = smbv1.SmbServer({"games": smbv1.Share("games", str(root))}, True,
+                                     users=auth)
+            lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            lsock.bind(("127.0.0.1", 0))
+            lsock.listen(4)
+            port = lsock.getsockname()[1]
+
+            def serve():
+                try:
+                    client, peer = lsock.accept()
+                except OSError:
+                    return
+                smbv1.serve_conn(server, client, peer)
+
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.start()
+            server.stop = lsock.close
+        else:
+            server = Smb2Server({"games": Share("games", str(root))}, auth,
+                                ceiling=ceiling, read_only=True)
+            port = server.listen("127.0.0.1", 0)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
         out = work / "out.bin"
         if out.exists():
             out.unlink()
@@ -235,6 +258,10 @@ def exercise(work, exe):
     long_user = "u" * 31                   # smb_args() keeps at most 31
     expect_ok("31-character user name fits the client's 512-byte buffer",
               smb3, Authenticator({long_user: "pw"}), long_user, "pw", "games", dvd)
+    expect_ok("SMBv1 server's port, guest share: hands SMB 3.0 to the SMB2/3 server",
+              "smbv1", None, "guest", "", "games", dvd)
+    expect_ok("SMBv1 server's port, with a user: same name and password over SMB 3.0",
+              "smbv1", {"ps2": "a long PS2 password"}, "ps2", "a long PS2 password", "games", dvd)
     expect_refused("wrong password is refused", "LOGIN_FAILED",
                    smb3, users, "ps2", "wrong", "games", dvd)
     expect_refused("SMBv2 mode refuses it: usmb2 offers only SMB 3.0", "LOGIN_FAILED",
