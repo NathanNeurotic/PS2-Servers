@@ -5,6 +5,11 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- SMBv1 server: Neutrino can now load games from it (#364, Launchstation issue 467). Neutrino only speaks SMB 3.0, so the SMBv1 server used to answer it with an unfinished reply and the game went to a black screen. It now hands those clients to the SMBv3 server on the same port, with the same shares, read-only setting and users (or guest). Neutrino still needs port 445. Tested against the real Neutrino SMB client code on Linux; not yet run with a PS2 or on a real Windows, macOS or Android host.
+- Docs: SMB and NFS pages explain what Neutrino needs: SMB 3.0 on port 445, and the cases where RiptOPL starts its own core instead (#363).
+
+### Earlier, in v1.0.1
+
 - Windows 64-bit portable folder: `PS2Servers-windows-x64-portable.zip` is part of the release again (#361). v1.0.0 shipped without it because a packaging check that waits for the RetroAchievements engine failed on a leftover reply, so that zip was skipped. Until now, Check for updates on the 64-bit portable folder found no download; it finds one in this release. The rest of the release is unchanged. Tested on Linux only; not yet run from a packaged Windows build.
 
 ### Earlier, in v1.0.0
