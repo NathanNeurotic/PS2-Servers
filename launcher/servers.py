@@ -666,7 +666,9 @@ UDPBD = ServerDef(
     module_dir=_repo("udpbd_server"),
     fields=[
         Field("image_file", "Disk image", "file",
-              help="Choose an image file, or clear this field and select a raw drive below."),
+              help="An exFAT disk image (.img) with DVD/ and CD/ folders on it, not a game .iso. "
+                   "To share the folder your games are in, use Virtual exFAT folder instead. "
+                   "Clear this field to use a raw drive or virtual folder."),
         Field("raw_device", "Raw drive", "device",
               help="Shares all sectors. Read-only by default. Clear image and virtual-folder fields before selecting this mode."),
         Field("virtual_folder", "Virtual exFAT folder", "folder",

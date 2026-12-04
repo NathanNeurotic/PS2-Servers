@@ -80,7 +80,7 @@ If your goal is to browse and launch <b>many games</b> from a folder such as <co
 <ul>
   <li>A PS2 with working Ethernet and a compatible <b>UDPBD block-device driver</b> in the exact loader/build you are using. UDPFS support by itself is <b>not</b> UDPBD support.</li>
   <li>The PS2 and server PC on a network where UDP broadcast and replies can pass. Put them on the same broadcast LAN for a first test; routed networks may drop discovery.</li>
-  <li>One valid raw disk image, such as <code>D:\PS2Images\game.iso</code> or <code>/srv/images/disk.img</code>, <b>whose internal format your client expects</b>. An optical ISO, filesystem image, and partitioned hard-drive image are not interchangeable merely because UDPBD can expose their sectors.</li>
+  <li>One exFAT disk with <code>DVD/</code> and <code>CD/</code> folders on it: a disk image such as <code>D:\PS2Images\disk.img</code>, a raw drive, or a <b>Virtual exFAT folder</b> made from the folder that holds <code>DVD/</code> and <code>CD/</code>. A game <code>.iso</code> is not a disk: served on its own, the PS2 lists no games, so the server refuses it.</li>
   <li>Firewall permission for <b>UDP 48573</b>. Do not forward this unauthenticated service to the internet.</li>
 </ul>
 
@@ -103,7 +103,7 @@ If your goal is to browse and launch <b>many games</b> from a folder such as <co
 <ol>
 <li>Download and open <a href="releases.html">PS2 Servers Desktop</a>.</li>
 <li>Check the <b>LAN IP</b> selector. Choose the PC's interface connected to the PS2.</li>
-<li>On the <b>UDPBD</b> card, select <b>Disk image</b> &rarr; <b>Browse</b> and choose one <code>.iso</code> or <code>.img</code> <b>file</b>, not <code>DVD/</code>, <code>CD/</code> or their parent.</li>
+<li>On the <b>UDPBD</b> card, either select <b>Virtual exFAT folder</b> and choose the folder that holds <code>DVD/</code> and <code>CD/</code> (easiest), or select <b>Disk image</b> &rarr; <b>Browse</b> and choose an exFAT disk image (<code>.img</code>). Not a game <code>.iso</code>.</li>
 <li>Enable <b>Read-only</b> under advanced settings for an initial test, then click <b>Start</b>.</li>
 <li>Open <b>Terminal</b> and confirm it reports the selected image and listening port <b>48573</b>.</li>
 </ol>
