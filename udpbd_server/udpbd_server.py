@@ -84,16 +84,17 @@ def _game_image_kind(f):
     A game .iso/.cso/.zso/.chd has no exFAT on it, so the PS2 mounts nothing and lists no games.
     """
     f.seek(0)
-    head = f.read(8)
+    boot = f.read(512)
     f.seek(0x8001)  # ISO 9660 primary volume descriptor: sector 16, after its type byte
     iso = f.read(5)
     f.seek(0)
-    if iso == b"CD001":
-        return ".iso"
-    for magic, name in ((b"CISO", ".cso"), (b"ZISO", ".zso"), (b"MComprHD", ".chd")):
-        if head.startswith(magic):
+    for magic, name in ((b"CISO", ".cso"), (b"ZISO", ".zso"), (b"ZSO\x00", ".zso"), (b"MComprHD", ".chd")):
+        if boot.startswith(magic):
             return name
-    return None
+    # A disk (MBR/GPT boot signature) or a bare exFAT volume is served whatever its later bytes hold.
+    if boot[3:11] == b"EXFAT   " or boot[510:512] == b"\x55\xaa":
+        return None
+    return ".iso" if iso == b"CD001" else None
 
 
 class BlockDevice:
