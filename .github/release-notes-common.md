@@ -5,6 +5,11 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- UDPBD server: a game image (`.iso`, `.cso`, `.zso` or `.chd`) picked as the UDPBD disk is now refused at start, with a message pointing to **Virtual exFAT folder** (#366, Launchstation issue 467). UDPBD serves a whole exFAT disk with `DVD/` and `CD/` on it; served on its own, a game `.iso` gave the PS2 an empty list with no hint why. exFAT disk images, raw drives and virtual folders are served as before. Tested on Linux; not yet run with a PS2 or from a packaged Windows build.
+- Docs: the UDPBD page and the Disk image help no longer say to pick an `.iso`. They say the image must be an exFAT disk with `DVD/` and `CD/` on it, and point to Virtual exFAT folder for a games folder (#366).
+
+### Earlier, in v1.0.2
+
 - SMBv1 server: Neutrino can now load games from it (#364, Launchstation issue 467). Neutrino only speaks SMB 3.0, so the SMBv1 server used to answer it with an unfinished reply and the game went to a black screen. It now hands those clients to the SMBv3 server on the same port, with the same shares, read-only setting and users (or guest). Neutrino still needs port 445. Tested against the real Neutrino SMB client code on Linux; not yet run with a PS2 or on a real Windows, macOS or Android host.
 - Docs: SMB and NFS pages explain what Neutrino needs: SMB 3.0 on port 445, and the cases where RiptOPL starts its own core instead (#363).
 
