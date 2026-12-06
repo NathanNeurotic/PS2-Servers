@@ -585,6 +585,8 @@ PS2 Servers builds on the following projects and contributions:
   **CSO**, and **ZSO** — the compressed‑image formats UDPFS decompresses on the fly.
 - **v_txl** (Discord) — for dedicated testing and hardware validation of Modulo UDPFS mode and direct ethernet link connectivity.
 
+- **[Windows10User2](https://github.com/Windows10User2)** — for detailed real-PS2 network testing and feedback across SMB, UDPBD, UDPFS and compressed game images, including follow-up validation ([Launchstation #467](https://github.com/NathanNeurotic/Launchstation/issues/467)).
+
 ### What's original here
 
 The **GUI launcher**, the **SMBv1** server, the **NFS 4.0** server and the
