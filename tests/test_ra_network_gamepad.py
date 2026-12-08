@@ -75,7 +75,7 @@ class NetworkGamepadWireTests(unittest.TestCase):
             command = ["cc", "-std=gnu99", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
             for path in (CLIENT, RC / "include", RC / "src", CLIENT.parent.parent / "protocol"):
                 command.extend(["-I", str(path)])
-            subprocess.run(command + [str(source), "-o", str(binary)], check=True, capture_output=True)
+            subprocess.run(command + [str(source), str(CLIENT / "patches.c"), str(CLIENT / "patch_data.c"), "-o", str(binary)], check=True, capture_output=True)
             result = subprocess.run([str(binary)], check=True, timeout=10, capture_output=True, text=True)
             self.assertEqual(result.stdout.strip(), "ok")
 

@@ -47,7 +47,7 @@ and version. Used to confirm the link.
 
 ## Identify a game
 
-    console -> PC   RAQ1 <hash> <serial> <console-ip> <port>
+    console -> PC   RAQ1 <hash> <serial> <console-ip> <port> [<checksum> [<kinds>]]
     PC -> console   RAA1 OK <bytes> <chunks> [<achievements> <title>]
                     RAA1 WAIT
                     RAA1 NO
@@ -129,6 +129,48 @@ The snapshot header names the game by serial only, and a serial does
 not say which image it is. With this message a client that has never
 seen the game, on another PC for example, loads the right set without
 a new check from the menu.
+
+## Memory patches
+
+After the hash the file may carry one more tail: a
+`struct ra_patch_file` with the magic `RAX1` and a word that holds the
+count of entries in its low 16 bits and a bit per kind of patch in its
+high 16, then that many `struct ra_patch`, two words each. They are
+writes the agent repeats into the game's memory every frame.
+
+The client keeps the patches, grouped into kinds numbered 0 to 15
+(widescreen, frame rate and the like). The agent asks which kinds
+exist for an executable and names the ones it wants in `RAQ1`:
+
+    console -> PC   RAW1 <serial> <checksum> <console-ip> <port>
+    PC -> console   RAW1 OK <n>
+                    <kind> <entries> <name>        (n lines)
+
+The lines are separated by `\n`; `name` runs to the end of its line
+and is what the agent shows the user. When the client attaches
+patches, the title in `RAA1 OK` ends in ` [patch]`. The kinds a stored
+list carries are the agent's record of the user's choice: the
+reference agent sends them again with every `RAQ1` for that game.
+
+    w     = operation << 28 | flags | address      (address: low 25 bits)
+    value = what to write, or the condition
+
+| operation | meaning |
+|---|---|
+| 0, 1, 2 | write the low 8, 16 or all 32 bits of `value`, if memory holds something else |
+| 3 | compare; when the comparison fails, skip the next entries that carry the `EXT` flag |
+
+Flags: `ONCE` (`0x08000000`), write on the first pass only; `EXT`
+(`0x04000000`), a failed condition can skip this entry. A condition's
+`value` is the count of entries to skip (top byte, 0 means 1), the
+comparison (bits 20-23: equal, not equal, less, greater, no common
+bits, common bits), the width (bit 16: 0 for 16 bits, 1 for 8) and the
+16 bits to compare with.
+
+An agent that does not know the magic stops at the hash. The reference
+PS2 agent takes a list only when every write lands between `0x100000`
+and the end of RAM, and reports in each telemetry header, field `w`,
+zero for no list or the number of writes made plus one.
 
 ## Unlock notice
 

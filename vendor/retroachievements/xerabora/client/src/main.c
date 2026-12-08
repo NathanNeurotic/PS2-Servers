@@ -28,6 +28,7 @@
 #define PAGE_GONE_GRACE 15
 #include "http.h"
 #include "log.h"
+#include "patches.h"
 #include "platform.h"
 #include "protocol.h"
 #include "ra.h"
@@ -873,6 +874,7 @@ int main(int argc, char **argv)
         }
         webui_set_lan(0);
         follow_set_enabled(config_load_follow());
+        patches_load();
         only = webui_start(XERABORA_UI_PORT);
         if (only == SOCK_INVALID)
             return 1;
@@ -935,6 +937,7 @@ int main(int argc, char **argv)
        used to end the program here, which looked like a program that does
        not open. */
     follow_set_enabled(config_load_follow());
+    patches_load();
     if (ui_wanted) {
         webui_set_lan(0);
         ui = webui_start(ui_port);

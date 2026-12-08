@@ -176,4 +176,63 @@ struct ra_node
     (((unsigned int)(width) << 21) | ((unsigned int)(shift) << 16) | ((unsigned int)(size) << 13) | \
      ((unsigned int)(from_node) << 12) | ((parent)&0x0FFF))
 
+/* ---- Memory patches ------------------------------------------------------
+
+   An optional tail after the hash: struct ra_patch_file, then
+   struct ra_patch patches[count]. The console writes them into the
+   game's memory every frame. */
+
+/* A write stores the value when memory holds something else. A
+   condition compares 8 or 16 bits; when it fails, the next entries
+   that carry RA_PATCH_EXT are skipped. */
+
+#define RA_PATCH_MAGIC 0x31584152 /* "RAX1" in little-endian */
+
+/* Entry ceiling: 8 KB in the loader and in module storage. */
+#define RA_PATCH_MAX 1024
+
+/* Kinds of patch are numbered 0..15; the client names them. */
+#define RA_PATCH_KINDS_MAX 16
+
+struct ra_patch_file
+{
+    unsigned int magic; /* RA_PATCH_MAGIC */
+    unsigned int count; /* low 16 bits: entries that follow; high 16: a bit per kind they came from */
+};
+
+#define RA_PATCH_FILE_COUNT(c) ((c) & 0xFFFF)
+#define RA_PATCH_FILE_KINDS(c) ((c) >> 16)
+
+struct ra_patch
+{
+    unsigned int w;     /* operation, flags, address */
+    unsigned int value; /* what to write, or the condition */
+};
+
+#define RA_PATCH_W8   0 /* write the low 8 bits of value */
+#define RA_PATCH_W16  1 /* write the low 16 bits */
+#define RA_PATCH_W32  2 /* write all of value */
+#define RA_PATCH_COND 3 /* compare; see RA_PATCH_COND_* */
+
+#define RA_PATCH_ONCE 0x08000000 /* write on the first pass only */
+#define RA_PATCH_EXT  0x04000000 /* a condition can skip this entry */
+
+#define RA_PATCH_OP(w)                 ((w) >> 28)
+#define RA_PATCH_ADDR(w)               ((w) & 0x01FFFFFF)
+#define RA_PATCH_PACK(op, flags, addr) (((unsigned int)(op) << 28) | (flags) | ((addr) & 0x01FFFFFF))
+
+/* A condition's value: entries to skip when it fails (0 means 1), the
+   comparison, the width and the 16 bits to compare with. */
+#define RA_PATCH_COND_SKIP(v) ((v) >> 24)
+#define RA_PATCH_COND_KIND(v) (((v) >> 20) & 15)
+#define RA_PATCH_COND_8BIT(v) (((v) >> 16) & 1)
+#define RA_PATCH_COND_VAL(v)  ((v) & 0xFFFF)
+
+#define RA_PATCH_EQ   0 /* holds when memory == value */
+#define RA_PATCH_NE   1
+#define RA_PATCH_LT   2
+#define RA_PATCH_GT   3
+#define RA_PATCH_NAND 4 /* holds when (memory & value) == 0 */
+#define RA_PATCH_AND  5
+
 #endif /* __RA_WATCH_H__ */

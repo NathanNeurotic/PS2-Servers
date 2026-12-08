@@ -40,6 +40,7 @@ file(GLOB RA_RHASH ${RC}/src/rhash/*.c)
 add_executable(ps2ra
     http_relay.c
     ${XC}/diag.c ${XC}/main.c ${XC}/badge_data.c ${XC}/config.c ${XC}/console.c
+    ${XC}/patch_data.c ${XC}/patches.c
     ${XC}/discord.c ${XC}/follow.c ${XC}/log.c ${XC}/platform.c ${XC}/ra.c
     ${XC}/raweb.c ${XC}/snapshot.c ${XC}/sound.c ${XC}/sounds_data.c
     ${XC}/ui_page.c ${XC}/watchlist.c ${XC}/webui.c

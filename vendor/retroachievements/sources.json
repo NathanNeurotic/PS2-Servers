@@ -56,5 +56,21 @@
       "protocol/PROTOCOL.md"
     ],
     "adaptations": "2.3.0 network gamepad: RAM1 learns the console from the loader menu, RAJ1 pad states, POST /pad and the PAD tab; POST /pad stays loopback-only and --bind is not taken because the account page listens on loopback only"
+  },
+  "xerabora-2.4-client": {
+    "repository": "https://github.com/hacan359/xerabora",
+    "commit": "65b677abc669c24a2d04059ea951a9637b18b90f",
+    "paths": [
+      "client/src/patches.c",
+      "client/src/patches.h",
+      "client/src/patch_data.c",
+      "client/src/patch_data.h",
+      "client/src/console.c",
+      "client/src/main.c",
+      "client/Makefile",
+      "protocol/ra_watch.h",
+      "protocol/PROTOCOL.md"
+    ],
+    "adaptations": "2.4.0 game patches: built-in PCSX2 patch list (patch_data.c, unchanged), RAW1 kinds per executable, RAQ1 checksum and kinds, RAX1 tail rebuilt behind the watch list on every RAQ1 and the [patch] title mark; replies go to the named address only (send_reply), as for every other message here"
   }
 }
