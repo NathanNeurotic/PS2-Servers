@@ -527,9 +527,18 @@ int console_serve(sock_t sock, const char *pkt, size_t len,
 
         kinds = patches_kinds_for(serial, crc, entries);
         n = snprintf(reply, sizeof(reply), "RAW1 OK %d", kinds);
-        for (k = 0; k < PATCH_KINDS; k++)
-            if (entries[k] > 0)
-                n += snprintf(reply + n, sizeof(reply) - (size_t)n, "\n%d %d %s", k, entries[k], patches_kind_name(k));
+        for (k = 0; k < PATCH_KINDS && n > 0 && (size_t)n < sizeof(reply); k++) {
+            int m;
+
+            if (entries[k] <= 0)
+                continue;
+            m = snprintf(reply + n, sizeof(reply) - (size_t)n, "\n%d %d %s", k, entries[k], patches_kind_name(k));
+            if (m < 0 || (size_t)m >= sizeof(reply) - (size_t)n)
+                break; /* a line that does not fit is left out whole */
+            n += m;
+        }
+        if (n < 0 || (size_t)n >= sizeof(reply))
+            n = (int)strlen(reply);
         log_info("console asked for the patches of %s (checksum %08X): %d kinds", serial, crc, kinds);
         send_reply(sock, reply, (size_t)n, sizeof(reply), &to);
         return 1;

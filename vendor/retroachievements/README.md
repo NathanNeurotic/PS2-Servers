@@ -41,7 +41,9 @@ that lists which kinds of patch (widescreen, 60 FPS and the like) exist for
 an executable, the checksum and kinds that `RAQ1` now carries, and the
 `RAX1` tail rebuilt behind the watch list on every `RAQ1`. A console that
 names no kinds gets the list alone, as before. Replies go to the address the
-console named only, as for every other message in this engine.
+console named only, as for every other message in this engine. The `RAW1` reply is
+built with a bound check on every line (upstream adds the `snprintf` results
+unchecked).
 
 Local xeRAbora changes:
 
