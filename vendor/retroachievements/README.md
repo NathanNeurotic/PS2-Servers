@@ -34,6 +34,15 @@ and there is no `--bind`: the account page here listens on loopback only, so a
 phone on the page is not a controller. The controller drawing is CC BY 3.0
 (Tokyoship, via xeRAbora); see `xerabora/client/ui/vendor/LICENSE.pad-art`.
 
+The xeRAbora 2.4.0 game patches are adapted from the `xerabora-2.4-client`
+revision: the built-in patch list (`patch_data.c`, compiled from PCSX2's
+patch database by upstream and vendored unchanged), the `RAW1` question
+that lists which kinds of patch (widescreen, 60 FPS and the like) exist for
+an executable, the checksum and kinds that `RAQ1` now carries, and the
+`RAX1` tail rebuilt behind the watch list on every `RAQ1`. A console that
+names no kinds gets the list alone, as before. Replies go to the address the
+console named only, as for every other message in this engine.
+
 Local xeRAbora changes:
 
 - Selectable RANL/RAN2 watch serialization with the v2 indexed/constant-base
