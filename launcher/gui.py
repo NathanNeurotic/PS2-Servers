@@ -1679,7 +1679,13 @@ class LauncherApp:
     def check_for_updates(self, automatic=False):
         """Find the latest stable release; automatic checks only announce an
         available update, while manual checks also report errors and no change."""
-        if self._shutting_down or getattr(self, "_update_busy", False):
+        if self._shutting_down:
+            return
+        if getattr(self, "_update_busy", False):
+            if not automatic:
+                messagebox.showinfo("Check for updates",
+                                    "An update check or installation is already in progress.",
+                                    parent=self.root)
             return
         install = self_update.detect_install()
         if install is None:

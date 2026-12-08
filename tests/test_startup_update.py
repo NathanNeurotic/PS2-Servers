@@ -81,6 +81,27 @@ class StartupUpdateTests(unittest.TestCase):
         self.app._download_update.assert_not_called()
         self.assertFalse(self.app._update_busy)
 
+    def test_overlapping_manual_check_reports_busy_without_another_fetch(self):
+        self.newer.return_value = False
+        self.app._check_updates_on_startup()
+        self.app.check_for_updates()
+        self.info.assert_called_once_with(
+            "Check for updates",
+            "An update check or installation is already in progress.",
+            parent=self.app.root)
+        self.app.check_for_updates(automatic=True)
+        self.fetch.assert_called_once()
+        self.finish()
+        self.info.assert_called_once()
+        self.assertFalse(self.app._update_busy)
+
+    def test_busy_check_during_shutdown_stays_quiet(self):
+        self.app._update_busy = True
+        self.app._shutting_down = True
+        self.app.check_for_updates()
+        self.info.assert_not_called()
+        self.fetch.assert_not_called()
+
     def test_existing_shutdown_confirmation_is_preserved(self):
         self.ask.return_value = True
         self.app._confirm_app_shutdown.return_value = False
