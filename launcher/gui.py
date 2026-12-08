@@ -1005,6 +1005,7 @@ class LauncherApp:
             value=self._saved_bool("ignore_firewall_prompt", "--ignore-firewall-prompt" in sys.argv))
         self.autostart_var = tk.BooleanVar(
             value=self._saved_bool("autostart_last_config", "--autostart" in sys.argv))
+        self.startup_update_var = tk.BooleanVar(value=self._saved_bool("check_updates_on_startup", True))
         self.discord_enabled_var = tk.BooleanVar(value=self._saved_bool("discord_rich_presence", False))
         self.discord_app_id_var = tk.StringVar(value=self.saved.get("discord_application_id") or DEFAULT_APPLICATION_ID)
         self.discord_uptime_var = tk.BooleanVar(value=self._saved_bool("discord_show_uptime", False))
@@ -1081,6 +1082,10 @@ class LauncherApp:
 
         if self.autostart_var.get() or "--autostart" in sys.argv:
             self.root.after(750, self._autostart_servers)
+
+        # Let the window and normal startup work initialize first. Checking is
+        # asynchronous and never installs an update without confirmation.
+        self.root.after(2000, self._check_updates_on_startup)
 
     def _configure_window(self):
         screen_width = max(640, self.root.winfo_screenwidth())
@@ -1548,6 +1553,15 @@ class LauncherApp:
             ignore_fw_chk.grid(row=b_row, column=b_col, sticky="w", padx=(6 if b_col == 0 else 0, 12), pady=6)
             b_col += 1
 
+        if b_col >= 3:
+            b_row += 1
+            b_col = 0
+        ttk.Checkbutton(
+            behavior, text="Check for updates on startup", variable=self.startup_update_var,
+            command=self._save_with_feedback, style="Card.TCheckbutton").grid(
+                row=b_row, column=b_col, sticky="w", padx=(6 if b_col == 0 else 0, 12), pady=6)
+        b_col += 1
+
         # Reset goes on the Options grid's last row: no new frame, so the About
         # tab asks for no more width or height than it already did (the layout
         # tests in tests/test_gui_layout.py measure exactly that).
@@ -1657,13 +1671,20 @@ class LauncherApp:
         self._riptopl_export = RiptoplExport(self.root, values, self.current_ip())
 
     # -- self update -------------------------------------------------------- #
-    def check_for_updates(self):
-        """About > Check for updates: find, download, verify and install the
-        latest stable release (see self_update for the steps)."""
-        if getattr(self, "_update_busy", False):
+    def _check_updates_on_startup(self):
+        if self._shutting_down or not self.startup_update_var.get():
+            return
+        self.check_for_updates(automatic=True)
+
+    def check_for_updates(self, automatic=False):
+        """Find the latest stable release; automatic checks only announce an
+        available update, while manual checks also report errors and no change."""
+        if self._shutting_down or getattr(self, "_update_busy", False):
             return
         install = self_update.detect_install()
         if install is None:
+            if automatic:
+                return  # source checkouts and unsupported packages stay quiet
             if is_frozen():
                 text = ("This build cannot update itself on this system.\n\n"
                         "Open the releases page to download the latest version?")
@@ -1695,14 +1716,18 @@ class LauncherApp:
                 return
             if error:
                 self._update_busy = False
-                messagebox.showerror("Check for updates", error, parent=self.root)
+                if not automatic:
+                    messagebox.showerror("Check for updates", error, parent=self.root)
+                else:
+                    self._append_log("setup", "[updater] Startup check failed: {}\n".format(error))
                 return
             if not self_update.is_newer(release["tag"]):
                 self._update_busy = False
-                messagebox.showinfo(
-                    "Check for updates",
-                    "You have the latest version (v{}).".format(DISPLAY_VERSION),
-                    parent=self.root)
+                if not automatic:
+                    messagebox.showinfo(
+                        "Check for updates",
+                        "You have the latest version (v{}).".format(DISPLAY_VERSION),
+                        parent=self.root)
                 return
             if not messagebox.askyesno(
                     "Update available",
@@ -1710,7 +1735,7 @@ class LauncherApp:
                     "Download and install it now? PS2 Servers closes, updates "
                     "itself and opens again. Your settings are kept.".format(
                         release["tag"], DISPLAY_VERSION),
-                    parent=self.root):
+                    parent=self.root, default="no" if automatic else "yes"):
                 self._update_busy = False
                 return
             if not self._confirm_app_shutdown("Update PS2 Servers?"):
@@ -3877,6 +3902,7 @@ class LauncherApp:
                 "minimize_to_tray": bool(self.minimize_to_tray_var.get()),
                 "ignore_firewall_prompt": bool(self.ignore_firewall_var.get()),
                 "autostart_last_config": bool(self.autostart_var.get()),
+                "check_updates_on_startup": bool(self.startup_update_var.get()),
                 "discord_rich_presence": bool(self.discord_enabled_var.get()),
                 "discord_application_id": self.discord_app_id_var.get(),
                 "discord_show_uptime": bool(self.discord_uptime_var.get()),
