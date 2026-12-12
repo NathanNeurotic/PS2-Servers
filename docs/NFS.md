@@ -4,13 +4,11 @@ The **NFS** card shares a games folder over NFS version 4.0 for the PS2 NFS
 clients built on [unfs4](https://github.com/sahlberg/unfs4) by Ronnie Sahlberg:
 
 - RiptOPL's **NFS** protocol: its game list, the OPL core's in-game reader and
-  Ember PS1 games (RiptOPL pull requests 392 and 400; not in RiptOPLite),
+  Ember PS1 games (RiptOPL pull requests 392 and 400; not in RiptOPLite), and
 - Neutrino's NFS backing store (`-bsd=nfs`, `-dvd=nfs:DVD/game.iso`;
-  ps2max32/neutrino pull request 240), and
-- Launchstation's `nfs:` file-manager driver (Launchstation pull request 366).
+  ps2max32/neutrino pull request 240).
 
-All three were merged on 2026-11-12. RiptOPL and Launchstation have them in
-their rolling builds. [Neutrino v1.9.0-beta](https://github.com/ps2max32/neutrino/releases/tag/v1.9.0-beta)
+Both were merged on 2026-11-12. RiptOPL has them in its rolling builds. [Neutrino v1.9.0-beta](https://github.com/ps2max32/neutrino/releases/tag/v1.9.0-beta)
 includes the read-only NFS driver. The older development release tagged `latest`
 at commit `7be8de2` predates it. If the installed Neutrino lacks the driver,
 RiptOPL falls back to the OPL core. POPSTARTER (`.VCD`) games use SMB for network
@@ -37,8 +35,7 @@ itself.
 
 In RiptOPL, set **Network Connectivity** to Manual or Auto and **Protocol** to
 **NFS** under Settings → Game Sources, then enter the PC's IP and **NFS Export**
-`/` on the Network page. In Launchstation, add a share in Settings > Network >
-SMB shares with **Server type** NFS and the URL `nfs://<PC IP>:2049/`.
+`/` on the Network page.
 
 Core, from a terminal:
 
@@ -73,8 +70,7 @@ and set **Bind address** (Advanced) to the PC's address on the PS2's network.
 Neutrino's NFS mode is read-only, so its games save to a memory card. RiptOPL
 writes to the export (VMC saves, game settings, Rename and Delete) only while its
 own **NFS Writes** row is On; with it Off, RiptOPL only reads, and its games save
-to the real memory card. Launchstation writes when you copy, rename or delete in
-its file manager. Each of these writes also needs Allow writes on here.
+to the real memory card. RiptOPL's writes also need Allow writes on here.
 
 ## What is shared
 

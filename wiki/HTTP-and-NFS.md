@@ -30,7 +30,6 @@ Experimental ONC RPC + **NFSv4.0** (`COMPOUND`) server built for PS2 clients usi
 
 * **Neutrino** NFS backing store mode (`unfs4`)
 * **RiptOPL** NFS protocol
-* **Launchstation** `nfs:` driver
 
 ### Configuration
 

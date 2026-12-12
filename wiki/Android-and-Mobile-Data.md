@@ -42,7 +42,7 @@ Unprivileged apps on Android cannot bind TCP ports below `1024`.
 | Server | Protocol | Default Port | Unrooted Behavior | Rooted Option |
 | --- | --- | --- | --- | --- |
 | UDPFS | UDP | `62966` | Works unrooted | Same |
-| SMBv1 | TCP | `1025` | Set port `1025` in OPL / RiptOPL / Launchstation | Check **Redirect TCP 445 -> Port** (`iptables NAT`) |
+| SMBv1 | TCP | `1025` | Set port `1025` in OPL / RiptOPL | Check **Redirect TCP 445 -> Port** (`iptables NAT`) |
 | SMBv2 | TCP | `1445` | Set port `1445` and a password (or check **Open Share**) | Check **Redirect TCP 445 -> Port** (`iptables NAT`) |
 | SMBv3 | TCP | `1445` | Dialect `3.0.2` (`IPC$` `srvsvc`); set password or **Open Share** | Enables Neutrino `bsd-smb` default port `445` |
 | HTTP | TCP | `1100` | Explicit port `1100` (`legacy-flat` or `riptopl-path-aware`) | Same |
