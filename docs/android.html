@@ -118,10 +118,10 @@ gh attestation verify PS2Servers-android.apk -R NathanNeurotic/PS2-Servers</code
   </thead>
   <tbody>
     <tr><td><b>UDPFS</b></td><td>UDP <code>62966</code></td><td>Works directly on unrooted phones</td><td>Neutrino, NHDDL, RiptOPL</td></tr>
-    <tr><td><b>SMBv1</b></td><td>TCP <code>1025</code></td><td>TCP 445 requires root; use port 1025 in OPL or root 445 redirect</td><td>OPL, POPStarter, Launchstation</td></tr>
-    <tr><td><b>SMBv2 / SMBv3</b></td><td>TCP <code>1445</code></td><td>Set password or enable <b>Open Share</b>; custom port or root 445 redirect</td><td>Neutrino <code>usmb2</code> / <code>bsd-smb</code>, RiptOPL, Launchstation</td></tr>
+    <tr><td><b>SMBv1</b></td><td>TCP <code>1025</code></td><td>TCP 445 requires root; use port 1025 in OPL or root 445 redirect</td><td>OPL, POPStarter</td></tr>
+    <tr><td><b>SMBv2 / SMBv3</b></td><td>TCP <code>1445</code></td><td>Set password or enable <b>Open Share</b>; custom port or root 445 redirect</td><td>Neutrino <code>usmb2</code> / <code>bsd-smb</code>, RiptOPL</td></tr>
     <tr><td><b>HTTP</b></td><td>TCP <code>1100</code></td><td>Supports OPL <code>legacy-flat</code> and RiptOPL <code>riptopl-path-aware</code></td><td>OPL-HTTP, RiptOPL</td></tr>
-    <tr><td><b>NFSv4</b></td><td>TCP <code>2049</code></td><td>Export <code>/</code>; read-only unless <b>Allow writes</b> is enabled</td><td>Neutrino, RiptOPL, Launchstation (<code>unfs4</code>)</td></tr>
+    <tr><td><b>NFSv4</b></td><td>TCP <code>2049</code></td><td>Export <code>/</code>; read-only unless <b>Allow writes</b> is enabled</td><td>Neutrino, RiptOPL (<code>unfs4</code>)</td></tr>
     <tr><td><b>UDPBD</b></td><td>UDP <code>48573</code></td><td>Virtual exFAT folder mode or raw image mode; acquires MulticastLock</td><td>OPL, Neutrino UDPBD</td></tr>
   </tbody>
 </table>

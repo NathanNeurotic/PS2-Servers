@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NFS Server · PS2 Servers Docs</title>
-<meta name="description" content="Serve a PS2 games folder over NFS version 4.0 for RiptOPL, Neutrino and Launchstation: setup, Allow writes, limits and testing.">
+<meta name="description" content="Serve a PS2 games folder over NFS version 4.0 for RiptOPL and Neutrino: setup, Allow writes, limits and testing.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta property="og:site_name" content="PS2 Servers Docs">
@@ -82,7 +82,6 @@ This server has been checked only on a PC, with the real PS2 client code built f
 <tbody>
 <tr><td><a href="https://github.com/NathanNeurotic/RiptOPL"><b>RiptOPL</b></a> NFS protocol: game list, OPL core and Ember PS1 games</td><td>Merged 2026-11-12 (RiptOPL PRs #392 and #400), in RiptOPL's rolling builds (not in RiptOPLite). POPSTARTER (<code>.VCD</code>) games cannot launch over NFS; use SMB for them.</td><td>Settings &rarr; Game Sources: Network Connectivity <b>Manual</b> or <b>Auto</b>, Protocol <b>NFS</b>. Network page: the PC's IP and <b>NFS Export</b> <code>/</code>.</td></tr>
 <tr><td><a href="https://github.com/ps2max32/neutrino"><b>Neutrino</b></a> NFS mode (<code>-bsd=nfs</code>), read-only</td><td>Merged in <a href="https://github.com/ps2max32/neutrino/pull/240">ps2max32/neutrino PR #240</a> and shipped in <a href="https://github.com/ps2max32/neutrino/releases/tag/v1.9.0-beta">v1.9.0-beta</a>. RiptOPL uses its OPL core if the installed Neutrino lacks this driver. Console validation is pending.</td><td><code>srv=&lt;PC IP&gt;</code> and <code>export=/</code> in the module arguments of <code>config/bsd-nfs.toml</code>; RiptOPL writes these itself. Neutrino's default export, <code>/srv/ps2</code>, does not exist on this server.</td></tr>
-<tr><td><a href="https://github.com/NathanNeurotic/Launchstation"><b>Launchstation</b></a> <code>nfs:</code> file-manager driver</td><td>Merged 2026-11-12 (Launchstation PR #366), in Launchstation's Rolling build. It does not hand <code>nfs:</code> ISOs to Neutrino yet.</td><td>Settings &gt; Network &gt; SMB shares, <b>Server type</b> NFS, URL <code>nfs://&lt;PC IP&gt;:2049/</code>.</td></tr>
 </tbody></table>
 
 <h2 id="nfs-setup">2. Setting It Up</h2>
@@ -103,7 +102,6 @@ ps2servers serve nfs --root-dir /games --allow-writes</code></pre>
 <ul>
   <li><b>Neutrino</b>'s NFS mode is read-only, so its games save to a memory card.</li>
   <li><b>RiptOPL</b> writes to the export (VMC saves, game settings, Rename and Delete) only while its own <b>NFS Writes</b> row is On. With it Off, RiptOPL only reads, and its games save to the real memory card.</li>
-  <li><b>Launchstation</b> writes when you copy, rename or delete in its file manager.</li>
 </ul>
 <div class="callout amber"><div class="h">NFS Has No Password</div>
 With writes on, any device that can reach this PC on TCP 2049 has the same rights as the PS2. Turn it on only on a network you trust, and set <b>Bind address</b> (Advanced) to the PC's address on the PS2's network.

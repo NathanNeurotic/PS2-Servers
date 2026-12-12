@@ -113,11 +113,10 @@ builds the pinned usmb2 and merged Neutrino SMB sources on the host and reads a
 game through them; it runs in CI. That is a host check of the protocol, not a
 test on a PS2.
 
-## RiptOPL and Launchstation (SMB2)
+## RiptOPL (SMB2)
 
-[RiptOPL](https://github.com/NathanNeurotic/RiptOPL)'s SMB2/3 mode and
-[Launchstation](https://github.com/NathanNeurotic/Launchstation)'s `smb:` device
-browse with the same `smb2man.irx`, built on
+[RiptOPL](https://github.com/NathanNeurotic/RiptOPL)'s SMB2/3 mode browses with
+`smb2man.irx`, built on
 [usmb2](https://github.com/sahlberg/usmb2) by Ronnie Sahlberg
 ([@sahlberg](https://github.com/sahlberg)) at commit 7171d08 with RiptOPL's patch.
 It replaced a driver built on his [libsmb2](https://github.com/sahlberg/libsmb2).
@@ -125,26 +124,25 @@ It offers SMB 2.0.2 and 2.1 first, and 3.0 and 3.0.2 only when a server refuses
 those, and it has no share list. RiptOPL loads games with its own in-game SMB2
 reader, which offers the dialects in the same order.
 
-| Setting | RiptOPL | Launchstation |
-|---|---|---|
-| Card | **SMBv2** or **SMBv3**; either negotiates 2.1. | **SMBv2** or **SMBv3**; either negotiates 2.1. |
-| Port | Network settings, **SMB Server** section, with **SMB Version** set to SMB2/3: **Port** = the card's port (1445 by default; RiptOPL's own default is 445). | In the `URL`: `smb://<PC address>:1445/games`, or Windows-style `\\<PC address>:1445\games`. Without a port it uses 445. Use the PC's IPv4 address, not a name. |
-| Share | The card's share (`games`), typed in: SMB2/3 has no share list. | The share in the `URL`. |
-| Login | The card's username and password. With a **No password** card, any user (a blank one logs on as `Guest`). | The share's user name and password in Settings > Network > SMB shares, saved in `LAUNCHSTATION.CNF` (31 characters at most). |
+| Setting | RiptOPL |
+|---|---|
+| Card | **SMBv2** or **SMBv3**; either negotiates 2.1. |
+| Port | Network settings, **SMB Server** section, with **SMB Version** set to SMB2/3: **Port** = the card's port (1445 by default; RiptOPL's own default is 445). Use the PC's IPv4 address, not a name. |
+| Share | The card's share (`games`), typed in: SMB2/3 has no share list. |
+| Login | The card's username and password. With a **No password** card, any user (a blank one logs on as `Guest`). |
 
-The server also gives libsmb2, which both drivers were built on until November
+The server also gives libsmb2, which RiptOPL's driver was built on until November
 2026, what it asks for: FileIdFullDirectoryInformation
 listings, the attribute-tag query sent with every stat, related
 CREATE + QUERY_INFO + CLOSE compounds (with enough credits for libsmb2 to send
 them), and the share list over `IPC$` (`\PIPE\srvsvc`, NetrShareEnum levels 0-2).
 Before these were added, listing, stat, truncate and the share picker all failed.
 
-`conformance/integration/libsmb2/run.py` builds the two libsmb2 versions those
-drivers used (RiptOPL's vendored c6e4997 and Launchstation's d61b781) on the host
+`conformance/integration/libsmb2/run.py` builds two older libsmb2 versions
+(RiptOPL's vendored c6e4997, and d61b781 from libsmb2's wLaunchELF branch) on the host
 and lists, stats, reads byte for byte, writes, truncates and enumerates shares
 against both cards; it runs in CI. It does not build today's usmb2-based
-`smb2man.irx`: RiptOPL's `tests/smb2-live` and Launchstation's
-`tests/smb2man_live` check that driver on the host against Samba. RiptOPL's
+`smb2man.irx`: RiptOPL's `tests/smb2-live` checks that driver on the host against Samba. RiptOPL's
 in-game reader was checked with its `tests/smb2-live` harness against both
 cards. All of these are host checks of the protocol, not tests on a PS2.
 

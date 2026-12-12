@@ -102,17 +102,17 @@ servers print; see [HTTP: Session summary](HTTP.md#session-summary-opt-in).
 | Server | Protocol | Default Port | PS2 Client Targets |
 | --- | --- | --- | --- |
 | UDPFS | UDP | `62966` (`0xF5F6`) | NHDDL, Neutrino, RiptOPL (`Auto` / `Standard` / `Modulo`) |
-| SMBv1 | TCP | `1025` | OPL, POPStarter, Launchstation (`share`: `games`, `user`: `guest`) |
-| SMBv2 | TCP | `1445` | RiptOPL, Launchstation (dialect `2.0.2`–`2.1`) |
+| SMBv1 | TCP | `1025` | OPL, POPStarter (`share`: `games`, `user`: `guest`) |
+| SMBv2 | TCP | `1445` | RiptOPL (dialect `2.0.2`–`2.1`) |
 | SMBv3 | TCP | `1445` | Neutrino SMB (`usmb2`) and Windows 11 clients, both of which need TCP 445 (dialect `3.0.2`, `IPC$` `srvsvc`) |
 | HTTP | TCP | `1100` | OPL-HTTP (`legacy-flat`) and RiptOPL (`riptopl-path-aware`) |
-| NFSv4 | TCP | `2049` | `unfs4` (Neutrino, RiptOPL, Launchstation `nfs:`) |
+| NFSv4 | TCP | `2049` | `unfs4` (Neutrino, RiptOPL) |
 | UDPBD | UDP | `48573` (`0xBDBD`) | OPL and Neutrino UDPBD (`Virtual exFAT` or raw `.iso`/`.img`) |
 
 Android prevents unprivileged apps from binding TCP port `445`.
 
 - **Unrooted devices:** keep `SMBv1` on `1025` and `SMBv2`/`SMBv3` on `1445` and
-  set that custom port in OPL/RiptOPL/Launchstation, or use `UDPFS` (`62966`),
+  set that custom port in OPL/RiptOPL, or use `UDPFS` (`62966`),
   `HTTP` (`1100`), `NFSv4` (`2049`), or `UDPBD` (`48573`).
 - **Rooted devices:** open **Settings** on an SMB card and check **Redirect TCP
   445 -> Port (requires root)**. Starting the server installs an `iptables` NAT

@@ -1,6 +1,6 @@
 # PS2-Servers Wiki
 
-PS2 Servers hosts local network game and file servers for PlayStation 2 homebrew, including **Open PS2 Loader (OPL)**, **RiptOPL**, **Neutrino**, **NHDDL**, **Launchstation**, and **POPStarter**.
+PS2 Servers hosts local network game and file servers for PlayStation 2 homebrew, including **Open PS2 Loader (OPL)**, **RiptOPL**, **Neutrino**, **NHDDL**, and **POPStarter**.
 
 Choose a protocol your PS2 loader supports. Running a server mode here does not add that protocol to a console client.
 
@@ -18,10 +18,10 @@ See [[Editions]] for a full feature comparison.
 | Protocol | Transport & Port | Share Source | Primary PS2 Clients | Guide |
 | --- | --- | --- | --- | --- |
 | UDPFS | UDP `62966` (`0xF5F6`) + data port | Folder (`DVD/`, `CD/`) or block image | NHDDL, Neutrino, RiptOPL | [[UDPFS]] |
-| SMBv1 | TCP `1025` (Desktop/Android) / `1111` (Core/Edge) | Games folder (share `games`) | OPL, RiptOPL, Launchstation, POPStarter | [[SMB]] |
-| SMBv2 / SMBv3 | TCP `1445` (or root `445` redirect) | Games folder (share `games`) | Neutrino (`usmb2`, `bsd-smb`), RiptOPL, Launchstation | [[SMB]] |
+| SMBv1 | TCP `1025` (Desktop/Android) / `1111` (Core/Edge) | Games folder (share `games`) | OPL, RiptOPL, POPStarter | [[SMB]] |
+| SMBv2 / SMBv3 | TCP `1445` (or root `445` redirect) | Games folder (share `games`) | Neutrino (`usmb2`, `bsd-smb`), RiptOPL | [[SMB]] |
 | HTTP | TCP `1100` | Games folder (`legacy-flat` / `riptopl-path-aware`) | OPL-HTTP, RiptOPL | [HTTP & NFSv4](HTTP-and-NFS) |
-| NFSv4 | TCP `2049` | Games folder (export `/`) | Neutrino, RiptOPL, Launchstation (`unfs4`) | [HTTP & NFSv4](HTTP-and-NFS) |
+| NFSv4 | TCP `2049` | Games folder (export `/`) | Neutrino, RiptOPL (`unfs4`) | [HTTP & NFSv4](HTTP-and-NFS) |
 | UDPBD | UDP `48573` (`0xBDBD`) | Single `.iso`/`.img`, raw drive, or Virtual exFAT folder | OPL, Neutrino | [[UDPBD]] |
 
 ## Quick Downloads Overview

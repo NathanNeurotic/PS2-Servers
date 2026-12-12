@@ -13,11 +13,11 @@ Native Kotlin Android implementation (Android 5.0 / API 21+) of the network serv
 | Server | Protocol | Default Port | Notes |
 | --- | --- | --- | --- |
 | UDPFS | UDP | `62966` (`0xF5F6`) | OPL / Neutrino UDPFS (`auto`, `standard`, `modulo`), CHD/CSO/ZSO decompression, router status (`0xF5F7`) |
-| SMBv1 | TCP | `1025` | OPL / POPStarter / Launchstation direct-TCP SMB1, RAP `NetShareEnum`, capped TRANS2 `FIND_FIRST2`/`FIND_NEXT2` |
-| SMBv2 | TCP | `1445` | RiptOPL / Launchstation SMB `2.0.2`–`2.1` |
+| SMBv1 | TCP | `1025` | OPL / POPStarter direct-TCP SMB1, RAP `NetShareEnum`, capped TRANS2 `FIND_FIRST2`/`FIND_NEXT2` |
+| SMBv2 | TCP | `1445` | RiptOPL SMB `2.0.2`–`2.1` |
 | SMBv3 | TCP | `1445` | Neutrino SMB (`usmb2`) / Windows 11 compatible SMB `3.0.2` (`IPC$` `srvsvc`); both need TCP 445 |
 | HTTP | TCP | `1100` | OPL `legacy-flat` and RiptOPL `riptopl-path-aware` (`games.csv` + `Range` 206) |
-| NFSv4 | TCP | `2049` | `unfs4` (Neutrino / `nfsman` / RiptOPL / Launchstation) ONC RPC NFSv4.0 |
+| NFSv4 | TCP | `2049` | `unfs4` (Neutrino / `nfsman` / RiptOPL) ONC RPC NFSv4.0 |
 | UDPBD | UDP | `48573` (`0xBDBD`) | Virtual exFAT from the shared folder, or raw `.iso`/`.img` disk image |
 | RetroAchievements | UDP | `18194` | Experimental, off by default. The desktop engine in `xeRAbora` mode; sign in on the phone-only page at `127.0.0.1:18196` |
 
@@ -25,7 +25,7 @@ Native Kotlin Android implementation (Android 5.0 / API 21+) of the network serv
 
 Android prevents unprivileged apps from binding TCP ports below `1024`, including standard SMB port `445`.
 
-- **Unrooted devices:** SMBv1 defaults to port `1025`, and SMBv2/SMBv3 default to port `1445`. Configure the custom port in OPL/RiptOPL/Launchstation when supported by your loader build.
+- **Unrooted devices:** SMBv1 defaults to port `1025`, and SMBv2/SMBv3 default to port `1445`. Configure the custom port in OPL/RiptOPL when supported by your loader build.
 - **Rooted devices:** Each SMB card provides a `Redirect TCP 445 -> Port (requires root)` toggle that runs `iptables -t nat -A PREROUTING -p tcp --dport 445 -j REDIRECT --to-ports <port>` while the SMB server is active and removes the rule on stop.
 
 ## Shared Storage Setup
