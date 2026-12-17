@@ -5,6 +5,13 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- Desktop: fixed unreadable light-on-white rows and hovered column headers in the Game Library, Sessions, and RetroAchievements tables on the dark theme (#377, #378). Host-tested on Windows.
+- Desktop: checks for updates at startup (can be disabled in settings), keeps explicit approval before installing, reports overlapping manual checks, and clarifies SMB port requirements (#373).
+- RetroAchievements: engine now serves xeRAbora 2.4 game patches (`RAW1` and `RAX1` tails on `RAQ1` replies) using xeRAbora 2.4's built-in patch list (#372).
+- Credits: Windows10User2 for hardware testing and feedback (#371).
+
+### Earlier, in v1.0.3
+
 - UDPBD server: a game image (`.iso`, `.cso`, `.zso` or `.chd`) picked as the UDPBD disk is now refused at start, with a message pointing to **Virtual exFAT folder** (#366, Launchstation issue 467). UDPBD serves a whole exFAT disk with `DVD/` and `CD/` on it; served on its own, a game `.iso` gave the PS2 an empty list with no hint why. exFAT disk images, raw drives and virtual folders are served as before. Tested on Linux; not yet run with a PS2 or from a packaged Windows build.
 - Docs: the UDPBD page and the Disk image help no longer say to pick an `.iso`. They say the image must be an exFAT disk with `DVD/` and `CD/` on it, and point to Virtual exFAT folder for a games folder (#366).
 
