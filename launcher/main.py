@@ -104,6 +104,194 @@ PS2 Servers runs the same three servers here as on Windows. A few things differ:
 """
 
 
+def apply_theme(root, gui=None):
+    """Apply the canonical PS2-Servers dark ttk theme to a Tk root."""
+    if gui is None:
+        import tkinter as tk_mod
+        from tkinter import ttk as ttk_mod
+    else:
+        tk_mod = gui.tk
+        ttk_mod = gui.ttk
+
+    # One canonical palette, shared with asset_skin._soften_styles via
+    # launcher/theme.py so the two theme layers can never drift apart again.
+    palette = theme.PALETTE
+
+    root.configure(background=palette["bg"])
+    style = ttk_mod.Style(root)
+    try:
+        style.theme_use("clam")
+    except tk_mod.TclError:
+        pass
+
+    # The list that drops from a ttk.Combobox is a classic Tk Listbox that
+    # clam does not colour, so the LAN-IP dropdown used to open light-on-dark.
+    # option_add reaches it where ttk styling cannot.
+    root.option_add("*TCombobox*Listbox.background", palette["entry"])
+    root.option_add("*TCombobox*Listbox.foreground", palette["text"])
+    root.option_add("*TCombobox*Listbox.selectBackground", palette["accent"])
+    root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
+
+    style.configure(".",
+                    background=palette["bg"],
+                    foreground=palette["text"],
+                    fieldbackground=palette["entry"],
+                    bordercolor=palette["panel3"],
+                    lightcolor=palette["panel3"],
+                    darkcolor=palette["panel"],
+                    troughcolor=palette["panel"])
+    style.configure("TFrame", background=palette["bg"])
+    style.configure("Header.TFrame", background=palette["bg"])
+    style.configure("TLabel", background=palette["bg"], foreground=palette["text"])
+    style.configure("Muted.TLabel", background=palette["bg"], foreground=palette["muted"])
+    style.configure("TopStrip.TFrame", background=palette["panel"], relief="flat")
+    style.configure("TopStripTitle.TLabel", background=palette["panel"],
+                    foreground=palette["text"])
+    style.configure("TopStripHint.TLabel", background=palette["panel"],
+                    foreground=palette["muted"])
+    style.configure("Footer.TFrame", background=palette["panel"], relief="flat")
+    style.configure("Admin.TLabel", background=palette["panel"], foreground=palette["muted"])
+    style.configure("AdminYes.TLabel", background=palette["panel"], foreground=palette["ok"])
+    style.configure("AdminNo.TLabel", background=palette["panel"], foreground=palette["warn"])
+    style.configure("TButton", background=palette["panel2"], foreground=palette["text"],
+                    borderwidth=1, focusthickness=1, focuscolor=palette["accent"])
+    # pressed before active: a pressed widget is also active, and ttk uses
+    # the first matching statespec, so pressed must be listed first.
+    style.map("TButton",
+              background=[("pressed", palette["accent"]), ("active", palette["panel3"])],
+              foreground=[("disabled", palette["disabled"]), ("pressed", "#ffffff")])
+    style.configure("Accent.TButton", background=palette["accent"], foreground="#ffffff",
+                    borderwidth=1, focusthickness=1, focuscolor=palette["accent2"])
+    # Hover/press darken to accent_hover so white text keeps its AA contrast
+    # (a lighter hover would drop it below 4.5:1).
+    style.map("Accent.TButton",
+              background=[("pressed", palette["accent_hover"]),
+                          ("active", palette["accent_hover"])],
+              foreground=[("disabled", palette["disabled"]), ("!disabled", "#ffffff")])
+    style.configure("TEntry", fieldbackground=palette["entry"], foreground=palette["text"],
+                    insertcolor=palette["text"], bordercolor=palette["panel3"])
+    style.configure("TCombobox", fieldbackground=palette["entry"], foreground=palette["text"],
+                    arrowcolor=palette["accent"], bordercolor=palette["panel3"])
+    style.map("TCombobox",
+              fieldbackground=[("readonly", palette["entry"])],
+              foreground=[("readonly", palette["text"])])
+    style.configure("TCheckbutton", background=palette["bg"], foreground=palette["text"])
+    style.map("TCheckbutton", background=[("active", palette["panel"])])
+    # Treeview: clam hardcodes -background #ffffff on Treeview (and light grey
+    # for the unfocused 'background' and 'disabled' states), while foreground
+    # inherits our light text colour from ".", leaving unselected rows white on
+    # white across the Library, Sessions, and RetroAchievements tables.
+    style.configure("Treeview",
+                    background=palette["entry"],
+                    fieldbackground=palette["entry"],
+                    foreground=palette["text"],
+                    bordercolor=palette["edge"],
+                    lightcolor=palette["edge"],
+                    darkcolor=palette["panel"])
+    style.map("Treeview",
+              background=[("disabled", palette["panel"]),
+                          ("selected", "background", palette["panel3"]),
+                          ("selected", palette["accent"])],
+              foreground=[("disabled", palette["disabled"]),
+                          ("selected", "background", palette["text"]),
+                          ("selected", "#ffffff")],
+              bordercolor=[("focus", palette["accent"])])
+    style.configure("Treeview.Heading",
+                    background=palette["panel"],
+                    foreground=palette["text"],
+                    bordercolor=palette["edge"],
+                    lightcolor=palette["edge"],
+                    darkcolor=palette["panel"])
+    style.map("Treeview.Heading",
+              background=[("pressed", palette["panel3"]),
+                          ("active", palette["panel2"])],
+              foreground=[("pressed", "#ffffff"),
+                          ("active", palette["accent2"])])
+    style.configure("TLabelframe", background=palette["panel"], foreground=palette["text"],
+                    bordercolor=palette["edge"], lightcolor=palette["edge"],
+                    darkcolor=palette["panel"], relief="solid")
+    style.configure("TLabelframe.Label", background=palette["bg"], foreground=palette["accent2"],
+                    font=("", 10, "bold"))
+    style.configure("Card.TLabelframe", background=palette["panel"], foreground=palette["text"],
+                    bordercolor=palette["edge"], lightcolor=palette["edge"],
+                    darkcolor=palette["panel"], relief="solid", borderwidth=1)
+    style.configure("Card.TLabelframe.Label", background=palette["bg"],
+                    foreground=palette["accent2"], font=("", 10, "bold"))
+    style.configure("Card.TFrame", background=palette["panel"])
+    style.configure("Card.TLabel", background=palette["panel"], foreground=palette["text"])
+    style.configure("CardMuted.TLabel", background=palette["panel"], foreground=palette["muted"])
+    style.configure("CardHelp.TLabel", background=palette["panel"], foreground=palette["muted"])
+    style.configure("CardHint.TLabel", background=palette["panel"], foreground=palette["accent2"])
+    style.configure("CardStatus.TLabel", background=palette["panel"], foreground=palette["muted"])
+    style.configure("Card.TCheckbutton", background=palette["panel"], foreground=palette["text"])
+    style.map("Card.TCheckbutton", background=[("active", palette["panel2"])])
+    style.configure("PageActions.TFrame", background=palette["panel"], relief="flat")
+    style.configure("PageActions.TLabel", background=palette["panel"], foreground=palette["muted"])
+    style.configure("Admin.TFrame", background=palette["panel"], relief="solid", borderwidth=1)
+    # main.py is the single owner of the tab bar (asset_skin no longer
+    # restyles it), so this block alone decides how tabs look.
+    style.configure("Server.TNotebook", background=palette["bg"], borderwidth=0,
+                    tabmargins=(8, 6, 8, 0))
+    # Inactive tabs sit flat and muted; the selected tab is lifted with a
+    # brighter fill, accent2 text, and an accent outline that ties it to the
+    # page below. clam otherwise blends its own lighter fill onto the raised
+    # selected tab (a washed-out, low-contrast box), so light/dark/bordercolor
+    # are pinned per state to keep every tab exactly the colour asked for.
+    #
+    # 12px of horizontal padding, not 18: the tab strip is the one part of the
+    # page that cannot reflow, so its width sets how narrow the window is
+    # allowed to get (see gui._apply_tab_minimum_width). Six pixels a side
+    # across seven tabs is ~84px off that floor, and the tab labels already
+    # carry a space either side.
+    style.configure("Server.TNotebook.Tab", padding=(12, 9), font=("", 10, "bold"),
+                    background=palette["panel"], foreground=palette["muted"],
+                    borderwidth=1, bordercolor=palette["edge"],
+                    lightcolor=palette["panel"], darkcolor=palette["panel"])
+    style.map("Server.TNotebook.Tab",
+              background=[("selected", palette["panel3"]),
+                          ("active", "!selected", palette["panel2"]),
+                          ("!selected", palette["panel"])],
+              foreground=[("selected", palette["accent2"]),
+                          ("active", palette["text"]),
+                          ("!selected", palette["muted"])],
+              bordercolor=[("selected", palette["accent"]),
+                           ("!selected", palette["edge"])],
+              lightcolor=[("selected", palette["panel3"]),
+                          ("!selected", palette["panel"])],
+              darkcolor=[("selected", palette["panel3"]),
+                         ("!selected", palette["panel"])])
+
+    # Scrollbars: clam's default is a chunky, arrowed, pale bar that clashes
+    # with the dark theme (nothing styled it before). Drop the arrow buttons
+    # for a clean trough + thumb, colour the thumb to the theme, and brighten
+    # it to the accent on hover/drag. The layout override is wrapped because
+    # element names can differ across ttk builds -- if it fails we still get
+    # the colours, just with the default arrows.
+    for _orient, _trough in (("Vertical", "ns"), ("Horizontal", "ew")):
+        _name = _orient + ".TScrollbar"
+        try:
+            style.layout(_name, [
+                (_orient + ".Scrollbar.trough", {
+                    "sticky": _trough,
+                    "children": [(_orient + ".Scrollbar.thumb",
+                                  {"expand": "1", "sticky": "nswe"})],
+                }),
+            ])
+        except tk_mod.TclError:
+            pass
+        style.configure(_name, gripcount=0, borderwidth=0, relief="flat",
+                        troughcolor=palette["panel"],
+                        background=palette["panel3"],
+                        bordercolor=palette["panel"],
+                        lightcolor=palette["panel3"],
+                        darkcolor=palette["panel3"],
+                        arrowcolor=palette["muted"])
+        style.map(_name,
+                  background=[("pressed", palette["accent"]),
+                              ("active", palette["accent2"]),
+                              ("!active", palette["panel3"])])
+
+
 def _apply_gui_review_fixes(gui):
     """Apply the active launcher theme, the admin panel, and the styled tab bar.
 
@@ -144,151 +332,6 @@ def _apply_gui_review_fixes(gui):
 
     def content_parent(app):
         return getattr(app, "content", app.root)
-
-    def apply_theme(root):
-        root.configure(background=palette["bg"])
-        style = gui.ttk.Style(root)
-        try:
-            style.theme_use("clam")
-        except gui.tk.TclError:
-            pass
-
-        # The list that drops from a ttk.Combobox is a classic Tk Listbox that
-        # clam does not colour, so the LAN-IP dropdown used to open light-on-dark.
-        # option_add reaches it where ttk styling cannot.
-        root.option_add("*TCombobox*Listbox.background", palette["entry"])
-        root.option_add("*TCombobox*Listbox.foreground", palette["text"])
-        root.option_add("*TCombobox*Listbox.selectBackground", palette["accent"])
-        root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
-
-        style.configure(".",
-                        background=palette["bg"],
-                        foreground=palette["text"],
-                        fieldbackground=palette["entry"],
-                        bordercolor=palette["panel3"],
-                        lightcolor=palette["panel3"],
-                        darkcolor=palette["panel"],
-                        troughcolor=palette["panel"])
-        style.configure("TFrame", background=palette["bg"])
-        style.configure("Header.TFrame", background=palette["bg"])
-        style.configure("TLabel", background=palette["bg"], foreground=palette["text"])
-        style.configure("Muted.TLabel", background=palette["bg"], foreground=palette["muted"])
-        style.configure("TopStrip.TFrame", background=palette["panel"], relief="flat")
-        style.configure("TopStripTitle.TLabel", background=palette["panel"],
-                        foreground=palette["text"])
-        style.configure("TopStripHint.TLabel", background=palette["panel"],
-                        foreground=palette["muted"])
-        style.configure("Footer.TFrame", background=palette["panel"], relief="flat")
-        style.configure("Admin.TLabel", background=palette["panel"], foreground=palette["muted"])
-        style.configure("AdminYes.TLabel", background=palette["panel"], foreground=palette["ok"])
-        style.configure("AdminNo.TLabel", background=palette["panel"], foreground=palette["warn"])
-        style.configure("TButton", background=palette["panel2"], foreground=palette["text"],
-                        borderwidth=1, focusthickness=1, focuscolor=palette["accent"])
-        # pressed before active: a pressed widget is also active, and ttk uses
-        # the first matching statespec, so pressed must be listed first.
-        style.map("TButton",
-                  background=[("pressed", palette["accent"]), ("active", palette["panel3"])],
-                  foreground=[("disabled", palette["disabled"]), ("pressed", "#ffffff")])
-        style.configure("Accent.TButton", background=palette["accent"], foreground="#ffffff",
-                        borderwidth=1, focusthickness=1, focuscolor=palette["accent2"])
-        # Hover/press darken to accent_hover so white text keeps its AA contrast
-        # (a lighter hover would drop it below 4.5:1).
-        style.map("Accent.TButton",
-                  background=[("pressed", palette["accent_hover"]),
-                              ("active", palette["accent_hover"])],
-                  foreground=[("disabled", palette["disabled"]), ("!disabled", "#ffffff")])
-        style.configure("TEntry", fieldbackground=palette["entry"], foreground=palette["text"],
-                        insertcolor=palette["text"], bordercolor=palette["panel3"])
-        style.configure("TCombobox", fieldbackground=palette["entry"], foreground=palette["text"],
-                        arrowcolor=palette["accent"], bordercolor=palette["panel3"])
-        style.map("TCombobox",
-                  fieldbackground=[("readonly", palette["entry"])],
-                  foreground=[("readonly", palette["text"])])
-        style.configure("TCheckbutton", background=palette["bg"], foreground=palette["text"])
-        style.map("TCheckbutton", background=[("active", palette["panel"])])
-        style.configure("TLabelframe", background=palette["panel"], foreground=palette["text"],
-                        bordercolor=palette["edge"], lightcolor=palette["edge"],
-                        darkcolor=palette["panel"], relief="solid")
-        style.configure("TLabelframe.Label", background=palette["bg"], foreground=palette["accent2"],
-                        font=("", 10, "bold"))
-        style.configure("Card.TLabelframe", background=palette["panel"], foreground=palette["text"],
-                        bordercolor=palette["edge"], lightcolor=palette["edge"],
-                        darkcolor=palette["panel"], relief="solid", borderwidth=1)
-        style.configure("Card.TLabelframe.Label", background=palette["bg"],
-                        foreground=palette["accent2"], font=("", 10, "bold"))
-        style.configure("Card.TFrame", background=palette["panel"])
-        style.configure("Card.TLabel", background=palette["panel"], foreground=palette["text"])
-        style.configure("CardMuted.TLabel", background=palette["panel"], foreground=palette["muted"])
-        style.configure("CardHelp.TLabel", background=palette["panel"], foreground=palette["muted"])
-        style.configure("CardHint.TLabel", background=palette["panel"], foreground=palette["accent2"])
-        style.configure("CardStatus.TLabel", background=palette["panel"], foreground=palette["muted"])
-        style.configure("Card.TCheckbutton", background=palette["panel"], foreground=palette["text"])
-        style.map("Card.TCheckbutton", background=[("active", palette["panel2"])])
-        style.configure("PageActions.TFrame", background=palette["panel"], relief="flat")
-        style.configure("PageActions.TLabel", background=palette["panel"], foreground=palette["muted"])
-        style.configure("Admin.TFrame", background=palette["panel"], relief="solid", borderwidth=1)
-        # main.py is the single owner of the tab bar (asset_skin no longer
-        # restyles it), so this block alone decides how tabs look.
-        style.configure("Server.TNotebook", background=palette["bg"], borderwidth=0,
-                        tabmargins=(8, 6, 8, 0))
-        # Inactive tabs sit flat and muted; the selected tab is lifted with a
-        # brighter fill, accent2 text, and an accent outline that ties it to the
-        # page below. clam otherwise blends its own lighter fill onto the raised
-        # selected tab (a washed-out, low-contrast box), so light/dark/bordercolor
-        # are pinned per state to keep every tab exactly the colour asked for.
-        #
-        # 12px of horizontal padding, not 18: the tab strip is the one part of the
-        # page that cannot reflow, so its width sets how narrow the window is
-        # allowed to get (see gui._apply_tab_minimum_width). Six pixels a side
-        # across seven tabs is ~84px off that floor, and the tab labels already
-        # carry a space either side.
-        style.configure("Server.TNotebook.Tab", padding=(12, 9), font=("", 10, "bold"),
-                        background=palette["panel"], foreground=palette["muted"],
-                        borderwidth=1, bordercolor=palette["edge"],
-                        lightcolor=palette["panel"], darkcolor=palette["panel"])
-        style.map("Server.TNotebook.Tab",
-                  background=[("selected", palette["panel3"]),
-                              ("active", "!selected", palette["panel2"]),
-                              ("!selected", palette["panel"])],
-                  foreground=[("selected", palette["accent2"]),
-                              ("active", palette["text"]),
-                              ("!selected", palette["muted"])],
-                  bordercolor=[("selected", palette["accent"]),
-                               ("!selected", palette["edge"])],
-                  lightcolor=[("selected", palette["panel3"]),
-                              ("!selected", palette["panel"])],
-                  darkcolor=[("selected", palette["panel3"]),
-                             ("!selected", palette["panel"])])
-
-        # Scrollbars: clam's default is a chunky, arrowed, pale bar that clashes
-        # with the dark theme (nothing styled it before). Drop the arrow buttons
-        # for a clean trough + thumb, colour the thumb to the theme, and brighten
-        # it to the accent on hover/drag. The layout override is wrapped because
-        # element names can differ across ttk builds -- if it fails we still get
-        # the colours, just with the default arrows.
-        for _orient, _trough in (("Vertical", "ns"), ("Horizontal", "ew")):
-            _name = _orient + ".TScrollbar"
-            try:
-                style.layout(_name, [
-                    (_orient + ".Scrollbar.trough", {
-                        "sticky": _trough,
-                        "children": [(_orient + ".Scrollbar.thumb",
-                                      {"expand": "1", "sticky": "nswe"})],
-                    }),
-                ])
-            except gui.tk.TclError:
-                pass
-            style.configure(_name, gripcount=0, borderwidth=0, relief="flat",
-                            troughcolor=palette["panel"],
-                            background=palette["panel3"],
-                            bordercolor=palette["panel"],
-                            lightcolor=palette["panel3"],
-                            darkcolor=palette["panel3"],
-                            arrowcolor=palette["muted"])
-            style.map(_name,
-                      background=[("pressed", palette["accent"]),
-                                  ("active", palette["accent2"]),
-                                  ("!active", palette["panel3"])])
 
     # Window sizing and the scrolling body used to be overridden here as well.
     # They are not any more: gui.py owns one responsive implementation, and a
@@ -386,7 +429,7 @@ def _apply_gui_review_fixes(gui):
         normalize_original_widgets(self)
 
     def launcher_init(self, root):
-        apply_theme(root)
+        apply_theme(root, gui)
         app_icon.apply_to_tk_root(root, gui.tk)
         original_launcher_init(self, root)
 
