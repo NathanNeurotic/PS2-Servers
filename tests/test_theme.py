@@ -107,5 +107,84 @@ class AssetSkinSharesThePaletteTests(unittest.TestCase):
         self.assertEqual(configured["Accent.TButton"]["background"], "#070809")
 
 
+class TreeviewThemeContrastTests(unittest.TestCase):
+    """Treeview rows and headings must remain readable on the dark clam theme.
+
+    Regression guard for issue #377: clam hardcodes a white Treeview background
+    while foreground inherits light text from ".", rendering unselected rows
+    unreadable across the Library, Sessions, and RetroAchievements tables.
+    """
+
+    def _create_themed_root(self):
+        try:
+            import tkinter as tk
+            from tkinter import ttk
+        except ImportError:
+            self.skipTest("no tkinter")
+
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("no display")
+
+        self.addCleanup(root.destroy)
+        root.withdraw()
+
+        from launcher import asset_skin, gui, main as launcher_main
+        launcher_main.apply_theme(root)
+        asset_skin._soften_styles(root, gui)
+        return root, ttk.Style(root)
+
+    @staticmethod
+    def _to_hex(root, colour):
+        if HEX.match(colour):
+            return colour.lower()
+        r, g, b = root.winfo_rgb(colour)
+        return "#%02x%02x%02x" % (r >> 8, g >> 8, b >> 8)
+
+    def test_treeview_base_colours_and_contrast(self):
+        root, style = self._create_themed_root()
+        p = theme.PALETTE
+
+        self.assertEqual(self._to_hex(root, style.lookup("Treeview", "background")), p["entry"])
+        self.assertEqual(self._to_hex(root, style.lookup("Treeview", "fieldbackground")), p["entry"])
+        self.assertEqual(self._to_hex(root, style.lookup("Treeview", "foreground")), p["text"])
+        self.assertEqual(
+            self._to_hex(root, style.lookup("Treeview", "background", ("disabled",))),
+            p["panel"],
+        )
+
+        for state in (
+            (),
+            ("background",),
+            ("selected",),
+            ("selected", "focus"),
+            ("selected", "background"),
+        ):
+            with self.subTest(style="Treeview", state=state):
+                bg = self._to_hex(root, style.lookup("Treeview", "background", state))
+                fg = self._to_hex(root, style.lookup("Treeview", "foreground", state))
+                ratio = _wcag_contrast(fg, bg)
+                self.assertGreaterEqual(
+                    ratio, 4.5,
+                    "Treeview %r contrast %s on %s is %.2f:1, below WCAG AA 4.5:1"
+                    % (state, fg, bg, ratio),
+                )
+
+    def test_treeview_heading_contrast(self):
+        root, style = self._create_themed_root()
+
+        for state in ((), ("active",), ("pressed",)):
+            with self.subTest(style="Treeview.Heading", state=state):
+                bg = self._to_hex(root, style.lookup("Treeview.Heading", "background", state))
+                fg = self._to_hex(root, style.lookup("Treeview.Heading", "foreground", state))
+                ratio = _wcag_contrast(fg, bg)
+                self.assertGreaterEqual(
+                    ratio, 4.5,
+                    "Treeview.Heading %r contrast %s on %s is %.2f:1, below WCAG AA 4.5:1"
+                    % (state, fg, bg, ratio),
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
