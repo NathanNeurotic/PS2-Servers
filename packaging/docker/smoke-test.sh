@@ -5,7 +5,19 @@ set -euo pipefail
 image=${1:?usage: smoke-test.sh IMAGE PLATFORM [VERSION]}
 platform=${2:?specify linux/amd64 or linux/arm64}
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-version=${3:-$(docker image inspect --platform "$platform" --format \
+
+# Older Docker CLIs can inspect single-platform images but cannot select a
+# manifest from a multi-platform image. Keep the architecture check explicit.
+inspect_flags=()
+if [[ $(docker image inspect --help) == *--platform* ]]; then
+  inspect_flags=(--platform "$platform")
+fi
+image_platform=$(docker image inspect "${inspect_flags[@]}" --format '{{.Os}}/{{.Architecture}}' "$image")
+if [[ "$image_platform" != "$platform" ]]; then
+  echo "Image inspect selected $image_platform, expected $platform" >&2
+  exit 1
+fi
+version=${3:-$(docker image inspect "${inspect_flags[@]}" --format \
   '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")}
 host=${UDPFS_TEST_HOST:-127.0.0.1}
 
@@ -78,7 +90,7 @@ if [[ "$headers" =~ [[:space:]](INTERP|DYNAMIC)[[:space:]] || "$dynamic" == *NEE
   echo "$platform Edge requires a dynamic loader or shared libraries" >&2
   exit 1
 fi
-size=$(docker image inspect --platform "$platform" --format '{{.Size}}' "$image")
+size=$(docker image inspect "${inspect_flags[@]}" --format '{{.Size}}' "$image")
 echo "$platform $version: static ELF ($(stat -c %s "$work/edge") bytes), image $size bytes"
 
 probe() {
