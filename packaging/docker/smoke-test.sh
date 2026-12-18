@@ -93,13 +93,25 @@ fi
 size=$(docker image inspect "${inspect_flags[@]}" --format '{{.Size}}' "$image")
 echo "$platform $version: static ELF ($(stat -c %s "$work/edge") bytes), image $size bytes"
 
-probe() {
-  timeout 5m python3 conformance/integration/udpfs_probe.py \
-    --host "$host" --root "$games" --expect-listed "$@"
-}
-probe --path probe.iso --expect-read-only --boot-read
-probe --path dvd.chd.iso --expected-file "$expected/dvd.iso" --boot-read
-probe --path legacy.chd.iso --expected-file "$expected/legacy.iso" --boot-read
-probe --path mode2.chd.iso --expected-file "$expected/mode2.iso" --boot-read
-probe --path mixed.cue --expected-file "$expected/mixed.cue"
-probe --path mixed.bin --expected-file "$expected/mixed.bin"
+timeout 5m python3 - "$host" "$games" "$expected" <<'PY'
+import sys
+from contextlib import ExitStack
+from pathlib import Path
+
+from conformance.integration.udpfs_probe import check_fixture
+
+host = sys.argv[1]
+games, expected = map(Path, sys.argv[2:])
+fixtures = [
+    ("probe.iso", games / "probe.iso", True, True),
+    ("dvd.chd.iso", expected / "dvd.iso", False, True),
+    ("legacy.chd.iso", expected / "legacy.iso", False, True),
+    ("mode2.chd.iso", expected / "mode2.iso", False, True),
+    ("mixed.cue", expected / "mixed.cue", False, False),
+    ("mixed.bin", expected / "mixed.bin", False, False),
+]
+with ExitStack() as sockets:
+    for path, reference, read_only, boot_read in fixtures:
+        check_fixture(sockets, host, 62966, path, reference.read_bytes(),
+                      read_only=read_only, listed=True, boot_read=boot_read)
+PY
