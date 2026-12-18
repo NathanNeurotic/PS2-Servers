@@ -236,3 +236,11 @@ The image uses a single musl-linked executable in `scratch`, with libchdr and
 its codecs linked statically. The builder uses the same libchdr revision as
 the Core packaging script. Buildx needs QEMU registered for a non-native target
 architecture.
+
+CI qualifies the image on native amd64 and arm64 runners before publishing.
+To run the same Go test stage on your native platform:
+
+```sh
+docker buildx build --target test --output type=cacheonly \
+  -f packaging/docker/Dockerfile.edge .
+```

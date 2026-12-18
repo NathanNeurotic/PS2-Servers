@@ -27,20 +27,26 @@ permissions:
 jobs:
   smoke:
     name: Qualify Edge container (${{ matrix.arch }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        if: matrix.arch == 'arm64'
-        with:
-          platforms: arm64
+      - name: Run native Go tests
+        env:
+          PLATFORM: linux/${{ matrix.arch }}
+        run: |
+          docker buildx build --platform "$PLATFORM" --target test \
+            --file packaging/docker/Dockerfile.edge --output type=cacheonly .
       - name: Build and test the local image
         env:
           PLATFORM: linux/${{ matrix.arch }}
