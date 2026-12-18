@@ -39,7 +39,7 @@ import sys
 from pathlib import Path
 from tests.test_disc_identity import iso_fixture
 
-Path(sys.argv[1]).write_bytes(bytes(range(256)) * 4)
+Path(sys.argv[1]).write_bytes(bytes((i ^ (i >> 8)) & 255 for i in range(65536)))
 Path(sys.argv[2]).write_bytes(iso_fixture(nested=True))
 PY
 chmod 666 "$games/probe.iso"
@@ -85,9 +85,9 @@ probe() {
   timeout 5m python3 conformance/integration/udpfs_probe.py \
     --host "$host" --root "$games" --expect-listed "$@"
 }
-probe --path probe.iso --expect-read-only
-probe --path dvd.chd.iso --expected-file "$expected/dvd.iso"
-probe --path legacy.chd.iso --expected-file "$expected/legacy.iso"
-probe --path mode2.chd.iso --expected-file "$expected/mode2.iso"
+probe --path probe.iso --expect-read-only --boot-read
+probe --path dvd.chd.iso --expected-file "$expected/dvd.iso" --boot-read
+probe --path legacy.chd.iso --expected-file "$expected/legacy.iso" --boot-read
+probe --path mode2.chd.iso --expected-file "$expected/mode2.iso" --boot-read
 probe --path mixed.cue --expected-file "$expected/mixed.cue"
 probe --path mixed.bin --expected-file "$expected/mixed.bin"
