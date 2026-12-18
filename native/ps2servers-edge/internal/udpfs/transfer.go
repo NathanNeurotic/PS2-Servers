@@ -169,7 +169,6 @@ func (s *Server) sendTransferPackets(st *session.State, header, data []byte) boo
 	}
 
 	first := true
-	windowPackets := 0
 	var finalSequence uint16
 	for first || len(data) > 0 {
 		hdrBytes := []byte(nil)
@@ -206,14 +205,17 @@ func (s *Server) sendTransferPackets(st *session.State, header, data []byte) boo
 			st.TxBuffer[len(st.TxBuffer)-1].Sent = true
 		}
 		st.TransmitSequence = protocol.Next(st.TransmitSequence)
+		windowFull := len(st.TxBuffer) >= windowSize
+		oldest := st.TxBuffer[0].Sequence
 		st.Mu.Unlock()
 
 		finalSequence = sequence
-		windowPackets++
 		first = false
-		if len(data) > 0 && windowPackets >= windowSize {
+		if len(data) > 0 && windowFull {
 			flush()
-			if !s.confirmWindow(st, finalSequence) {
+			// A cumulative ACK for the oldest packet frees a slot even if
+			// the receiver has not ACKed the rest of the window yet.
+			if !s.confirmWindow(st, oldest) {
 				return false
 			}
 			// Progress on a slow link: keep the console's summary alive, or
@@ -222,7 +224,6 @@ func (s *Server) sendTransferPackets(st *session.State, header, data []byte) boo
 			if s.summary != nil && st.Peer != nil {
 				s.summary.Touch(st.Peer.IP.String())
 			}
-			windowPackets = 0
 		}
 	}
 	flush()
