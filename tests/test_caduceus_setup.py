@@ -13,16 +13,21 @@ class CaduceusShareTests(unittest.TestCase):
     def test_prefers_launched_roots_and_deduplicates_shared_modes(self):
         with tempfile.TemporaryDirectory() as base:
             live = str(Path(base) / "live")
-            values = {"smbv1": {"games_folder": "old", "password": "secret"},
+            # Long sentinels that a temporary directory path won't contain. A
+            # bare "old" or "secret" failed this test whenever the random
+            # tempdir name happened to include it (tmp8cogoldn on #379's CI).
+            stale = "stale-games-folder-not-launched"
+            password = "smb-password-must-not-leak"
+            values = {"smbv1": {"games_folder": stale, "password": password},
                       "udpfs": {"root_dir": "unused"},
                       "http": {"root_dir": "unused"}}
-            active = {"smbv1": {"games_folder": live, "password": "secret"},
+            active = {"smbv1": {"games_folder": live, "password": password},
                       "udpfs": {"root_dir": live}}
             result = candidate_roots(values, active)
             self.assertEqual(len(result), 1)
             self.assertEqual(result[0], (live, ("smbv1", "udpfs")))
-            self.assertNotIn("secret", repr(result))
-            self.assertNotIn("old", repr(result))
+            self.assertNotIn(password, repr(result))
+            self.assertNotIn(stale, repr(result))
 
     def test_multiple_roots_remain_ambiguous(self):
         with tempfile.TemporaryDirectory() as base:
