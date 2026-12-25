@@ -173,7 +173,7 @@ architecture reported by the NAS shell and keep the game share mounted before
 the service starts.
 
 For a Linux Docker host, including Unraid, see the
-[Edge container setup](../packaging/docker/README.md).
+[Edge container setup](https://github.com/NathanNeurotic/PS2-Servers/blob/main/packaging/docker/README.md).
 
 ## Compression matrix
 

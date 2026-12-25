@@ -211,7 +211,7 @@ Each archive also carries `README.md`, `EDGE.md`, this guide, a
 alongside the download for verification.
 
 **CHD note:** These generic CGO-free downloads support **CSO and ZSO**. The
-[standard Edge Docker image](../packaging/docker/README.md) bundles libchdr for
+[standard Edge Docker image](https://github.com/NathanNeurotic/PS2-Servers/blob/main/packaging/docker/README.md) bundles libchdr for
 CHD. Standalone source builds can include CHD with `-tags chd`, CGO, and
 libchdr. Both CHD-enabled builds expose virtual `.cue`/`.bin` pairs for
 supported raw CD track layouts. Cooked CD CHDs and legacy binary CD metadata
