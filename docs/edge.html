@@ -83,6 +83,7 @@ Each <code>ps2servers-edge</code> process runs one thing: <code>udpfs</code>, <c
   <li><b>SMBv1:</b> guest sharing for OPL and POPSTARTER, on TCP 1111 by default.</li>
   <li><b>UDPBD:</b> one disk image as a block device on UDP 48573.</li>
   <li><b>CSO and ZSO</b> games, decompressed as the console reads them.</li>
+  <li><b>CHD games over UDPFS:</b> the standard Docker image includes libchdr. Standalone source builds can enable CHD with CGO and <code>-tags chd</code>.</li>
   <li><b>Web dashboard</b> (<code>webui</code>) for status, settings, logs and browsing the shared folders.</li>
   <li><b>Logs</b> as text or JSON (<code>--log-format</code>), optional periodic transfer counters (<code>--metrics</code>) and an optional one-line summary per console (<code>--session-summary</code>).</li>
 </ul>
@@ -91,7 +92,7 @@ Each <code>ps2servers-edge</code> process runs one thing: <code>udpfs</code>, <c
 <ul>
   <li><b>No SMB2 or SMB3.</b> Use Desktop, Core or Android.</li>
   <li><b>No HTTP game server and no NFS.</b> Edge's web server is only the dashboard.</li>
-  <li><b>No CHD in the downloads.</b> CHD needs the native libchdr library. It can be added by building Edge from source with <code>-tags chd</code>; otherwise use Desktop or Core for CHD.</li>
+  <li><b>Generic CGO-free downloads omit CHD.</b> Use the Edge Docker image or a CHD-enabled build for virtual CHD aliases.</li>
   <li><b>No raw drive or virtual exFAT folder for UDPBD.</b> Edge's <code>udpbd</code> serves an image file.</li>
 </ul>
 
@@ -148,7 +149,7 @@ It can rewrite settings, restart services and list folders. There is no HTTPS, s
   <li><b>Saves:</b> the image refuses writes by default. To allow them, add <code>-e RO=0</code>, remove <code>readonly</code> from the mount, and add <code>--user UID:GID</code> for an account that can write to the folder (on Unraid shares, usually <code>--user 99:100</code>).</li>
   <li><b>Other servers:</b> put another command after the image name, such as <code>smb</code> or <code>udpbd --image /games/ps2.img</code>. Run one container per server.</li>
   <li><b>Unraid:</b> in Docker &rarr; Add Container, set Repository to the image above, Network Type to Host, and map your games share read-only to <code>/games</code>.</li>
-  <li>The image serves ISO, CSO and ZSO. It does not serve CHD.</li>
+  <li>The image serves ISO, CSO, ZSO and CHD over UDPFS. Supported raw CD CHDs also expose virtual <code>.cue</code> and <code>.bin</code> files.</li>
 </ul>
 <p>Build it from the repository folder:</p>
 <pre><code>docker build -f packaging/docker/Dockerfile.edge -t ps2servers-edge:local .</code></pre>

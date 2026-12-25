@@ -10,22 +10,25 @@ import (
 )
 
 var ErrCHDUnavailable = errors.New("CHD support requires CGO and libchdr (build with -tags chd)")
+var ErrCHDBudget = errors.New("CHD decoder budget exhausted")
 
 const maxCHDHunkBytes = 16 << 20
 const chdV5HeaderBytes = 124
 
 type chdHeader struct {
-	isCD          bool
-	blocks        int64
-	framesPerHunk int64
-	hunkSize      int64
-	blockSize     int64
-	size          int64
+	compressedMapOffset uint64
+	isCD                bool
+	blocks              int64
+	framesPerHunk       int64
+	hunkSize            int64
+	blockSize           int64
+	size                int64
 }
 
 type chdState struct {
-	readBlock func(int64) ([]byte, error)
-	close     func() error
+	cacheBytes int64
+	readBlock  func(int64) ([]byte, error)
+	close      func() error
 }
 
 func parseCHDHeader(path string) (chdHeader, error) {
@@ -68,6 +71,9 @@ func parseCHDHeader(path string) (chdHeader, error) {
 	h.hunkSize = int64(hunk)
 	h.blockSize = int64(hunk)
 	h.size = int64(logical)
+	if binary.BigEndian.Uint32(raw[16:20]) != 0 {
+		h.compressedMapOffset = binary.BigEndian.Uint64(raw[40:48])
+	}
 
 	isCD := unit == 2448
 	for i := 0; i < 4; i++ {

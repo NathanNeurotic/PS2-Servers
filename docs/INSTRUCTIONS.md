@@ -50,9 +50,10 @@ Serve a directory tree, optionally with a block image. Key distinctions:
 - Edge `--bind` takes an IP address and binds **both** UDPFS sockets. Core binds
   only the data socket. Do not copy Core's `IP:port` bind syntax into Edge.
 - UDPFS `--peer-timeout` defaults to `1h` and accepts `1m`–`24h`.
-- CSO/ZSO are decoded by default. `--no-compression` exposes raw containers;
-  it is a diagnostic, not a CPU-saving way to boot compressed games. No CHD in
-  generic Edge builds.
+- CSO/ZSO are decoded by default, along with CHD in the Edge Docker image and
+  CHD-enabled source builds. `--no-compression` exposes raw containers; it is a
+  diagnostic, not a CPU-saving way to boot compressed games. Generic CGO-free
+  Edge builds omit CHD.
 
 ## 2. Subcommand: `smb`
 

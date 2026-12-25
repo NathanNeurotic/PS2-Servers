@@ -10,6 +10,7 @@ import (
 const (
 	eNOENT       int32 = crtENOENT
 	eIO          int32 = crtEIO
+	eNOMEM       int32 = crtENOMEM
 	eBADF        int32 = crtEBADF
 	eACCES       int32 = crtEACCES
 	eBUSY        int32 = crtEBUSY

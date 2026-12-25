@@ -395,11 +395,7 @@ func (s *Server) openImage(path string, decompress bool) (*compression.Image, er
 	if s.cfg.NoCompression || !decompress {
 		return compression.OpenRaw(path)
 	}
-	cache := s.cfg.CompressionCache
-	if cache == 0 {
-		cache = compression.DefaultCacheBlocks
-	}
-	return compression.OpenCached(path, cache)
+	return compression.OpenCached(path, s.cfg.CompressionCache)
 }
 
 // compressedSiblingsEnabled reports whether a missing .iso may be satisfied by

@@ -345,7 +345,7 @@ func (s *Server) handleOpen(st *session.State, p []byte) {
 		s.sendOpen(st, errno(err), 0, 0)
 		return
 	} else if view != nil {
-		reader, closer, err := view.Open()
+		reader, closer, err := view.OpenCached(s.cfg.CompressionCache)
 		if err != nil {
 			s.sendOpen(st, errno(err), 0, 0)
 			return

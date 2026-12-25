@@ -103,6 +103,9 @@ func (i *Image) cacheStore(n int64, block []byte) {
 		return
 	}
 	budget := cacheByteBudget()
+	if i.chd != nil {
+		budget = i.chd.cacheBytes
+	}
 	// A block that would not fit even in an empty cache is not cached at all.
 	// Without this the eviction loop below would empty the cache and store it
 	// anyway, which is the one case where honouring the count would blow the
@@ -140,7 +143,7 @@ func Open(path string) (*Image, error) { return OpenCached(path, DefaultCacheBlo
 // OpenCached reads an image, bounding the decompressed-block cache to n blocks.
 // Zero disables caching.
 func OpenCached(path string, n int) (*Image, error) {
-	img, err := openImage(path)
+	img, err := openImage(path, n)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +168,7 @@ func OpenRaw(path string) (*Image, error) {
 	return &Image{f: f, format: "plain", size: info.Size(), fileSize: info.Size()}, nil
 }
 
-func openImage(path string) (*Image, error) {
+func openImage(path string, cacheBlocks int) (*Image, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -179,7 +182,7 @@ func openImage(path string) (*Image, error) {
 	ext := strings.ToLower(filepath.Ext(path))
 	if ext == ".chd" {
 		_ = f.Close()
-		return openCHD(path)
+		return openCHD(path, cacheBlocks)
 	}
 	if ext != ".cso" && ext != ".ciso" && ext != ".zso" && ext != ".ziso" {
 		return &Image{f: f, format: "plain", size: rawFileSize, fileSize: rawFileSize}, nil
@@ -338,6 +341,9 @@ func (i *Image) Close() error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if i.chd != nil {
+		i.cache = nil
+		i.cacheOrder = nil
+		i.cacheBytes = 0
 		return i.chd.close()
 	}
 	if i.f == nil {

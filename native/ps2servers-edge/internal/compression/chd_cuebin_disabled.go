@@ -7,6 +7,6 @@ import (
 	"os"
 )
 
-func openCHDBIN(string, cdTrackTable, *cdLayout, os.FileInfo) (io.ReadSeeker, io.Closer, error) {
+func openCHDBIN(string, cdTrackTable, *cdLayout, os.FileInfo, int) (io.ReadSeeker, io.Closer, error) {
 	return nil, nil, ErrCHDUnavailable
 }

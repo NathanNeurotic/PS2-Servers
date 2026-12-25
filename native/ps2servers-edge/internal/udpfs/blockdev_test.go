@@ -253,7 +253,7 @@ func TestNoCompressionStopsAdvertisingContainersAsIso(t *testing.T) {
 	}
 }
 
-func TestCompressionCacheDefaultsAndDisables(t *testing.T) {
+func TestCompressionCacheSettings(t *testing.T) {
 	root := t.TempDir()
 	mk := func(cache int) *Server {
 		s, err := New(Config{
@@ -268,7 +268,7 @@ func TestCompressionCacheDefaultsAndDisables(t *testing.T) {
 		return s
 	}
 	if got := mk(0).cfg.CompressionCache; got != 0 {
-		t.Fatalf("unset cache size stored as %d", got)
+		t.Fatalf("disabled cache size stored as %d", got)
 	}
 	if got := mk(8).cfg.CompressionCache; got != 8 {
 		t.Fatalf("cache size 8 stored as %d", got)
