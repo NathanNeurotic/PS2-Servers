@@ -56,7 +56,7 @@ type Config struct {
 	// NoCompression serves CSO/ZSO containers as raw bytes rather than
 	// decompressing them, and stops advertising them under an .iso name.
 	NoCompression bool
-	// CompressionCache bounds decompressed blocks retained per open image.
+	// CompressionCache bounds decompressed blocks retained per open image. Zero disables caching.
 	CompressionCache int
 	// MaxTransferBytes bounds one BREAD and one assembled write. Zero derives
 	// it from the machine's RAM, which is what every caller should do: the

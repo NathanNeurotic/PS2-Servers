@@ -18,8 +18,6 @@ import (
 	"unsafe"
 )
 
-const cdBinCacheBytes = 4 << 20
-
 type chdBinReader struct {
 	mu            sync.Mutex
 	handle        *C.chd_file
@@ -32,11 +30,12 @@ type chdBinReader struct {
 	cache         map[int64][]byte
 	cacheOrder    []int64
 	cachedBytes   int64
+	cacheLimit    int
 	maxCacheBytes int64
 	closed        bool
 }
 
-func openCHDBIN(path string, table cdTrackTable, layout *cdLayout, expected os.FileInfo) (io.ReadSeeker, io.Closer, error) {
+func openCHDBIN(path string, table cdTrackTable, layout *cdLayout, expected os.FileInfo, cacheBlocks int) (io.ReadSeeker, io.Closer, error) {
 	current, err := os.Lstat(path)
 	if err != nil || !sameImage(expected, current) {
 		return nil, nil, fmt.Errorf("CHD changed after its virtual view was prepared")
@@ -65,10 +64,6 @@ func openCHDBIN(path string, table cdTrackTable, layout *cdLayout, expected os.F
 	if table.logicalSize%table.hunkBytes != 0 {
 		blocks++
 	}
-	budget := cacheByteBudget()
-	if budget < 0 {
-		budget = 0
-	}
 	reader := &chdBinReader{
 		handle:        handle,
 		table:         table,
@@ -76,8 +71,8 @@ func openCHDBIN(path string, table cdTrackTable, layout *cdLayout, expected os.F
 		framesPerHunk: framesPerHunk,
 		hunkBuffer:    make([]byte, table.hunkBytes),
 		blocks:        blocks,
-		cache:         make(map[int64][]byte),
-		maxCacheBytes: budget,
+		cacheLimit:    min(max(cacheBlocks, 0), MaxCacheBlocks),
+		maxCacheBytes: cacheByteBudget(),
 	}
 	return reader, reader, nil
 }
@@ -200,18 +195,23 @@ func (r *chdBinReader) hunk(index int64) ([]byte, error) {
 	if result := C.chd_read(r.handle, C.uint(index), unsafe.Pointer(&r.hunkBuffer[0])); result != 0 {
 		return nil, fmt.Errorf("chd_read failed for hunk %d: %d", index, result)
 	}
-	data := make([]byte, len(r.hunkBuffer))
-	copy(data, r.hunkBuffer)
-	if r.maxCacheBytes > 0 && int64(len(data)) <= r.maxCacheBytes {
-		for r.cachedBytes+int64(len(data)) > r.maxCacheBytes && len(r.cacheOrder) > 0 {
-			oldest := r.cacheOrder[0]
-			r.cacheOrder = r.cacheOrder[1:]
-			r.cachedBytes -= int64(len(r.cache[oldest]))
-			delete(r.cache, oldest)
-		}
-		r.cache[index] = data
-		r.cacheOrder = append(r.cacheOrder, index)
-		r.cachedBytes += int64(len(data))
+	// Read copies each sector before asking for another hunk, so an
+	// uncached read can use the decoder's scratch buffer directly.
+	if r.cacheLimit == 0 || int64(len(r.hunkBuffer)) > r.maxCacheBytes {
+		return r.hunkBuffer, nil
 	}
+	if r.cache == nil {
+		r.cache = make(map[int64][]byte)
+	}
+	for len(r.cacheOrder) >= r.cacheLimit || r.cachedBytes+int64(len(r.hunkBuffer)) > r.maxCacheBytes {
+		oldest := r.cacheOrder[0]
+		r.cacheOrder = r.cacheOrder[1:]
+		r.cachedBytes -= int64(len(r.cache[oldest]))
+		delete(r.cache, oldest)
+	}
+	data := append([]byte(nil), r.hunkBuffer...)
+	r.cache[index] = data
+	r.cacheOrder = append(r.cacheOrder, index)
+	r.cachedBytes += int64(len(data))
 	return data, nil
 }

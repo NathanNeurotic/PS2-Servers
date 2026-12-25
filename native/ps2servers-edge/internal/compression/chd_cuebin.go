@@ -355,6 +355,11 @@ type VirtualCDFile struct {
 
 // Open returns a read-only, seekable CUE or raw 2352-byte BIN view.
 func (v *VirtualCDFile) Open() (io.ReadSeeker, io.Closer, error) {
+	return v.OpenCached(DefaultCacheBlocks)
+}
+
+// OpenCached limits the BIN cache to n decoded hunks. Zero disables caching.
+func (v *VirtualCDFile) OpenCached(n int) (io.ReadSeeker, io.Closer, error) {
 	current, err := os.Lstat(v.SourcePath)
 	if err != nil || !sameImage(v.sourceInfo, current) {
 		return nil, nil, fmt.Errorf("CHD changed after its virtual view was prepared")
@@ -363,7 +368,7 @@ func (v *VirtualCDFile) Open() (io.ReadSeeker, io.Closer, error) {
 		reader := &cueReader{Reader: *bytes.NewReader(v.cueData)}
 		return reader, reader, nil
 	}
-	return openCHDBIN(v.SourcePath, v.table, v.layout, v.sourceInfo)
+	return openCHDBIN(v.SourcePath, v.table, v.layout, v.sourceInfo, n)
 }
 
 type cueReader struct{ bytes.Reader }

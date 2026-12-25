@@ -102,6 +102,33 @@ func TestCHDIndependentHandlesAndCacheBounds(t *testing.T) {
 	}
 }
 
+func TestCHDBINCacheBounds(t *testing.T) {
+	// Exercise the hunk reader with the existing CD fixture. Its cooked
+	// track is deliberately excluded from public BIN alias discovery.
+	path := filepath.Join("testdata", "test_cd.chd")
+	table, info, err := readCDTrackTableOpt(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames := table.logicalSize / cdFrameBytes
+	view := VirtualCDFile{Kind: "bin", SourcePath: path, sourceInfo: info, table: table,
+		layout: &cdLayout{totalFrames: frames, spans: []cdSpan{{frames: frames}}}}
+	for _, limit := range []int{0, 1, 2} {
+		reader, closer, err := view.OpenCached(limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closer.Close()
+		if _, err := io.Copy(io.Discard, reader); err != nil {
+			t.Fatal(err)
+		}
+		bin := reader.(*chdBinReader)
+		if len(bin.cache) != limit || bin.cachedBytes != int64(limit)*table.hunkBytes {
+			t.Fatalf("limit %d: retained %d hunks, %d bytes", limit, len(bin.cache), bin.cachedBytes)
+		}
+	}
+}
+
 func TestCHDRejectsCorruptContainer(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bad.chd")
 	if err := os.WriteFile(path, []byte("not a CHD"), 0o600); err != nil {
