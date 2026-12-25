@@ -2,37 +2,25 @@
 
 package compression
 
-/*
-#cgo LDFLAGS: -lchdr
-#include "chd_libchdr.h"
-#include <stdlib.h>
-*/
-import "C"
-
 import (
 	"fmt"
 	"io"
 	"math"
 	"os"
 	"sync"
-	"unsafe"
 )
 
 type chdBinReader struct {
 	mu            sync.Mutex
-	handle        *C.chd_file
-	table         cdTrackTable
+	decoder       *chdDecoder
 	layout        *cdLayout
 	framesPerHunk int64
-	hunkBuffer    []byte
 	position      int64
 	blocks        int64
 	cache         map[int64][]byte
 	cacheOrder    []int64
 	cachedBytes   int64
 	cacheLimit    int
-	maxCacheBytes int64
-	closed        bool
 }
 
 func openCHDBIN(path string, table cdTrackTable, layout *cdLayout, expected os.FileInfo, cacheBlocks int) (io.ReadSeeker, io.Closer, error) {
@@ -40,39 +28,28 @@ func openCHDBIN(path string, table cdTrackTable, layout *cdLayout, expected os.F
 	if err != nil || !sameImage(expected, current) {
 		return nil, nil, fmt.Errorf("CHD changed after its virtual view was prepared")
 	}
-	cpath := C.CString(path)
-	defer C.free(unsafe.Pointer(cpath))
-	var handle *C.chd_file
-	if result := C.chd_open(cpath, C.CHD_OPEN_READ, nil, &handle); result != 0 {
-		return nil, nil, fmt.Errorf("chd_open failed: %d", result)
+	h, err := parseCHDHeader(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if h.hunkSize != table.hunkBytes || h.framesPerHunk <= 0 {
+		return nil, nil, fmt.Errorf("invalid CD hunk geometry")
+	}
+	decoder, err := openCHDDecoder(path, h, cacheBlocks, h.hunkSize)
+	if err != nil {
+		return nil, nil, err
 	}
 	current, err = os.Lstat(path)
 	if err != nil || !sameImage(expected, current) {
-		C.chd_close(handle)
+		decoder.close()
 		return nil, nil, fmt.Errorf("CHD changed while its decoder was opening")
 	}
-	if actual := backendCHDHunkBytes(unsafe.Pointer(handle)); int64(actual) != table.hunkBytes {
-		C.chd_close(handle)
-		return nil, nil, fmt.Errorf("CHD hunk size mismatch: parsed %d, backend %d", table.hunkBytes, actual)
-	}
-	framesPerHunk := table.hunkBytes / cdFrameBytes
-	if framesPerHunk <= 0 || table.logicalSize < 0 {
-		C.chd_close(handle)
-		return nil, nil, fmt.Errorf("invalid CD hunk geometry")
-	}
-	blocks := table.logicalSize / table.hunkBytes
-	if table.logicalSize%table.hunkBytes != 0 {
-		blocks++
-	}
 	reader := &chdBinReader{
-		handle:        handle,
-		table:         table,
+		decoder:       decoder,
 		layout:        layout,
-		framesPerHunk: framesPerHunk,
-		hunkBuffer:    make([]byte, table.hunkBytes),
-		blocks:        blocks,
+		framesPerHunk: h.framesPerHunk,
+		blocks:        h.blocks,
 		cacheLimit:    min(max(cacheBlocks, 0), MaxCacheBlocks),
-		maxCacheBytes: cacheByteBudget(),
 	}
 	return reader, reader, nil
 }
@@ -80,19 +57,10 @@ func openCHDBIN(path string, table cdTrackTable, layout *cdLayout, expected os.F
 func (r *chdBinReader) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed {
-		return nil
-	}
-	if r.handle != nil {
-		C.chd_close(r.handle)
-		r.handle = nil
-	}
-	r.closed = true
 	r.cache = nil
 	r.cacheOrder = nil
 	r.cachedBytes = 0
-	r.hunkBuffer = nil
-	return nil
+	return r.decoder.close()
 }
 
 func (r *chdBinReader) Seek(offset int64, whence int) (int64, error) {
@@ -122,7 +90,7 @@ func (r *chdBinReader) Seek(offset int64, whence int) (int64, error) {
 func (r *chdBinReader) Read(out []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed || r.handle == nil {
+	if r.decoder.handle == nil {
 		return 0, os.ErrClosed
 	}
 	if len(out) == 0 {
@@ -189,27 +157,25 @@ func (r *chdBinReader) hunk(index int64) ([]byte, error) {
 		}
 		return data, nil
 	}
-	if len(r.hunkBuffer) == 0 {
-		return nil, os.ErrClosed
-	}
-	if result := C.chd_read(r.handle, C.uint(index), unsafe.Pointer(&r.hunkBuffer[0])); result != 0 {
-		return nil, fmt.Errorf("chd_read failed for hunk %d: %d", index, result)
+	buffer, err := r.decoder.read(index)
+	if err != nil {
+		return nil, err
 	}
 	// Read copies each sector before asking for another hunk, so an
 	// uncached read can use the decoder's scratch buffer directly.
-	if r.cacheLimit == 0 || int64(len(r.hunkBuffer)) > r.maxCacheBytes {
-		return r.hunkBuffer, nil
+	if r.cacheLimit == 0 || int64(len(buffer)) > r.decoder.cacheBytes {
+		return buffer, nil
 	}
 	if r.cache == nil {
 		r.cache = make(map[int64][]byte)
 	}
-	for len(r.cacheOrder) >= r.cacheLimit || r.cachedBytes+int64(len(r.hunkBuffer)) > r.maxCacheBytes {
+	for len(r.cacheOrder) >= r.cacheLimit || r.cachedBytes+int64(len(buffer)) > r.decoder.cacheBytes {
 		oldest := r.cacheOrder[0]
 		r.cacheOrder = r.cacheOrder[1:]
 		r.cachedBytes -= int64(len(r.cache[oldest]))
 		delete(r.cache, oldest)
 	}
-	data := append([]byte(nil), r.hunkBuffer...)
+	data := append([]byte(nil), buffer...)
 	r.cache[index] = data
 	r.cacheOrder = append(r.cacheOrder, index)
 	r.cachedBytes += int64(len(data))

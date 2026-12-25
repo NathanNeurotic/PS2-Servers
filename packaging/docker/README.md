@@ -206,7 +206,10 @@ directory. On Unraid shares that is usually `--user 99:100`.
 The Edge image serves CHD over UDPFS alongside ISO, CSO and ZSO. It provides a
 decoded `.chd.iso` view and, for supported raw CD CHD v5 tracks, virtual `.cue`
 and `.bin` files. The BIN contains 2352-byte sectors without subchannel data.
-Direct opens of a `.chd` path serve the original container. See the
+Direct opens of a `.chd` path serve the original container. Set
+`COMPRESSION_CACHE_SIZE` to limit decoded hunks per ISO or BIN open (default
+32, zero disables caching). The [shared CHD decoder budget](../../docs/EDGE.md#compression-cache)
+can reject additional opens with `ENOMEM` until a decoder closes. See the
 [Edge compression matrix](../../docs/EDGE.md#compression-matrix).
 
 The default command is `udpfs`. Put another Edge command after the image name

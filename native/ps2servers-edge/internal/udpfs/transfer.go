@@ -3,6 +3,7 @@ package udpfs
 import (
 	"encoding/binary"
 	"errors"
+	"github.com/NathanNeurotic/PS2-Servers/native/ps2servers-edge/internal/compression"
 	"github.com/NathanNeurotic/PS2-Servers/native/ps2servers-edge/internal/filesystem"
 	"github.com/NathanNeurotic/PS2-Servers/native/ps2servers-edge/internal/protocol"
 	"github.com/NathanNeurotic/PS2-Servers/native/ps2servers-edge/internal/session"
@@ -232,6 +233,9 @@ func (s *Server) sendTransferPackets(st *session.State, header, data []byte) boo
 
 func (s *Server) sendSimple(st *session.State, payload []byte) { s.sendTransfer(st, nil, payload) }
 func errno(err error) int32 {
+	if errors.Is(err, compression.ErrCHDBudget) {
+		return -eNOMEM
+	}
 	if err == nil {
 		return 0
 	}

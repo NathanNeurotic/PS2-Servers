@@ -12,6 +12,7 @@ import (
 const (
 	eNOENT       = int32(syscall.ENOENT)
 	eIO          = int32(syscall.EIO)
+	eNOMEM       = int32(syscall.ENOMEM)
 	eBADF        = int32(syscall.EBADF)
 	eACCES       = int32(syscall.EACCES)
 	eBUSY        = int32(syscall.EBUSY)

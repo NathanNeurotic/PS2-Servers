@@ -110,7 +110,15 @@ A console reading sequentially touches the same compressed block repeatedly
 inside a single request. Without a cache each of those touches re-inflates the
 block from disk — wasted CPU on exactly the low-power hardware Edge targets.
 `--compression-cache-size` bounds how many decompressed blocks are retained per
-open image; the default of 32 is a few hundred kilobytes.
+open image. The default is 32 blocks. For CHD, one block is one hunk, including
+when a client reads a virtual BIN. Set the count to zero to disable caching.
+
+CHD decoders share a process-wide allowance of 128 MiB or one quarter of
+detected RAM, whichever is smaller. Edge also takes a readable Linux cgroup
+memory limit into account. Each decoded ISO or BIN open reserves an estimate
+for the hunk map, codec workspace, buffers and permitted cache. If the request
+would exceed the allowance, UDPFS returns `ENOMEM`. Closing a handle frees
+its reservation. This limits decoder admission, not total process memory.
 
 `--no-compression` serves CSO/ZSO containers as the raw bytes on disk and stops
 them standing in for a missing `.iso`. It is a **diagnostic** for comparing

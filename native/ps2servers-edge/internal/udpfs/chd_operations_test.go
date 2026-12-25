@@ -74,3 +74,28 @@ func TestCHDVirtualAliasAndRawContainer(t *testing.T) {
 		t.Errorf("direct CHD GETSTAT = %d, %d; want raw %d", result, size, len(raw))
 	}
 }
+
+func TestCHDOverBudgetLeavesPlainISOAvailable(t *testing.T) {
+	root := t.TempDir()
+	data, err := os.ReadFile(filepath.Join("..", "compression", "testdata", "test_dvd.chd"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// With 4 KiB hunks, the expanded v5 map alone would take 192 MiB.
+	binary.BigEndian.PutUint64(data[32:40], 64<<30)
+	if err := os.WriteFile(filepath.Join(root, "large.chd"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plain := []byte("plain ISO sector")
+	if err := os.WriteFile(filepath.Join(root, "plain.iso"), plain, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	addr := startServerAt(t, root, true)
+	first, second := dial(t, addr), dial(t, addr)
+	if got := result(first.send(openMsg("large.chd.iso", fioRead, false))); got != -eNOMEM {
+		t.Fatalf("over-budget OPEN returned %d, want ENOMEM", got)
+	}
+	if got, data := readUDPFSHandlePrefix(t, second, "plain.iso", len(plain)); got != 0 || !bytes.Equal(data, plain) {
+		t.Fatalf("plain ISO after rejected CHD: result %d, data %q", got, data)
+	}
+}

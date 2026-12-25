@@ -24,37 +24,83 @@ var backendCHDHunkBytes = func(handle unsafe.Pointer) uint32 {
 	return uint32(C.ps2_chd_hunk_bytes((*C.chd_file)(handle)))
 }
 
-func openCHD(path string) (*Image, error) {
-	h, err := parseCHDHeader(path)
+type chdDecoder struct {
+	handle     *C.chd_file
+	hunkBuffer []byte
+	budget     *chdBudget
+	reserved   int64
+	cacheBytes int64
+}
+
+func openCHDDecoder(path string, h chdHeader, cacheBlocks int, blockBytes int64) (*chdDecoder, error) {
+	count := min(int64(max(cacheBlocks, 0)), MaxCacheBlocks, h.blocks)
+	cacheBytes := min(count*blockBytes, cacheByteBudget())
+	reserved, err := decoderBytes(path, h, cacheBytes)
 	if err != nil {
+		return nil, err
+	}
+	budget := decoderBudget()
+	if err := budget.reserve(reserved); err != nil {
 		return nil, err
 	}
 	cpath := C.CString(path)
 	defer C.free(unsafe.Pointer(cpath))
 	var handle *C.chd_file
 	if result := C.chd_open(cpath, C.CHD_OPEN_READ, nil, &handle); result != 0 {
+		budget.release(reserved)
 		return nil, fmt.Errorf("chd_open failed: %d", result)
 	}
+	d := &chdDecoder{handle: handle, budget: budget, reserved: reserved, cacheBytes: cacheBytes}
 	if actual := backendCHDHunkBytes(unsafe.Pointer(handle)); int64(actual) != h.hunkSize {
-		C.chd_close(handle)
+		d.close()
 		return nil, fmt.Errorf("CHD hunk size mismatch: parsed %d, backend %d", h.hunkSize, actual)
+	}
+	d.hunkBuffer = make([]byte, h.hunkSize)
+	return d, nil
+}
+
+func (d *chdDecoder) close() error {
+	if d.handle != nil {
+		C.chd_close(d.handle)
+		d.handle = nil
+		d.hunkBuffer = nil
+		d.budget.release(d.reserved)
+	}
+	return nil
+}
+
+func (d *chdDecoder) read(block int64) ([]byte, error) {
+	if d.handle == nil {
+		return nil, os.ErrClosed
+	}
+	if result := C.chd_read(d.handle, C.uint(block), unsafe.Pointer(&d.hunkBuffer[0])); result != 0 {
+		return nil, fmt.Errorf("chd_read failed for hunk %d: %d", block, result)
+	}
+	return d.hunkBuffer, nil
+}
+
+func openCHD(path string, cacheBlocks int) (*Image, error) {
+	h, err := parseCHDHeader(path)
+	if err != nil {
+		return nil, err
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		C.chd_close(handle)
 		return nil, err
 	}
-	hunkBuffer := make([]byte, int(h.hunkSize))
-	img := &Image{format: "chd", size: h.size, fileSize: info.Size(), blockSize: h.blockSize, chd: &chdState{}}
+	decoder, err := openCHDDecoder(path, h, cacheBlocks, h.blockSize)
+	if err != nil {
+		return nil, err
+	}
+	state := &chdState{close: decoder.close, cacheBytes: decoder.cacheBytes}
+	img := &Image{format: "chd", size: h.size, fileSize: info.Size(), blockSize: h.blockSize, chd: state}
 	img.chd.readBlock = func(block int64) ([]byte, error) {
-		if handle == nil {
-			return nil, os.ErrClosed
-		}
 		if block < 0 || block >= h.blocks {
 			return nil, io.EOF
 		}
-		if result := C.chd_read(handle, C.uint(block), unsafe.Pointer(&hunkBuffer[0])); result != 0 {
-			return nil, fmt.Errorf("chd_read failed for hunk %d: %d", block, result)
+		hunkBuffer, err := decoder.read(block)
+		if err != nil {
+			return nil, err
 		}
 		if !h.isCD {
 			out := make([]byte, len(hunkBuffer))
@@ -67,13 +113,6 @@ func openCHD(path string) (*Image, error) {
 			out = append(out, chdExtractUserData(hunkBuffer[start:start+2352])...)
 		}
 		return out, nil
-	}
-	img.chd.close = func() error {
-		if handle != nil {
-			C.chd_close(handle)
-			handle = nil
-		}
-		return nil
 	}
 	return img, nil
 }

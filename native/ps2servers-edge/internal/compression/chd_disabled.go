@@ -4,7 +4,7 @@ package compression
 
 const CHDAvailable = false
 
-func openCHD(path string) (*Image, error) {
+func openCHD(path string, cacheBlocks int) (*Image, error) {
 	return nil, ErrCHDUnavailable
 }
 
