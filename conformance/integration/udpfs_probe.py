@@ -216,6 +216,14 @@ def check_boot_reads(sock, host, port, path, expected):
     # opened by the launcher, with both transport sequences reset.
     target = discover(sock, host, port, 0, False)
     server_seq = 0
+
+    def next_packet(packet, addr):
+        if len(packet) < 6 or addr[1] != target[1] or parse_header(packet)[0] != DATA:
+            return False
+        seq, _, payload = parse_data(packet)
+        # Retransmissions and ACK-only packets share the deadline for this sequence.
+        return seq == server_seq and bool(payload)
+
     last_start = len(expected) // SECTOR_SIZE - BOOT_SECTORS
     for client_seq in range(reads):
         start = last_start * client_seq // (reads - 1)
@@ -225,15 +233,12 @@ def check_boot_reads(sock, host, port, path, expected):
         received = bytearray()
         packets = 0
         while True:
-            packet, origin = receive_until(sock, lambda p, a: len(p) >= 6
-                                           and parse_header(p)[0] == DATA
-                                           and a[1] == target[1])
+            try:
+                packet, origin = receive_until(sock, next_packet)
+            except TimeoutError as exc:
+                raise TimeoutError(f"BREAD stalled after {packets} packets: "
+                                   f"expected sequence {server_seq}") from exc
             seq, flags, payload = parse_data(packet)
-            if not payload:
-                continue
-            if seq != server_seq:
-                raise AssertionError(f"BREAD stalled after {packets} packets: got "
-                                     f"sequence {seq}, expected {server_seq}")
             server_seq = (server_seq + 1) & MASK
             if packets == 0:
                 opcode, result = struct.unpack_from("<B3xi", payload)
