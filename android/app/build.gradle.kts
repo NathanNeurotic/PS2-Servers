@@ -7,8 +7,8 @@ plugins {
 }
 
 fun readDesktopVersion(): Pair<String, Int> {
-    val fallbackVersion = "1.0.4"
-    val fallbackCode = 10004
+    val fallbackVersion = "1.0.5"
+    val fallbackCode = 10005
     val metaFile = rootProject.file("../launcher/release_metadata.py")
     if (!metaFile.isFile) return fallbackVersion to fallbackCode
     val text = metaFile.readText(Charsets.UTF_8)

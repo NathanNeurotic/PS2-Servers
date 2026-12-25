@@ -5,6 +5,13 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- Edge / UDPFS: fixed a UDPFS flow-control stall during Neutrino boot reads by advancing the 8-packet send window whenever a partial cumulative ACK (such as Neutrino's 6-packet ACK cadence) frees a slot, while keeping retransmission handling and final ACK confirmation (#379). Hardware-tested by treyturner on a SCPH-39001 with RiptOPL-RA, and covered by regression and container replay tests.
+- Edge Docker (`ghcr.io/nathanneurotic/ps2-servers-edge`): enabled CHD support by default on the Linux amd64 and arm64 container images, serving `.chd` files as virtual `.chd.iso` images and exposing virtual `.cue`/`.bin` views for supported raw CD tracks, with shared CHD decoder memory-budget and compression-cache limits (#388). Standalone CGO-free Edge downloads and router packages remain unchanged. Qualified on native amd64 and arm64 CI runners; earlier branch hardware-tested on a physical PS2 by treyturner.
+- Docs: added cAIntroller to the shared project links (#385).
+- Credits: [treyturner](https://github.com/treyturner) for the UDPFS partial-ACK fix, Edge container CHD support, and hardware testing (#379, #388).
+
+### Earlier, in v1.0.4
+
 - Desktop: fixed unreadable light-on-white rows and hovered column headers in the Game Library, Sessions, and RetroAchievements tables on the dark theme (#377, #378). Host-tested on Windows.
 - Desktop: checks for updates at startup (can be disabled in settings), keeps explicit approval before installing, reports overlapping manual checks, and clarifies SMB port requirements (#373).
 - RetroAchievements: engine now serves xeRAbora 2.4 game patches (`RAW1` and `RAX1` tails on `RAQ1` replies) using xeRAbora 2.4's built-in patch list (#372).
