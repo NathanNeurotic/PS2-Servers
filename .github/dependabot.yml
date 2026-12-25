@@ -11,6 +11,15 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "ci"
+    # init, autobuild and analyze must always run the same CodeQL Action
+    # version: a workflow that mixes them fails with "Loaded a configuration
+    # file for version X, but running version Y". Dependabot opens one pull
+    # request per action path unless they are grouped, so every CodeQL bump
+    # used to arrive as three PRs that each failed on its own (#380-#382).
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
 
   # Python build dependencies pinned in requirements-build.txt (Nuitka, etc.).
   - package-ecosystem: "pip"
