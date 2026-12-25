@@ -79,16 +79,16 @@ def receive_until(sock, predicate, timeout=3.0):
     raise TimeoutError("expected packet not received")
 
 
-def receive_response(sock, opcode):
+def receive_response(sock, opcode, expected_seq):
     def matches(packet, _addr):
         if len(packet) < 6 or parse_header(packet)[0] != DATA:
             return False
-        _seq, _flags, payload = parse_data(packet)
-        return bool(payload) and payload[0] == opcode
+        seq, _flags, payload = parse_data(packet)
+        return seq == expected_seq and bool(payload) and payload[0] == opcode
 
     packet, addr = receive_until(sock, matches)
-    seq, _flags, payload = parse_data(packet)
-    return seq, payload, addr
+    _, _, payload = parse_data(packet)
+    return payload, addr
 
 
 def discover(sock, host, port, sequence, modulo):
@@ -142,18 +142,22 @@ def check_listing(request, path, expected_size):
 def run_client(sock, host, port, path, expected, discovery_seq, first_seq, modulo, read_only, listed):
     target = discover(sock, host, port, discovery_seq, modulo)
     client_seq = first_seq
+    # Only Modulo's compatibility INFORM consumes a server sequence.
+    server_seq = 1 if modulo else 0
 
     def request(message, reply):
-        nonlocal client_seq
+        nonlocal client_seq, server_seq
         sock.sendto(data_packet(client_seq, message), target)
         try:
-            server_seq, payload, response_addr = receive_response(sock, reply)
+            payload, response_addr = receive_response(sock, reply, server_seq)
         except TimeoutError as exc:
-            raise TimeoutError(f"no reply {reply:#x} to opcode {message[0]:#x}, sequence {client_seq}") from exc
-        client_seq = (client_seq + 1) & MASK
+            raise TimeoutError(f"no reply {reply:#x} at server sequence {server_seq} "
+                               f"to opcode {message[0]:#x}, client sequence {client_seq}") from exc
         if response_addr[1] != target[1]:
             raise AssertionError(f"reply {reply:#x} used the wrong local response socket")
         sock.sendto(ack_packet(server_seq), response_addr)
+        client_seq = (client_seq + 1) & MASK
+        server_seq = (server_seq + 1) & MASK
         return payload
 
     name = path.encode("utf-8") + b"\0"
@@ -201,12 +205,12 @@ def check_boot_reads(sock, host, port, path, expected):
     name = path.encode("utf-8") + b"\0"
     sock.sendto(data_packet(0, struct.pack("<BBHI", OPEN_REQ, 0, 1, 0) + name,
                             MASK), target)
-    server_seq, payload, origin = receive_response(sock, OPEN_REPLY)
+    payload, origin = receive_response(sock, OPEN_REPLY, 0)
     handle, = struct.unpack_from("<i", payload, 4)
     size, = struct.unpack_from("<Q", payload, 12)
     if handle <= 0 or size != len(expected) or origin[1] != target[1]:
         raise AssertionError(f"boot OPEN handle/size mismatch: {handle}/{size}")
-    sock.sendto(ack_packet(server_seq), origin)
+    sock.sendto(ack_packet(0), origin)
 
     # The game loader re-discovers on the same socket and uses the FILEID
     # opened by the launcher, with both transport sequences reset.
@@ -250,11 +254,11 @@ def check_boot_reads(sock, host, port, path, expected):
 
     message = struct.pack("<B3xi", CLOSE_REQ, handle)
     sock.sendto(data_packet(reads, message, (server_seq - 1) & MASK), target)
-    seq, payload, origin = receive_response(sock, CLOSE_REPLY)
+    payload, origin = receive_response(sock, CLOSE_REPLY, server_seq)
     result, = struct.unpack_from("<i", payload, 4)
-    if result != 0 or seq != server_seq or origin[1] != target[1]:
-        raise AssertionError(f"boot CLOSE returned {result}, sequence {seq}")
-    sock.sendto(ack_packet(seq), origin)
+    if result != 0 or origin[1] != target[1]:
+        raise AssertionError(f"boot CLOSE returned {result}, sequence {server_seq}")
+    sock.sendto(ack_packet(server_seq), origin)
     print(f"UDPFS boot reads: {path}, {reads} matching 16 KiB reads after FILEID handoff")
 
 
