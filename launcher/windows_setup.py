@@ -22,6 +22,20 @@ _FW_DIR_IN = 1
 _FW_ACTION_ALLOW = 1
 _FW_PROFILE2_ALL = 2147483647  # NET_FW_PROFILE2_ALL (Domain | Private | Public)
 _FW_PROTOCOLS = {"TCP": 6, "UDP": 17, "ANY": 256}
+# PowerShell 2.0-compatible rule lookup: INetFwRules.Item() throws
+# FileNotFoundException / COMException(0x80070002) when absent. Only treat
+# that verified not-found error as $null; rethrow all other COM/RPC errors.
+_PS_GET_FW_RULE_OR_NULL = [
+    "function Get-FwRuleOrNull($fw, $name) {",
+    "  try { return $fw.Rules.Item($name) } catch {",
+    "    $ex = $_.Exception",
+    "    if ($ex.InnerException) { $ex = $ex.InnerException }",
+    "    $notFound = ($ex -is [System.IO.FileNotFoundException]) -or (($ex -is [System.Runtime.InteropServices.COMException]) -and ($ex.ErrorCode -eq -2147024894))",
+    "    if ($notFound) { return $null }",
+    "    throw",
+    "  }",
+    "}",
+]
 # Windows Firewall queries are far slower than they look, and almost none of the
 # cost is the query. Measured on a 1091-rule Windows 11 box, in a fresh
 # powershell.exe, asking about two rules:
@@ -280,6 +294,8 @@ def needs_setup(key, values, log=None):
     # every match; apply_setup removes by name before creating, so duplicates do
     # not accumulate.
     script = "\n".join([
+        "$ErrorActionPreference = 'Stop'",
+    ] + _PS_GET_FW_RULE_OR_NULL + [
         "$svc = Get-Service -Name mpssvc -ErrorAction SilentlyContinue",
         "if ($svc -and $svc.Status -ne 'Running') {",
         "  Write-Output 'FIREWALL_OFF'",
@@ -287,9 +303,11 @@ def needs_setup(key, values, log=None):
         "  $fw = New-Object -ComObject HNetCfg.FwPolicy2",
         "  $activeProfiles = $fw.CurrentProfileTypes",
         "  if (-not $activeProfiles) { $activeProfiles = 7 }",
-        "  $fwEnabled = $false",
-        "  foreach ($p in @(1, 2, 4)) {",
-        "    if (($activeProfiles -band $p) -and $fw.FirewallEnabled($p)) { $fwEnabled = $true }",
+        "  $fwEnabled = ($fw.LocalPolicyModifyState -ne 0)",
+        "  if (-not $fwEnabled) {",
+        "    foreach ($p in @(1, 2, 4)) {",
+        "      if (($activeProfiles -band $p) -and $fw.FirewallEnabled($p)) { $fwEnabled = $true }",
+        "    }",
         "  }",
         "  if (-not $fwEnabled) {",
         "    Write-Output 'FIREWALL_OFF'",
@@ -298,16 +316,14 @@ def needs_setup(key, values, log=None):
         "    $appProgram = {}".format(program),
         "    $checkAppRule = {}".format("$true" if check_app_rule else "$false"),
         "    $wanted = {}".format(rule_array),
-        "    $appFound = $null",
-        "    try { $appFound = $fw.Rules.Item($appRuleName) } catch {}",
+        "    $appFound = Get-FwRuleOrNull $fw $appRuleName",
         "    if ($checkAppRule -and -not $appFound) {",
         "      Write-Output ('NEED_RULE=' + $appRuleName)",
         "    } elseif ($checkAppRule -and $appFound.ApplicationName -ne $appProgram) {",
         "      Write-Output ('NEED_RULE=' + $appRuleName)",
         "    }",
         "    foreach ($name in $wanted) {",
-        "      $found = $null",
-        "      try { $found = $fw.Rules.Item($name) } catch {}",
+        "      $found = Get-FwRuleOrNull $fw $name",
         "      if (-not $found) { Write-Output ('NEED_RULE=' + $name) }",
         "    }",
         "  }",
@@ -365,18 +381,18 @@ def apply_setup(key, values):
     rules = _firewall_rules(key, values)
     rule_lines = []
     if rules:
-        rule_lines.append("$fw = New-Object -ComObject HNetCfg.FwPolicy2")
+        rule_lines += _PS_GET_FW_RULE_OR_NULL + [
+            "$fw = New-Object -ComObject HNetCfg.FwPolicy2",
+        ]
     for rule in rules:
         name = _ps_quote(rule["name"])
         rule_lines += [
             "$ruleName = {}".format(name),
-            "$existing = $null",
-            "try { $existing = $fw.Rules.Item($ruleName) } catch {}",
+            "$existing = Get-FwRuleOrNull $fw $ruleName",
             "if ($existing) {",
             "  Write-Output ('Refreshing firewall rule: ' + $ruleName)",
             "  for ($i = 0; $i -lt 32; $i++) {",
-            "    $probe = $null",
-            "    try { $probe = $fw.Rules.Item($ruleName) } catch {}",
+            "    $probe = Get-FwRuleOrNull $fw $ruleName",
             "    if (-not $probe) { break }",
             "    $fw.Rules.Remove($ruleName)",
             "  }",
@@ -452,6 +468,7 @@ def remove_setup():
     prefix = _ps_quote(FIREWALL_RULE_PREFIX + "*")
     script = "\n".join([
         "$ErrorActionPreference = 'Stop'",
+    ] + _PS_GET_FW_RULE_OR_NULL + [
         "$fw = New-Object -ComObject HNetCfg.FwPolicy2",
         "$prefix = {}".format(prefix),
         "$names = @()",
@@ -469,10 +486,12 @@ def remove_setup():
         "  foreach ($name in $unique) {",
         "    Write-Output ('Removing firewall rule: ' + $name)",
         "    for ($i = 0; $i -lt 32; $i++) {",
-        "      $probe = $null",
-        "      try { $probe = $fw.Rules.Item($name) } catch {}",
+        "      $probe = Get-FwRuleOrNull $fw $name",
         "      if (-not $probe) { break }",
         "      $fw.Rules.Remove($name)",
+        "    }",
+        "    if (Get-FwRuleOrNull $fw $name) {",
+        "      throw ('Firewall rule could not be removed: ' + $name)",
         "    }",
         "  }",
         "  Write-Output ('Removed PS2 Servers firewall rules: ' + $names.Count)",

@@ -3860,8 +3860,9 @@ class LauncherApp:
         # all_ipv4() here would block the startup path on getaddrinfo for nothing.
         # Fingerprints whose firewall state we have already confirmed clean. A
         # stale one only costs a rescan, never a wrong answer: the fingerprint
-        # changes whenever the exe or ports do.
-        self._firewall_ok = set(self.saved.get("firewall_ok") or [])
+        # changes whenever the exe or ports do. Key bumped to firewall_ok_v2 so
+        # pre-upgrade entries saved while Windows Firewall was off are dropped.
+        self._firewall_ok = set(self.saved.get("firewall_ok_v2") or [])
         ip = self.saved.get("ip")
         if ip and (ip in self._detected_ips() or self.saved.get("ip_custom")):
             self.ip_var.set(ip)
@@ -3904,7 +3905,7 @@ class LauncherApp:
             active = [k for k in self.cards if self.is_running(k)]
         data = {"servers": {key: card.values() for key, card in self.cards.items()},
                 "ip": self.ip_var.get(),
-                "firewall_ok": sorted(getattr(self, "_firewall_ok", ())),
+                "firewall_ok_v2": sorted(getattr(self, "_firewall_ok", ())),
                 "ip_custom": self.ip_var.get() not in self._detected_ips(),
                 "close_to_tray": bool(self.close_to_tray_var.get()),
                 "minimize_to_tray": bool(self.minimize_to_tray_var.get()),

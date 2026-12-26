@@ -18,6 +18,20 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     exit 1
 }
 
+function Get-FwRuleOrNull($fw, $name) {
+    try {
+        return $fw.Rules.Item($name)
+    } catch {
+        $ex = $_.Exception
+        if ($ex.InnerException) { $ex = $ex.InnerException }
+        $notFound = ($ex -is [System.IO.FileNotFoundException]) -or (
+            ($ex -is [System.Runtime.InteropServices.COMException]) -and ($ex.ErrorCode -eq -2147024894)
+        )
+        if ($notFound) { return $null }
+        throw
+    }
+}
+
 $fw = New-Object -ComObject HNetCfg.FwPolicy2
 $prefix = "PS2 Servers - *"
 $names = @()
@@ -42,10 +56,12 @@ foreach ($name in $names) {
 foreach ($name in $unique) {
     Write-Host ("Removing firewall rule: " + $name)
     for ($i = 0; $i -lt 32; $i++) {
-        $probe = $null
-        try { $probe = $fw.Rules.Item($name) } catch {}
+        $probe = Get-FwRuleOrNull $fw $name
         if (-not $probe) { break }
         $fw.Rules.Remove($name)
+    }
+    if (Get-FwRuleOrNull $fw $name) {
+        throw ("Firewall rule could not be removed: " + $name)
     }
 }
 

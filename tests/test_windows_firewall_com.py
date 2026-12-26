@@ -156,10 +156,14 @@ class WindowsFirewallComTests(unittest.TestCase):
         script, needed, notes = self._capture_needs("udpfs", {}, stdout="FIREWALL_OFF\n")
         self.assertFalse(needed)
         self.assertTrue(any("skipping firewall setup" in n for n in notes), notes)
+        self.assertIn("$ErrorActionPreference = 'Stop'", script)
         self.assertIn("Get-Service -Name mpssvc", script)
         self.assertIn("CurrentProfileTypes", script)
+        self.assertIn("LocalPolicyModifyState", script)
         self.assertIn("FirewallEnabled($p)", script)
         self.assertIn("@(1, 2, 4)", script)
+        self.assertIn("Get-FwRuleOrNull", script)
+        self.assertNotIn("catch {}", script)
 
         _, needed_missing, notes_missing = self._capture_needs(
             "udpfs", {}, stdout="NEED_RULE=PS2 Servers - App\n")
@@ -169,6 +173,25 @@ class WindowsFirewallComTests(unittest.TestCase):
         _, needed_clean, notes_clean = self._capture_needs("udpfs", {}, stdout="")
         self.assertFalse(needed_clean)
         self.assertEqual(notes_clean, [])
+
+    def test_lookup_errors_are_not_blindly_swallowed_and_removal_verifies_result(self):
+        apply_script, _ = self._capture_apply("udpfs", {"port": "62966"})
+        remove_script, _ = self._capture_remove()
+        ps1_path = os.path.join(ROOT, "tools", "remove-windows-firewall-rules.ps1")
+        with open(ps1_path, "r", encoding="utf-8") as handle:
+            ps1_content = handle.read()
+
+        for label, script in (
+            ("apply_setup", apply_script),
+            ("remove_setup", remove_script),
+            ("remove-windows-firewall-rules.ps1", ps1_content),
+        ):
+            with self.subTest(script=label):
+                self.assertIn("Get-FwRuleOrNull", script)
+                self.assertNotIn("catch {}", script)
+
+        self.assertIn("Firewall rule could not be removed", remove_script)
+        self.assertIn("Firewall rule could not be removed", ps1_content)
 
     def test_remove_ps1_script_is_win7_compatible(self):
         ps1_path = os.path.join(ROOT, "tools", "remove-windows-firewall-rules.ps1")
@@ -205,6 +228,96 @@ class WindowsFirewallComTests(unittest.TestCase):
         )
         app._remember_firewall_ok.assert_called_once_with("fp-clean")
         app._launch_server.assert_called_once()
+
+    def test_gui_restore_drops_legacy_firewall_ok_and_uses_v2_key(self):
+        try:
+            import tkinter as tk
+        except ImportError:
+            raise unittest.SkipTest("no tkinter")
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            raise unittest.SkipTest("no display")
+
+        try:
+            app = gui.LauncherApp(root)
+            app._invite_ps2_setup_guide = False
+            app.saved = {
+                "firewall_ok": ["legacy-stale-fp"],
+                "firewall_ok_v2": ["verified-v2-fp"],
+            }
+            app._restore()
+            self.assertEqual(app._firewall_ok, {"verified-v2-fp"})
+
+            written = {}
+            with mock.patch.object(gui.config, "save",
+                                   side_effect=lambda d: (written.update(d), True)[1]):
+                self.assertTrue(app._save())
+            self.assertEqual(written.get("firewall_ok_v2"), ["verified-v2-fp"])
+            self.assertNotIn("firewall_ok", written)
+        finally:
+            app._shutting_down = True
+            root.destroy()
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows PowerShell runtime check")
+    def test_get_fw_rule_or_null_runtime_behavior(self):
+        helper = "\n".join(windows_setup._PS_GET_FW_RULE_OR_NULL)
+        missing_script = "\n".join([
+            "$ErrorActionPreference = 'Stop'",
+            helper,
+            "$fw = New-Object -ComObject HNetCfg.FwPolicy2",
+            "$r = Get-FwRuleOrNull $fw 'PS2 Servers - NonExistent_Test_Rule_XYZ'",
+            "if ($null -ne $r) { exit 2 }",
+            "Write-Output 'MISSING_OK'",
+        ])
+        res = subprocess.run(
+            [windows_setup._powershell_executable(), "-NoProfile", "-NonInteractive",
+             "-Command", missing_script],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr or res.stdout)
+        self.assertIn("MISSING_OK", res.stdout)
+
+        denied_script = "\n".join([
+            "$ErrorActionPreference = 'Stop'",
+            helper,
+            "$fakeRules = New-Object PSObject",
+            "$fakeRules | Add-Member -MemberType ScriptMethod -Name Item -Value { param($n) throw (New-Object System.UnauthorizedAccessException 'denied') }",
+            "$fakeFw = New-Object PSObject -Property @{ Rules = $fakeRules }",
+            "$null = Get-FwRuleOrNull $fakeFw 'PS2 Servers - App'",
+            "Write-Output 'SHOULD_NOT_REACH'",
+        ])
+        res_denied = subprocess.run(
+            [windows_setup._powershell_executable(), "-NoProfile", "-NonInteractive",
+             "-Command", denied_script],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertNotEqual(res_denied.returncode, 0)
+        self.assertNotIn("SHOULD_NOT_REACH", res_denied.stdout)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows PowerShell runtime check")
+    def test_profile_query_error_does_not_emit_firewall_off(self):
+        script = "\n".join([
+            "$ErrorActionPreference = 'Stop'",
+            "$fw = New-Object PSObject -Property @{ CurrentProfileTypes = 2; LocalPolicyModifyState = 0 }",
+            "$fw | Add-Member -MemberType ScriptMethod -Name FirewallEnabled -Value { param($p) throw (New-Object System.Runtime.InteropServices.COMException 'rpc failed') }",
+            "$activeProfiles = $fw.CurrentProfileTypes",
+            "if (-not $activeProfiles) { $activeProfiles = 7 }",
+            "$fwEnabled = ($fw.LocalPolicyModifyState -ne 0)",
+            "if (-not $fwEnabled) {",
+            "  foreach ($p in @(1, 2, 4)) {",
+            "    if (($activeProfiles -band $p) -and $fw.FirewallEnabled($p)) { $fwEnabled = $true }",
+            "  }",
+            "}",
+            "if (-not $fwEnabled) { Write-Output 'FIREWALL_OFF' }",
+        ])
+        res = subprocess.run(
+            [windows_setup._powershell_executable(), "-NoProfile", "-NonInteractive",
+             "-Command", script],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertNotEqual(res.returncode, 0)
+        self.assertNotIn("FIREWALL_OFF", res.stdout)
 
     @unittest.skipUnless(sys.platform == "win32", "Windows PowerShell syntax check")
     def test_powershell_syntax_of_all_firewall_scripts(self):
