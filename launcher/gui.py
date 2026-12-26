@@ -197,7 +197,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\remove-windows-firewall-rules.p
 
 Equivalent manual command:
 
-Get-NetFirewallRule -DisplayName "PS2 Servers - *" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+$fw = New-Object -ComObject HNetCfg.FwPolicy2; @($fw.Rules | Where-Object { $_.Name -like 'PS2 Servers - *' }) | ForEach-Object { $fw.Rules.Remove($_.Name) }
 
 Release transparency
 
@@ -2857,10 +2857,12 @@ class LauncherApp:
             self._append_log(key, "[setup] Windows setup check failed; elevation will retry: {}\n".format(error))
 
         # Remember a clean answer so the next start skips the scan. Only a real
-        # clean one: an error means we never learned anything, and a timeout means
-        # we gave up rather than confirmed.
+        # clean one: an error means we never learned anything, a timeout means
+        # we gave up rather than confirmed, and skipping because Windows
+        # Firewall is off must re-check on later starts if it is re-enabled.
         if fingerprint and not setup_needed and not error \
-                and not any("timed out" in n for n in (notes or [])):
+                and not any("timed out" in n or "skipping firewall setup" in n
+                            for n in (notes or [])):
             self._remember_firewall_ok(fingerprint)
 
         take_445 = key.startswith("smb") and bool(values.get("take_445"))
@@ -3858,8 +3860,9 @@ class LauncherApp:
         # all_ipv4() here would block the startup path on getaddrinfo for nothing.
         # Fingerprints whose firewall state we have already confirmed clean. A
         # stale one only costs a rescan, never a wrong answer: the fingerprint
-        # changes whenever the exe or ports do.
-        self._firewall_ok = set(self.saved.get("firewall_ok") or [])
+        # changes whenever the exe or ports do. Key bumped to firewall_ok_v2 so
+        # pre-upgrade entries saved while Windows Firewall was off are dropped.
+        self._firewall_ok = set(self.saved.get("firewall_ok_v2") or [])
         ip = self.saved.get("ip")
         if ip and (ip in self._detected_ips() or self.saved.get("ip_custom")):
             self.ip_var.set(ip)
@@ -3902,7 +3905,7 @@ class LauncherApp:
             active = [k for k in self.cards if self.is_running(k)]
         data = {"servers": {key: card.values() for key, card in self.cards.items()},
                 "ip": self.ip_var.get(),
-                "firewall_ok": sorted(getattr(self, "_firewall_ok", ())),
+                "firewall_ok_v2": sorted(getattr(self, "_firewall_ok", ())),
                 "ip_custom": self.ip_var.get() not in self._detected_ips(),
                 "close_to_tray": bool(self.close_to_tray_var.get()),
                 "minimize_to_tray": bool(self.minimize_to_tray_var.get()),

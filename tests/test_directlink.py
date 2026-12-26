@@ -776,7 +776,9 @@ class FirewallSafetyTests(unittest.TestCase):
               mock.patch.object(windows_setup, "_powershell",
                                 return_value=result) as ps:
             windows_setup.apply_setup("directlink", {"server_ip": SERVER})
-        self.assertIn("-LocalAddress '{}'".format(SERVER), ps.call_args.args[0])
+        script = ps.call_args.args[0]
+        self.assertIn("$rule.LocalAddresses = '{}'".format(SERVER), script)
+        self.assertNotIn("New-NetFirewallRule", script)
 
 
 class LauncherLifecycleTests(unittest.TestCase):

@@ -82,8 +82,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\remove-windows-firewall-rules.p
 or:
 
 ```powershell
-Get-NetFirewallRule -DisplayName "PS2 Servers - *" -ErrorAction SilentlyContinue |
-  Remove-NetFirewallRule
+$fw = New-Object -ComObject HNetCfg.FwPolicy2; @($fw.Rules | Where-Object { $_.Name -like 'PS2 Servers - *' }) | ForEach-Object { $fw.Rules.Remove($_.Name) }
 ```
 
 ## Disc ID inspection
