@@ -197,7 +197,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\remove-windows-firewall-rules.p
 
 Equivalent manual command:
 
-Get-NetFirewallRule -DisplayName "PS2 Servers - *" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+$fw = New-Object -ComObject HNetCfg.FwPolicy2; @($fw.Rules | Where-Object { $_.Name -like 'PS2 Servers - *' }) | ForEach-Object { $fw.Rules.Remove($_.Name) }
 
 Release transparency
 
@@ -2857,10 +2857,12 @@ class LauncherApp:
             self._append_log(key, "[setup] Windows setup check failed; elevation will retry: {}\n".format(error))
 
         # Remember a clean answer so the next start skips the scan. Only a real
-        # clean one: an error means we never learned anything, and a timeout means
-        # we gave up rather than confirmed.
+        # clean one: an error means we never learned anything, a timeout means
+        # we gave up rather than confirmed, and skipping because Windows
+        # Firewall is off must re-check on later starts if it is re-enabled.
         if fingerprint and not setup_needed and not error \
-                and not any("timed out" in n for n in (notes or [])):
+                and not any("timed out" in n or "skipping firewall setup" in n
+                            for n in (notes or [])):
             self._remember_firewall_ok(fingerprint)
 
         take_445 = key.startswith("smb") and bool(values.get("take_445"))

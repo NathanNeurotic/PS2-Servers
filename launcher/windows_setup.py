@@ -15,6 +15,13 @@ from .servers import frozen_self_exe, is_frozen, protocol_mode_value
 
 UDPBD_PORT = 0xBDBD
 FIREWALL_RULE_PREFIX = "PS2 Servers - "
+# HNetCfg.FWRule (INetFwRule) COM constants -- available since Windows Vista,
+# unlike the NetSecurity PowerShell module (*-NetFirewallRule) which was added
+# in Windows 8 / Server 2012 and does not exist on Windows 7.
+_FW_DIR_IN = 1
+_FW_ACTION_ALLOW = 1
+_FW_PROFILE2_ALL = 2147483647  # NET_FW_PROFILE2_ALL (Domain | Private | Public)
+_FW_PROTOCOLS = {"TCP": 6, "UDP": 17, "ANY": 256}
 # Windows Firewall queries are far slower than they look, and almost none of the
 # cost is the query. Measured on a 1091-rule Windows 11 box, in a fresh
 # powershell.exe, asking about two rules:
@@ -98,6 +105,13 @@ def _powershell(script):
 
 def _ps_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
+
+
+def _com_protocol(protocol):
+    key = str(protocol).strip().upper()
+    if key not in _FW_PROTOCOLS:
+        raise ValueError("Unsupported firewall protocol: {!r}".format(protocol))
+    return _FW_PROTOCOLS[key]
 
 
 def _server_program_path():
@@ -232,12 +246,12 @@ def needs_setup(key, values, log=None):
     Query failures deliberately return True: if Windows blocks the check, the
     elevated path is the safer and more useful fallback.
 
-    Exception: when the Windows Firewall service (mpssvc) is not running,
-    return False. A stopped firewall does not filter traffic, so allow rules
-    are pointless (and cannot be created); users on third-party firewalls or
-    with Windows Firewall disabled should not see an elevation prompt on every
-    start. The check runs on every start, so if the firewall is enabled later
-    the missing rules are detected then.
+    Exception: when the Windows Firewall service (mpssvc) is not running or
+    Windows Firewall is disabled on every active profile, return False. An
+    inactive firewall does not filter traffic, so allow rules are pointless;
+    users on third-party firewalls or with Windows Firewall disabled should not
+    see an elevation prompt on every start. The check runs on every start, so
+    if the firewall is enabled later the missing rules are detected then.
 
     ``log``, when given, receives short human-readable strings explaining why
     setup is or is not needed, for the per-server launcher log.
@@ -270,23 +284,33 @@ def needs_setup(key, values, log=None):
         "if ($svc -and $svc.Status -ne 'Running') {",
         "  Write-Output 'FIREWALL_OFF'",
         "} else {",
-        "$appRuleName = {}".format(app_rule),
-        "$appProgram = {}".format(program),
-        "$checkAppRule = {}".format("$true" if check_app_rule else "$false"),
-        "$wanted = {}".format(rule_array),
-        "$fw = New-Object -ComObject HNetCfg.FwPolicy2",
-        "$appFound = $null",
-        "try { $appFound = $fw.Rules.Item($appRuleName) } catch {}",
-        "if ($checkAppRule -and -not $appFound) {",
-        "  Write-Output ('NEED_RULE=' + $appRuleName)",
-        "} elseif ($checkAppRule -and $appFound.ApplicationName -ne $appProgram) {",
-        "  Write-Output ('NEED_RULE=' + $appRuleName)",
-        "}",
-        "foreach ($name in $wanted) {",
-        "  $found = $null",
-        "  try { $found = $fw.Rules.Item($name) } catch {}",
-        "  if (-not $found) { Write-Output ('NEED_RULE=' + $name) }",
-        "}",
+        "  $fw = New-Object -ComObject HNetCfg.FwPolicy2",
+        "  $activeProfiles = $fw.CurrentProfileTypes",
+        "  if (-not $activeProfiles) { $activeProfiles = 7 }",
+        "  $fwEnabled = $false",
+        "  foreach ($p in @(1, 2, 4)) {",
+        "    if (($activeProfiles -band $p) -and $fw.FirewallEnabled($p)) { $fwEnabled = $true }",
+        "  }",
+        "  if (-not $fwEnabled) {",
+        "    Write-Output 'FIREWALL_OFF'",
+        "  } else {",
+        "    $appRuleName = {}".format(app_rule),
+        "    $appProgram = {}".format(program),
+        "    $checkAppRule = {}".format("$true" if check_app_rule else "$false"),
+        "    $wanted = {}".format(rule_array),
+        "    $appFound = $null",
+        "    try { $appFound = $fw.Rules.Item($appRuleName) } catch {}",
+        "    if ($checkAppRule -and -not $appFound) {",
+        "      Write-Output ('NEED_RULE=' + $appRuleName)",
+        "    } elseif ($checkAppRule -and $appFound.ApplicationName -ne $appProgram) {",
+        "      Write-Output ('NEED_RULE=' + $appRuleName)",
+        "    }",
+        "    foreach ($name in $wanted) {",
+        "      $found = $null",
+        "      try { $found = $fw.Rules.Item($name) } catch {}",
+        "      if (-not $found) { Write-Output ('NEED_RULE=' + $name) }",
+        "    }",
+        "  }",
         "}",
     ])
     try:
@@ -294,8 +318,8 @@ def needs_setup(key, values, log=None):
     except subprocess.TimeoutExpired:
         # Explicitly NOT "assume setup is needed". Elevating only helps if the
         # elevated pass can then succeed, and it cannot: apply_setup drives the
-        # same Windows Firewall cmdlets that just ran out of time, so it blows the
-        # same budget and changes nothing. Answering True here is what turned a
+        # same Windows Firewall COM store that just ran out of time, so it blows
+        # the same budget and changes nothing. Answering True here is what turned a
         # slow machine into an un-exitable UAC loop -- prompt, fail, prompt --
         # while its rules were already correct. Start instead, and say so: the
         # server is far more likely to work than not, and "Allow through firewall"
@@ -314,7 +338,7 @@ def needs_setup(key, values, log=None):
         return True
     out = (res.stdout or "").strip()
     if "FIREWALL_OFF" in out:
-        log("Windows Firewall service is not running; skipping firewall setup")
+        log("Windows Firewall is off or service is not running; skipping firewall setup")
         return False
     if out:
         for line in out.splitlines():
@@ -338,36 +362,54 @@ def apply_setup(key, values):
     if not is_windows():
         return {"changed": False, "restart_needed": False, "output": ""}
 
+    rules = _firewall_rules(key, values)
     rule_lines = []
-    for rule in _firewall_rules(key, values):
+    if rules:
+        rule_lines.append("$fw = New-Object -ComObject HNetCfg.FwPolicy2")
+    for rule in rules:
         name = _ps_quote(rule["name"])
-        proto = _ps_quote(rule["protocol"])
         rule_lines += [
             "$ruleName = {}".format(name),
-            "$existing = Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue",
+            "$existing = $null",
+            "try { $existing = $fw.Rules.Item($ruleName) } catch {}",
             "if ($existing) {",
             "  Write-Output ('Refreshing firewall rule: ' + $ruleName)",
-            "  Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue",
+            "  for ($i = 0; $i -lt 32; $i++) {",
+            "    $probe = $null",
+            "    try { $probe = $fw.Rules.Item($ruleName) } catch {}",
+            "    if (-not $probe) { break }",
+            "    $fw.Rules.Remove($ruleName)",
+            "  }",
             "} else {",
             "  Write-Output ('Creating firewall rule: ' + $ruleName)",
             "}",
+            "$rule = New-Object -ComObject HNetCfg.FWRule",
+            "$rule.Name = $ruleName",
+            "$rule.Direction = {}".format(_FW_DIR_IN),
+            "$rule.Action = {}".format(_FW_ACTION_ALLOW),
+            "$rule.Enabled = $true",
+            "$rule.Profiles = {}".format(_FW_PROFILE2_ALL),
         ]
         if rule["program"]:
-            rule_lines.append(
-                "New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Action Allow "
-                "-Profile Any -Protocol Any -Program {} -ErrorAction Stop | Out-Null".format(
-                    _ps_quote(rule["program"]))
-            )
+            rule_lines += [
+                "$rule.Protocol = {}".format(_com_protocol("Any")),
+                "$rule.ApplicationName = {}".format(_ps_quote(rule["program"])),
+            ]
         else:
+            # Protocol MUST be set before LocalPorts on INetFwRule COM objects.
+            rule_lines += [
+                "$rule.Protocol = {}".format(_com_protocol(rule["protocol"])),
+                "$rule.LocalPorts = {}".format(_ps_quote(str(int(rule["port"])))),
+            ]
             local_address = rule.get("local_address")
-            local_arg = (" -LocalAddress {}".format(_ps_quote(local_address))
-                         if local_address else "")
-            rule_lines.append(
-                "New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Action Allow "
-                "-Profile Any -Protocol {} -LocalPort {}{} -ErrorAction Stop | Out-Null".format(
-                    proto, int(rule["port"]), local_arg)
-            )
-        rule_lines.append("$changed = $true")
+            if local_address:
+                rule_lines.append(
+                    "$rule.LocalAddresses = {}".format(_ps_quote(local_address))
+                )
+        rule_lines += [
+            "$fw.Rules.Add($rule)",
+            "$changed = $true",
+        ]
 
     script = "\n".join([
         "$ErrorActionPreference = 'Stop'",
@@ -410,14 +452,30 @@ def remove_setup():
     prefix = _ps_quote(FIREWALL_RULE_PREFIX + "*")
     script = "\n".join([
         "$ErrorActionPreference = 'Stop'",
-        "$rules = @(Get-NetFirewallRule -DisplayName {} -ErrorAction SilentlyContinue)".format(prefix),
-        "if ($rules.Count -eq 0) {",
+        "$fw = New-Object -ComObject HNetCfg.FwPolicy2",
+        "$prefix = {}".format(prefix),
+        "$names = @()",
+        "foreach ($rule in $fw.Rules) {",
+        "  if ($rule.Name -like $prefix) { $names += $rule.Name }",
+        "}",
+        "if ($names.Count -eq 0) {",
         "  Write-Output 'No PS2 Servers firewall rules found.'",
         "  Write-Output 'SETUP_CHANGED=False'",
         "} else {",
-        "  foreach ($rule in $rules) { Write-Output ('Removing firewall rule: ' + $rule.DisplayName) }",
-        "  $rules | Remove-NetFirewallRule -ErrorAction Stop",
-        "  Write-Output ('Removed PS2 Servers firewall rules: ' + $rules.Count)",
+        "  $unique = @()",
+        "  foreach ($name in $names) {",
+        "    if ($unique -notcontains $name) { $unique += $name }",
+        "  }",
+        "  foreach ($name in $unique) {",
+        "    Write-Output ('Removing firewall rule: ' + $name)",
+        "    for ($i = 0; $i -lt 32; $i++) {",
+        "      $probe = $null",
+        "      try { $probe = $fw.Rules.Item($name) } catch {}",
+        "      if (-not $probe) { break }",
+        "      $fw.Rules.Remove($name)",
+        "    }",
+        "  }",
+        "  Write-Output ('Removed PS2 Servers firewall rules: ' + $names.Count)",
         "  Write-Output 'SETUP_CHANGED=True'",
         "}",
     ])
