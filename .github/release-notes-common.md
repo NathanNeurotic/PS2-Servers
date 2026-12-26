@@ -5,6 +5,11 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- Desktop / Windows Firewall: replaced Windows 8+ `*-NetFirewallRule` PowerShell cmdlets with the Vista+ `HNetCfg.FwPolicy2` / `HNetCfg.FWRule` COM API in firewall setup, cleanup, and `tools/remove-windows-firewall-rules.ps1` (using PowerShell 2.0-compatible syntax), fixing firewall setup failures on Windows 7; treats disabled active Windows Firewall profiles (such as third-party firewalls leaving `mpssvc` running) as inactive without caching that state, and hardens COM error handling and Group Policy checks (#391, #392). Reported by Valhisir; verified on Windows via COM unit and PowerShell runtime tests.
+- Build / Packaging: updated Nuitka to 4.4.4 (#390) and zstandard to 0.26.0 (#374).
+
+### Earlier, in v1.0.5
+
 - Edge / UDPFS: fixed a UDPFS flow-control stall during Neutrino boot reads by advancing the 8-packet send window whenever a partial cumulative ACK (such as Neutrino's 6-packet ACK cadence) frees a slot, while keeping retransmission handling and final ACK confirmation (#379). Hardware-tested by treyturner on a SCPH-39001 with RiptOPL-RA, and covered by regression and container replay tests.
 - Edge Docker (`ghcr.io/nathanneurotic/ps2-servers-edge`): enabled CHD support by default on the Linux amd64 and arm64 container images, serving `.chd` files as virtual `.chd.iso` images and exposing virtual `.cue`/`.bin` views for supported raw CD tracks, with shared CHD decoder memory-budget and compression-cache limits (#388). Standalone CGO-free Edge downloads and router packages remain unchanged. Qualified on native amd64 and arm64 CI runners; earlier branch hardware-tested on a physical PS2 by treyturner.
 - Docs: added cAIntroller to the shared project links (#385).
