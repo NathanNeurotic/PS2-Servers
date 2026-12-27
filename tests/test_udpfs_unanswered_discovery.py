@@ -111,7 +111,10 @@ class UnansweredDiscoveryTests(unittest.TestCase):
         self.server.verbose = True
 
         def answer_after_data(ip):
-            self.sess.unanswered_discoveries = 0  # the console recovered meanwhile
+            # The console sent DATA, then failed again for a whole round, while
+            # this check was still running: its verdict belongs to the old round.
+            self.server._route_data_via(PURE_ACK, PEER, CORE.SOCKET_DATA)
+            self.sess.unanswered_discoveries = UDPFS.UNANSWERED_DISCOVERY_HINT
             return False
 
         with mock.patch.object(UDPFS, "console_answers_arp", answer_after_data), \

@@ -995,6 +995,7 @@ class UdpfsServer:
         # Here, on the demux thread that also counts DISCOVERY, so the two never
         # race, and before any ACK wait can take the packet off the queue.
         sess.unanswered_discoveries = 0
+        sess.data_routed += 1
         sess.queue.put((data, addr, None))
 
     def _sweep_idle_sessions(self):
@@ -1057,12 +1058,14 @@ class UdpfsServer:
         if not self.verbose or not _DISCOVERY_ARP_SLOT.acquire(blocking=False):
             return
 
+        data_before = getattr(sess, "data_routed", 0)
+
         def probe():
             try:
                 answer = console_answers_arp(ip)
             finally:
                 _DISCOVERY_ARP_SLOT.release()
-            if sess.unanswered_discoveries < UNANSWERED_DISCOVERY_HINT:
+            if getattr(sess, "data_routed", 0) != data_before:
                 return  # DATA arrived while we were asking: the verdict is stale
             verdict = {
                 True: f"an ARP reply for {ip} reached this PC; if the PS2 still "
@@ -3349,6 +3352,7 @@ class Session:
         # DISCOVERY probes since this peer last sent DATA (see _note_discovery).
         self.unanswered_discoveries = 0
         self.last_discovery_at = 0.0
+        self.data_routed = 0  # DATA packets demuxed to this peer, ever
         self._closing = False
         self._thread = threading.Thread(
             target=self._run, name=f"udpfs-{addr[0]}:{addr[1]}", daemon=True)
