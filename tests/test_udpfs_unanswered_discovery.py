@@ -93,7 +93,7 @@ class UnansweredDiscoveryTests(unittest.TestCase):
         self.server.verbose = True
         for answer, text in ((True, "another device may be using"),
                              (False, "nothing answered ARP"),
-                             (None, "not on this PC's subnet")):
+                             (None, "inconclusive")):
             with self.subTest(answer=answer):
                 self.logs.clear()
                 self.sess.unanswered_discoveries = 0
@@ -103,6 +103,36 @@ class UnansweredDiscoveryTests(unittest.TestCase):
                     self.discover(4)
                 probe.assert_called_once_with(PEER[0])
                 self.assertTrue(any(text in line for line in self.logs))
+
+    def test_verdict_is_dropped_when_data_arrives_during_the_check(self):
+        self.server.verbose = True
+
+        def answer_after_data(ip):
+            self.sess.unanswered_discoveries = 0  # the console recovered meanwhile
+            return False
+
+        with mock.patch.object(UDPFS, "console_answers_arp", answer_after_data), \
+                mock.patch.object(UDPFS.threading, "Thread", _ImmediateThread):
+            self.discover(4)
+        self.assertFalse(any("ARP" in line for line in self.logs))
+
+    def test_only_one_arp_check_runs_at_a_time(self):
+        self.server.verbose = True
+        started = []
+
+        class _HeldThread(_ImmediateThread):
+            def start(self):
+                started.append(self.target)  # still running: slot stays taken
+
+        with mock.patch.object(UDPFS, "console_answers_arp", mock.Mock(return_value=True)), \
+                mock.patch.object(UDPFS.threading, "Thread", _HeldThread):
+            self.discover(4)
+            self.sess.last_discovery_at -= UDPFS.UNANSWERED_DISCOVERY_GAP + 1
+            self.discover(4)
+            self.assertEqual(len(self.hints()), 2)
+            self.assertEqual(len(started), 1)
+            started[0]()  # finishing the check frees the slot
+        self.assertFalse(UDPFS._DISCOVERY_ARP_SLOT.locked())
 
     def test_quiet_mode_does_not_probe_arp(self):
         with mock.patch.object(UDPFS, "console_answers_arp") as probe:

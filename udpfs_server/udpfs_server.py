@@ -296,12 +296,15 @@ SESSION_SWEEP_INTERVAL = 5.0     # how often the demux loop checks for idle sess
 # read a cached answer from a console that has already died.
 STALL_REPORT_AFTER = 45.0
 # A console that receives an INFORM answers it with DATA. Neutrino's udprdma
-# client sends 4 DISCOVERY probes over 5 s and then gives up, so the 4th probe
-# with no DATA in between means our replies are not reaching it. One line then
-# says so (see _note_discovery). A probe more than UNANSWERED_DISCOVERY_GAP after
+# client sends 4 DISCOVERY probes over 5 s and then gives up, so a 4th probe
+# with no DATA in between means the exchange is not getting through in one
+# direction or the other. One line then says so (see _note_discovery). A probe more than UNANSWERED_DISCOVERY_GAP after
 # the previous one starts a new attempt, which gets its own line.
 UNANSWERED_DISCOVERY_HINT = 4
 UNANSWERED_DISCOVERY_GAP = 30.0
+# At most one --verbose ARP check at a time, server-wide: each one holds a
+# thread for 9 s or more, and discovery traffic alone must not pile them up.
+_DISCOVERY_ARP_SLOT = threading.Lock()
 # Ceiling on concurrent peers. A session is a worker thread, a queue and up to
 # MAX_HANDLES descriptors, and any unauthenticated datagram creates one, so
 # without a cap a single host walking its source port can allocate without
@@ -1027,9 +1030,9 @@ class UdpfsServer:
         """Say once per attempt that a console keeps asking but never answers.
 
         "INFORM sendto OK" only means the OS took the packet. Without this, a
-        console that cannot receive the replies (wrong subnet, an IP address
-        another device also uses, or different settings because the launcher
-        read another IPCONFIG.DAT) leaves a log that looks healthy.
+        console whose replies go astray (wrong subnet, an IP address another
+        device also uses, or different settings because the launcher read
+        another IPCONFIG.DAT) leaves a log that looks healthy.
         """
         now = time.monotonic()
         count = getattr(sess, "unanswered_discoveries", 0)
@@ -1040,31 +1043,37 @@ class UdpfsServer:
         if count != UNANSWERED_DISCOVERY_HINT:
             return
         ip = addr[0]
-        head = (f"[{ip}:{addr[1]}] {UNANSWERED_DISCOVERY_HINT} DISCOVERY probes and no DATA: "
-                "the console is not receiving this server's INFORM replies")
         self._print_event(
-            f"{head}. Check that the PS2's IP address is on this PC's network and "
-            "not used by another device. Launchers read IPCONFIG.DAT beside the "
-            "running ELF first, so booting from MMCE, USB or HDD can use other "
-            "network settings than mc0:/SYS-CONF.")
-        if not self.verbose:
+            f"[{ip}:{addr[1]}] {UNANSWERED_DISCOVERY_HINT} DISCOVERY probes and no DATA "
+            "back: the INFORM replies are not reaching the console, or its DATA is "
+            "not reaching this server. Check that the PS2's IP address is on this "
+            "PC's network and not used by another device. Launchers read "
+            "IPCONFIG.DAT beside the running ELF first, so booting from MMCE, USB "
+            "or HDD can use other network settings than mc0:/SYS-CONF.")
+        if not self.verbose or not _DISCOVERY_ARP_SLOT.acquire(blocking=False):
             return
 
         def probe():
+            try:
+                answer = console_answers_arp(ip)
+            finally:
+                _DISCOVERY_ARP_SLOT.release()
+            if sess.unanswered_discoveries < UNANSWERED_DISCOVERY_HINT:
+                return  # DATA arrived while we were asking: the verdict is stale
             verdict = {
                 True: f"an ARP reply for {ip} reached this PC; if the PS2 still "
                       f"cannot connect, another device may be using {ip}",
-                False: f"nothing answered ARP for {ip}; the PS2 cannot be reached "
-                       "from this PC on that address",
-                None: f"this PC has no ARP entry for {ip}, so it is probably not "
-                      "on this PC's subnet (or the check could not run)",
-            }[console_answers_arp(ip)]
+                False: f"nothing answered ARP for {ip}; this PC cannot reach "
+                       "the PS2 on that address",
+                None: f"the ARP check for {ip} was inconclusive; if `arp -a {ip}` "
+                      "shows no entry, the PS2 is probably not on this PC's subnet",
+            }[answer]
             self._print_event(f"[{ip}:{addr[1]}] {verdict}")
 
         try:
             threading.Thread(target=probe, name="udpfs-discovery-probe", daemon=True).start()
         except RuntimeError:
-            pass  # out of threads: a diagnostic must never take the server loop down
+            _DISCOVERY_ARP_SLOT.release()  # out of threads: never take the loop down
 
     def _report_stall(self, addr, sess, quiet: float, still_sending: bool):
         head = f"[{addr[0]}:{addr[1]}] no request for {quiet:.0f}s"
