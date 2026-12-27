@@ -51,12 +51,10 @@ class UnansweredDiscoveryTests(unittest.TestCase):
         server._print_event = self.logs.append
         server._canonical_inform = lambda peer: None
         server._schedule_fallback = lambda sess, generation: None
-        server._acknowledge_tx = lambda seq: None
         self.sess = CORE.Session(server, PEER)
         server._init_compat(self.sess)
         server.sessions = {PEER: self.sess}
         server._get_or_create_session = lambda peer: self.sess
-        server._local = threading.local()
         self.server = server
 
     def discover(self, times):
@@ -76,12 +74,17 @@ class UnansweredDiscoveryTests(unittest.TestCase):
 
     def test_data_from_the_console_resets_the_count(self):
         self.discover(3)
-        self.server._local.session = self.sess
-        CORE.UdpfsServer._handle_data(self.server, PURE_ACK, PEER)
+        self.server._route_data_via(PURE_ACK, PEER, CORE.SOCKET_DATA)
         self.discover(3)
         self.assertEqual(self.hints(), [])
         self.discover(1)
         self.assertEqual(len(self.hints()), 1)
+
+    def test_standalone_demux_resets_the_count_too(self):
+        self.discover(3)
+        UDPFS.UdpfsServer._route_data(self.server, PURE_ACK, PEER)
+        self.discover(3)
+        self.assertEqual(self.hints(), [])
 
     def test_a_later_attempt_gets_its_own_hint(self):
         self.discover(4)

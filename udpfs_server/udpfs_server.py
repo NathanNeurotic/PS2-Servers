@@ -991,7 +991,11 @@ class UdpfsServer:
         # through a side map keyed on id(data), which is only safe for as long as
         # the object stays alive and silently returns another packet's value once
         # an id is reused.
-        self._get_or_create_session(addr).queue.put((data, addr, None))
+        sess = self._get_or_create_session(addr)
+        # Here, on the demux thread that also counts DISCOVERY, so the two never
+        # race, and before any ACK wait can take the packet off the queue.
+        sess.unanswered_discoveries = 0
+        sess.queue.put((data, addr, None))
 
     def _sweep_idle_sessions(self):
         now = time.monotonic()
@@ -1741,10 +1745,6 @@ class UdpfsServer:
         hdr = Header.unpack(data)
         if hdr.packet_type != PacketType.DATA:
             return
-        sess = getattr(self._local, "session", None)
-        if sess is not None:
-            sess.unanswered_discoveries = 0  # DATA means an INFORM got through
-
         data_hdr = DataHeader.unpack(data[2:6])
         payload = data[6:]
         hdr_size = data_hdr.hdr_word_count * 4
