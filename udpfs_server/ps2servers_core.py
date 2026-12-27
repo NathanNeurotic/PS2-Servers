@@ -145,7 +145,7 @@ class AutoUdpfsServer(UdpfsServer):
         The caller holds ``sess.compat_lock``.
         """
         sess.tx_seq_nr = 0
-        sess.tx_seq_nr_acked = 0
+        sess.tx_seq_nr_acked = 0xFFF
         sess.rx_seq_nr_expected = 0
         sess.tx_buffer = []
         sess.tx_start_seq = 0
@@ -460,7 +460,7 @@ class AutoUdpfsServer(UdpfsServer):
                     # session and must not consume its server DATA sequence.
                     if sess.fallback_sent:
                         sess.tx_seq_nr = 0
-                        sess.tx_seq_nr_acked = 0
+                        sess.tx_seq_nr_acked = 0xFFF
                         sess.tx_buffer = []
                         sess.fallback_sent = False
                 self._print_event(

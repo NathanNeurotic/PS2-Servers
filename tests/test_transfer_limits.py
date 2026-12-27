@@ -276,7 +276,7 @@ class WritesAreCapped(unittest.TestCase):
         for i in range(total_chunks):
             payload = struct.pack("<BBHHH", 0, 0, i, len(chunk), total_chunks) + chunk
             small._handle_write_data(ADDR, payload)
-            if small.replies[-1] == ("write", -errno.EINVAL):
+            if small.replies and small.replies[-1] == ("write", -errno.EINVAL):
                 refused = True
                 break
         self.assertTrue(refused, "the write buffer grew without limit")

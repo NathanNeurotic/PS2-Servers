@@ -1,0 +1,337 @@
+"""Regression tests for UDPFS single-packet reply reliability and multi-chunk writes."""
+
+import collections
+import errno
+import io
+import os
+import pathlib
+import struct
+import sys
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "udpfs_server"))
+import ps2servers_core as core
+import udpfs_server as srv
+
+ADDR = ("192.168.0.123", 62966)
+
+
+def _data_packet(seq_nr, ack, payload=b"", flags=srv.DataFlags.ACK | srv.DataFlags.FIN,
+                 hdr_word_count=0):
+    data_bytes = len(payload) - hdr_word_count * 4
+    hdr = srv.Header(packet_type=srv.PacketType.DATA, seq_nr=seq_nr)
+    body = srv.DataHeader(
+        seq_nr_ack=ack,
+        flags=flags,
+        hdr_word_count=hdr_word_count,
+        data_byte_count=data_bytes,
+    )
+    return hdr.pack() + body.pack() + payload
+
+
+def _ack_packet(seq_nr, ack):
+    return _data_packet(seq_nr, ack, payload=b"", flags=srv.DataFlags.ACK)
+
+
+def _make_server(cls=srv.UdpfsServer, verbose=True):
+    server = object.__new__(cls)
+    server._local = threading.local()
+    server.verbose = verbose
+    server.read_only = False
+    server.max_transfer_bytes = srv.DEFAULT_MAX_TRANSFER_BYTES
+    server.bd_sector_size = 512
+    server.bd_fh = None
+    server.stats = collections.Counter()
+    server.protocol_mode = "auto"
+    server.single_port = False
+    server._shutdown = False
+    server._print_event = lambda msg: None
+    server._update_status = lambda: None
+    server._session_record = lambda *args, **kwargs: None
+    server._session_touch = lambda *args, **kwargs: None
+    sess = srv.Session(server, ADDR)
+    if cls is core.AutoUdpfsServer:
+        server._init_compat(sess)
+        sess.protocol_profile = core.PROFILE_STANDARD
+        sess.rx_streaming = True
+        sess.ingress = core.SOCKET_DATA
+    server._local.session = sess
+    return server, sess
+
+
+def _is_standalone_ack(packet):
+    dh = srv.DataHeader.unpack(packet[2:6])
+    return (dh.flags & srv.DataFlags.ACK) and dh.hdr_word_count == 0 and dh.data_byte_count == 0
+
+
+def _packet_payload(packet):
+    dh = srv.DataHeader.unpack(packet[2:6])
+    size = dh.hdr_word_count * 4 + dh.data_byte_count
+    return packet[6:6 + size]
+
+
+class _FailingWriteFile:
+    def writable(self):
+        return True
+
+    def seek(self, offset):
+        return offset
+
+    def write(self, data):
+        raise OSError(None, "synthetic errno-less failure")
+
+    def flush(self):
+        pass
+
+
+class UdpfsWriteReliabilityTests(unittest.TestCase):
+    def test_send_data_retransmits_lost_write_done_until_acked(self):
+        server, sess = _make_server()
+        sess.tx_seq_nr = 50
+        sess.tx_seq_nr_acked = 49
+        sess.rx_seq_nr_expected = 10
+
+        backing = io.BytesIO(bytes(4096))
+        sess.handles[114] = srv.FileHandle(backing, is_dir=False)
+
+        write_done_sends = []
+
+        def fake_sendto(packet, addr):
+            payload = _packet_payload(packet)
+            if payload and payload[0] == srv.MsgType.WRITE_DONE:
+                write_done_sends.append(packet)
+                if len(write_done_sends) == 2:
+                    fin_seq = srv.Header.unpack(packet).seq_nr
+                    sess.queue.put((_ack_packet(11, fin_seq), ADDR, "data"))
+
+        server._sendto = fake_sendto
+
+        data = b"\x5A" * 512
+        bwrite_req = struct.pack("<BBHiII", srv.MsgType.BWRITE_REQ, 0, 1, 114, 2, 0)
+        write_data = struct.pack("<BBHHH", srv.MsgType.WRITE_DATA, 0, 0, len(data), 1)
+        pkt = _data_packet(10, 49, bwrite_req + write_data + data, hdr_word_count=6)
+
+        with mock.patch.object(srv, "WINDOW_ACK_TIMEOUT", 0.01), \
+                mock.patch.object(srv, "MAX_WINDOW_RETRIES", 5):
+            server._handle_data(pkt, ADDR)
+
+        self.assertEqual(len(write_done_sends), 2, "lost WRITE_DONE must be retransmitted")
+        self.assertEqual(srv.Header.unpack(write_done_sends[0]).seq_nr, 50)
+        self.assertEqual(srv.Header.unpack(write_done_sends[1]).seq_nr, 50)
+        self.assertEqual(sess.tx_seq_nr_acked, 50)
+        self.assertEqual(sess.tx_buffer, [])
+        self.assertEqual(backing.getvalue()[1024:1536], data)
+
+    def test_send_data_completes_when_next_request_piggybacks_fin_ack(self):
+        server, sess = _make_server()
+        sess.tx_seq_nr = 70
+        sess.tx_seq_nr_acked = 69
+        sess.rx_seq_nr_expected = 20
+
+        next_req = _data_packet(20, 70, b"\x1E\x00\x00\x00test\x00\x00\x00\x00")
+        sent = []
+
+        def fake_sendto(packet, addr):
+            sent.append(packet)
+            sess.queue.put((next_req, ADDR, "data"))
+
+        server._sendto = fake_sendto
+
+        reply = struct.pack("<BBBBi", srv.MsgType.WRITE_DONE, 0, 0, 0, 0)
+        confirmed = server._send_data(ADDR, reply)
+
+        self.assertTrue(confirmed)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sess.tx_seq_nr_acked, 70)
+        self.assertEqual(sess.tx_buffer, [])
+        self.assertEqual(len(sess.pushback), 1)
+        self.assertEqual(sess.pushback[0][0], next_req)
+
+    def test_multichunk_bwrite_sends_single_ack_per_chunk_and_resets_write_state(self):
+        server, sess = _make_server(verbose=True)
+        sess.tx_seq_nr = 10
+        sess.tx_seq_nr_acked = 9
+        sess.rx_seq_nr_expected = 0
+
+        backing = io.BytesIO(bytes(8192))
+        sess.handles[114] = srv.FileHandle(backing, is_dir=False)
+
+        sent = []
+
+        def fake_sendto(packet, addr):
+            sent.append(packet)
+            payload = _packet_payload(packet)
+            if payload and payload[0] == srv.MsgType.WRITE_DONE:
+                fin_seq = srv.Header.unpack(packet).seq_nr
+                sess.queue.put((_ack_packet(3, fin_seq), ADDR, "data"))
+
+        server._sendto = fake_sendto
+
+        full_data = bytes((i * 37) & 0xFF for i in range(4096))
+        chunks = [full_data[:1392], full_data[1392:2784], full_data[2784:]]
+
+        bwrite_req = struct.pack("<BBHiII", srv.MsgType.BWRITE_REQ, 0, 8, 114, 4, 0)
+        wd0 = struct.pack("<BBHHH", srv.MsgType.WRITE_DATA, 0, 0, len(chunks[0]), 3)
+        server._handle_data(_data_packet(0, 9, bwrite_req + wd0 + chunks[0], hdr_word_count=6), ADDR)
+
+        self.assertEqual(len(sent), 1, "chunk 0 must emit exactly one ACK")
+        self.assertTrue(_is_standalone_ack(sent[0]))
+        self.assertEqual(srv.DataHeader.unpack(sent[0][2:6]).seq_nr_ack, 0)
+
+        sent.clear()
+        wd1 = struct.pack("<BBHHH", srv.MsgType.WRITE_DATA, 0, 1, len(chunks[1]), 3)
+        server._handle_data(_data_packet(1, 9, wd1 + chunks[1], hdr_word_count=2), ADDR)
+
+        self.assertEqual(len(sent), 1, "chunk 1 must emit exactly one ACK")
+        self.assertTrue(_is_standalone_ack(sent[0]))
+        self.assertEqual(srv.DataHeader.unpack(sent[0][2:6]).seq_nr_ack, 1)
+
+        sent.clear()
+        wd2 = struct.pack("<BBHHH", srv.MsgType.WRITE_DATA, 0, 2, len(chunks[2]), 3)
+        server._handle_data(_data_packet(2, 9, wd2 + chunks[2], hdr_word_count=2), ADDR)
+
+        acks = [p for p in sent if _is_standalone_ack(p)]
+        replies = [_packet_payload(p) for p in sent if not _is_standalone_ack(p)]
+        self.assertEqual(len(acks), 1, "final chunk must emit exactly one ACK")
+        self.assertEqual(srv.DataHeader.unpack(acks[0][2:6]).seq_nr_ack, 2)
+        self.assertEqual(len(replies), 1)
+        msg_type, _, _, _, result = struct.unpack("<BBBBi", replies[0][:8])
+        self.assertEqual(msg_type, srv.MsgType.WRITE_DONE)
+        self.assertEqual(result, 0)
+
+        self.assertEqual(backing.getvalue()[2048:6144], full_data)
+        self.assertEqual(sess.write_handle, -1)
+        self.assertEqual(sess.write_data, bytearray())
+        self.assertEqual(sess.write_received_chunks, 0)
+        self.assertEqual(sess.write_total_chunks, 0)
+        self.assertFalse(sess.write_is_block)
+
+    def test_multichunk_file_write_sends_single_ack_per_chunk(self):
+        server, sess = _make_server(verbose=True)
+        sess.tx_seq_nr = 20
+        sess.tx_seq_nr_acked = 19
+        sess.rx_seq_nr_expected = 0
+
+        backing = io.BytesIO()
+        sess.handles[5] = srv.FileHandle(backing, is_dir=False)
+
+        sent = []
+
+        def fake_sendto(packet, addr):
+            sent.append(packet)
+            payload = _packet_payload(packet)
+            if payload and payload[0] == srv.MsgType.WRITE_DONE:
+                fin_seq = srv.Header.unpack(packet).seq_nr
+                sess.queue.put((_ack_packet(2, fin_seq), ADDR, "data"))
+
+        server._sendto = fake_sendto
+
+        full_data = bytes((i * 19) & 0xFF for i in range(2048))
+        c0, c1 = full_data[:1392], full_data[1392:]
+
+        write_req = struct.pack("<BBBBiI", srv.MsgType.WRITE_REQ, 0, 0, 0, 5, len(full_data))
+        wd0 = struct.pack("<BBHHH", srv.MsgType.WRITE_DATA, 0, 0, len(c0), 2)
+        server._handle_data(_data_packet(0, 19, write_req + wd0 + c0, hdr_word_count=5), ADDR)
+
+        self.assertEqual(len(sent), 1, "file write chunk 0 must emit exactly one ACK")
+        self.assertTrue(_is_standalone_ack(sent[0]))
+        self.assertEqual(srv.DataHeader.unpack(sent[0][2:6]).seq_nr_ack, 0)
+
+        sent.clear()
+        wd1 = struct.pack("<BBHHH", srv.MsgType.WRITE_DATA, 0, 1, len(c1), 2)
+        server._handle_data(_data_packet(1, 19, wd1 + c1, hdr_word_count=2), ADDR)
+
+        acks = [p for p in sent if _is_standalone_ack(p)]
+        replies = [_packet_payload(p) for p in sent if not _is_standalone_ack(p)]
+        self.assertEqual(len(acks), 1)
+        self.assertEqual(len(replies), 1)
+        msg_type, _, _, _, result = struct.unpack("<BBBBi", replies[0][:8])
+        self.assertEqual(msg_type, srv.MsgType.WRITE_DONE)
+        self.assertEqual(result, len(full_data))
+        self.assertEqual(backing.getvalue(), full_data)
+        self.assertEqual(sess.write_handle, -1)
+        self.assertEqual(sess.write_data, bytearray())
+
+    def test_session_init_and_resets_use_0xfff_acked(self):
+        server, sess = _make_server()
+        self.assertEqual(sess.tx_seq_nr_acked, 0xFFF)
+
+        sess.tx_seq_nr = 15
+        sess.tx_seq_nr_acked = 14
+        sess.rx_seq_nr_expected = 7
+        server._sendto = lambda packet, addr: None
+        server._handle_data(_data_packet(0, 0, b"\xFF\x00\x00\x00"), ADDR)
+        self.assertEqual(sess.tx_seq_nr_acked, 0xFFF)
+
+        core_srv, core_sess = _make_server(cls=core.AutoUdpfsServer)
+        core_sess.tx_seq_nr = 12
+        core_sess.tx_seq_nr_acked = 11
+        with core_sess.compat_lock:
+            core_srv._reset_transport_state(core_sess, core.PROFILE_PENDING)
+        self.assertEqual(core_sess.tx_seq_nr_acked, 0xFFF)
+
+        core_sess.tx_seq_nr = 1
+        core_sess.tx_seq_nr_acked = 0
+        core_sess.fallback_sent = True
+        core_sess.protocol_profile = core.PROFILE_PENDING
+        core_sess.discovery_sequence = 0
+        core_srv._sendto = lambda packet, addr: None
+        core_srv._handle_data(_data_packet(0, 0xFFF, b"\xFF\x00\x00\x00"), ADDR)
+        self.assertEqual(core_sess.tx_seq_nr_acked, 0xFFF)
+
+        fresh_srv, fresh_sess = _make_server()
+
+        def ack_seq0(packet, addr):
+            fresh_sess.queue.put((_ack_packet(1, 0), ADDR, "data"))
+
+        fresh_srv._sendto = ack_seq0
+        self.assertTrue(fresh_srv._send_data(ADDR, b"\x18\x00\x00\x00\x00\x00\x00\x00"))
+        self.assertEqual(fresh_sess.tx_seq_nr_acked, 0)
+        self.assertEqual(fresh_sess.tx_buffer, [])
+
+    def test_readonly_handle_returns_eacces_and_none_errno_returns_eio(self):
+        server, sess = _make_server(verbose=False)
+        sess.tx_seq_nr = 30
+        sess.tx_seq_nr_acked = 29
+        sess.rx_seq_nr_expected = 0
+
+        fd, path = tempfile.mkstemp(prefix="udpfs_ro_")
+        try:
+            os.write(fd, bytes(1024))
+            os.close(fd)
+            with open(path, "rb") as ro_file:
+                sess.handles[7] = srv.FileHandle(ro_file, is_dir=False)
+                sess.handles[8] = srv.FileHandle(_FailingWriteFile(), is_dir=False)
+                replies = []
+
+                def fake_sendto(packet, addr):
+                    payload = _packet_payload(packet)
+                    if payload and payload[0] == srv.MsgType.WRITE_DONE:
+                        replies.append(struct.unpack("<BBBBi", payload[:8])[4])
+                        fin_seq = srv.Header.unpack(packet).seq_nr
+                        sess.queue.put((_ack_packet(sess.rx_seq_nr_expected, fin_seq), ADDR, "data"))
+
+                server._sendto = fake_sendto
+
+                data = b"\xAB" * 512
+                bwrite_req = struct.pack("<BBHiII", srv.MsgType.BWRITE_REQ, 0, 1, 7, 0, 0)
+                wd = struct.pack("<BBHHH", srv.MsgType.WRITE_DATA, 0, 0, len(data), 1)
+                server._handle_data(_data_packet(0, 29, bwrite_req + wd + data, hdr_word_count=6), ADDR)
+
+                write_req = struct.pack("<BBBBiI", srv.MsgType.WRITE_REQ, 0, 0, 0, 7, len(data))
+                server._handle_data(_data_packet(1, 30, write_req + wd + data, hdr_word_count=5), ADDR)
+
+                failing_bwrite = struct.pack("<BBHiII", srv.MsgType.BWRITE_REQ, 0, 1, 8, 0, 0)
+                server._handle_data(_data_packet(2, 31, failing_bwrite + wd + data, hdr_word_count=6), ADDR)
+
+                self.assertEqual(replies, [-errno.EACCES, -errno.EACCES, -errno.EIO])
+        finally:
+            if os.path.exists(path):
+                os.unlink(path)
+
+
+if __name__ == "__main__":
+    unittest.main()

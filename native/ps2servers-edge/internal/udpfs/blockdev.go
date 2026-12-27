@@ -306,7 +306,6 @@ func (s *Server) startBlockWrite(st *session.State, handle int32, offset, total 
 		s.handleWriteData(st, p[16:])
 		return
 	}
-	s.sendACK(st, true)
 }
 
 // completeBlockWrite flushes an assembled block write to the image, or to the

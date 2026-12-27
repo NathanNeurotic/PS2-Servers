@@ -486,3 +486,89 @@ func TestWriteOpenCannotLeaveTheRootThroughASymlink(t *testing.T) {
 		t.Fatalf("in-root link target holds %q %v, want %q", data, err, "new")
 	}
 }
+
+// Each non-final WRITE/BWRITE chunk is already acknowledged by handleData;
+// emitting a second ACK inside handleWriteData sends a stale ACK that legacy
+// Neutrino accepts as confirming the next chunk.
+func TestMultiChunkWritesEmitSingleAckPerChunk(t *testing.T) {
+	root := t.TempDir()
+	hddPath := filepath.Join(root, "hdd.raw")
+	if err := os.WriteFile(hddPath, make([]byte, 8192), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := dial(t, startServerAt(t, root, false))
+
+	expectSingleAck := func(msg []byte) {
+		t.Helper()
+		wantSeq := c.seq
+		if _, err := c.conn.WriteToUDP(dataPacket(c.seq, msg), c.dataAddr); err != nil {
+			t.Fatal(err)
+		}
+		c.seq++
+
+		buf := make([]byte, 2048)
+		_ = c.conn.SetReadDeadline(time.Now().Add(time.Second))
+		n, _, err := c.conn.ReadFromUDP(buf)
+		if err != nil {
+			t.Fatalf("expected request ACK for seq %d: %v", wantSeq, err)
+		}
+		_, dh, payload, err := protocol.ParseDataPacket(buf[:n])
+		if err != nil || len(payload) != 0 || dh.Flags&protocol.FlagACK == 0 || dh.AckSequence != wantSeq {
+			t.Fatalf("expected bare ACK for seq %d, got flags=%#x ack=%d payload=%d err=%v",
+				wantSeq, dh.Flags, dh.AckSequence, len(payload), err)
+		}
+
+		// No duplicate ACK may arrive for the same chunk.
+		_ = c.conn.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+		n, _, err = c.conn.ReadFromUDP(buf)
+		if err == nil {
+			_, dh2, payload2, _ := protocol.ParseDataPacket(buf[:n])
+			t.Fatalf("unexpected duplicate packet after chunk ACK: flags=%#x ack=%d payload=%d",
+				dh2.Flags, dh2.AckSequence, len(payload2))
+		}
+	}
+
+	// 3-chunk BWRITE to a non-zero file handle (ata0=udpfs:/hdd.raw pattern).
+	hddHandle := openForWriteOK(t, c, "hdd.raw", fioRead|fioWrite)
+	bwriteData := make([]byte, 4096)
+	for i := range bwriteData {
+		bwriteData[i] = byte((i * 37) & 0xFF)
+	}
+	expectSingleAck(append(blockMsg(protocol.BWriteRequest, hddHandle, 4, 8),
+		writeDataMsg(0, 3, bwriteData[:1392])...))
+	expectSingleAck(writeDataMsg(1, 3, bwriteData[1392:2784]))
+	reply := c.send(writeDataMsg(2, 3, bwriteData[2784:]))
+	if got := result(reply); got != int32(len(bwriteData)) {
+		t.Fatalf("file-handle BWRITE returned %d, want %d", got, len(bwriteData))
+	}
+	c.send(closeMsg(hddHandle))
+
+	onDisk, err := os.ReadFile(hddPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(onDisk[2048:6144]) != string(bwriteData) {
+		t.Fatal("multi-chunk file-handle BWRITE did not land exact bytes at sector 4")
+	}
+
+	// 2-chunk regular WRITE.
+	fileHandle := openForWriteOK(t, c, "multi_ack.sav", fioRead|fioWrite|fioCreate|fioTrunc)
+	writeData := make([]byte, 2048)
+	for i := range writeData {
+		writeData[i] = byte((i * 19) & 0xFF)
+	}
+	expectSingleAck(writeReqMsg(fileHandle, uint32(len(writeData)), writeDataMsg(0, 2, writeData[:1392])))
+	reply = c.send(writeDataMsg(1, 2, writeData[1392:]))
+	if got := result(reply); got != int32(len(writeData)) {
+		t.Fatalf("multi-chunk WRITE returned %d, want %d", got, len(writeData))
+	}
+	c.send(closeMsg(fileHandle))
+
+	gotFile, err := os.ReadFile(filepath.Join(root, "multi_ack.sav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotFile) != string(writeData) {
+		t.Fatal("multi-chunk WRITE did not land exact bytes")
+	}
+}
