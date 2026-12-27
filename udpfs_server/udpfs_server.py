@@ -2818,6 +2818,24 @@ class UdpfsServer:
             sess.pushback = collections.deque()
         sess.pushback.append(item)
 
+    def _is_pending_handoff_request(self, sess, seq_nr: int, payload_size: int) -> bool:
+        """True when payload DATA matches a deferred discovery replacement."""
+        if payload_size <= 0 or seq_nr == self.rx_seq_nr_expected:
+            return False
+        lock = getattr(sess, "compat_lock", None)
+        if lock is not None:
+            with lock:
+                pending_zero = getattr(sess, "pending_zero_discovery_at", 0.0)
+                pending_disc = getattr(sess, "pending_discovery_sequence", None)
+        else:
+            pending_zero = getattr(sess, "pending_zero_discovery_at", 0.0)
+            pending_disc = getattr(sess, "pending_discovery_sequence", None)
+        if pending_zero and seq_nr in (0, 1):
+            return True
+        if pending_disc is not None and seq_nr == (pending_disc + 1) & 0xFFF:
+            return True
+        return False
+
     def _is_resent_request(self, seq_nr: int, payload_size: int) -> bool:
         """True for a copy of the request the current transfer answers.
 
@@ -2866,6 +2884,9 @@ class UdpfsServer:
             data_hdr = DataHeader.unpack(pkt[2:6])
             hdr_size = data_hdr.hdr_word_count * 4
             payload_size = hdr_size + data_hdr.data_byte_count
+            if self._is_pending_handoff_request(sess, hdr.seq_nr, payload_size):
+                self._queue_pushback(sess, item)
+                return True
             if self._is_resent_request(hdr.seq_nr, payload_size):
                 # The separate request ACK may have been lost. Reply data no
                 # longer repeats it, so re-ACK without re-running file I/O or
@@ -2951,6 +2972,9 @@ class UdpfsServer:
             data_hdr = DataHeader.unpack(pkt[2:6])
             hdr_size = data_hdr.hdr_word_count * 4
             payload_size = hdr_size + data_hdr.data_byte_count
+            if self._is_pending_handoff_request(sess, hdr.seq_nr, payload_size):
+                self._queue_pushback(sess, item)
+                return True
             if self._is_resent_request(hdr.seq_nr, payload_size):
                 # The separate request ACK may have been lost. Reply data no
                 # longer repeats it, so re-ACK without re-running file I/O or

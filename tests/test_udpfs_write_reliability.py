@@ -9,6 +9,7 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -331,6 +332,91 @@ class UdpfsWriteReliabilityTests(unittest.TestCase):
         finally:
             if os.path.exists(path):
                 os.unlink(path)
+
+    def test_pending_zero_discovery_handoff_not_dropped_during_send_data_wait(self):
+        server, sess = _make_server(cls=core.AutoUdpfsServer, verbose=False)
+        sess.rx_seq_nr_expected = 1  # prior OPEN was seq 0
+        sess.tx_seq_nr = 0
+        sess.tx_seq_nr_acked = 0xFFF
+        sess.rx_streaming = True
+        sess.pending_zero_discovery_at = time.monotonic()
+
+        backing = io.BytesIO(bytes(4096))
+        sess.handles[3] = srv.FileHandle(backing, is_dir=False)
+
+        lseek_req = struct.pack("<BBHiii", srv.MsgType.LSEEK_REQ, 0, 0, 3, 512, 0)
+        replacement_pkt = _data_packet(0, 0xFFF, lseek_req)
+
+        sent = []
+
+        def fake_sendto(packet, addr):
+            sent.append(packet)
+            if len(sent) == 1:
+                sess.queue.put((replacement_pkt, ADDR, core.SOCKET_DATA))
+
+        server._sendto = fake_sendto
+
+        open_reply = struct.pack("<BBBBiIII", srv.MsgType.OPEN_REPLY, 0, 0, 0, 3, 0x2000, 4096, 0) + bytes(16)
+        confirmed = server._send_data(ADDR, open_reply)
+
+        self.assertFalse(confirmed)
+        self.assertEqual(len(sent), 1, "must not send a duplicate ACK or retransmit OPEN_REPLY")
+        self.assertEqual(len(sess.pushback), 1)
+        self.assertEqual(sess.pushback[0][0], replacement_pkt)
+
+        # Popping the pushed-back request into AutoUdpfsServer._handle_data resolves
+        # the handoff and serves LSEEK on the preserved handle.
+        item = sess.pushback.popleft()
+        sess.ingress = item[2]
+        replies = []
+
+        def handle_lseek_sendto(packet, addr):
+            payload = _packet_payload(packet)
+            if payload and payload[0] == srv.MsgType.LSEEK_REPLY:
+                replies.append(payload)
+                fin_seq = srv.Header.unpack(packet).seq_nr
+                sess.queue.put((_ack_packet(1, fin_seq), ADDR, core.SOCKET_DATA))
+
+        server._sendto = handle_lseek_sendto
+        server._handle_data(item[0], item[1])
+
+        self.assertEqual(len(replies), 1)
+        self.assertIn(3, sess.handles)
+        pos_lo, pos_hi = struct.unpack("<II", replies[0][4:12])
+        self.assertEqual(pos_lo | (pos_hi << 32), 512)
+
+    def test_pending_nonzero_discovery_handoff_not_dropped_during_reply_wait(self):
+        server, sess = _make_server(cls=core.AutoUdpfsServer, verbose=False)
+        sess.rx_seq_nr_expected = 9  # prior request was seq 8
+        sess.tx_seq_nr = 21  # waiting on FIN seq 20
+        sess.tx_seq_nr_acked = 19
+        sess.tx_buffer = [(20, b"reply")]
+        sess.pending_discovery_sequence = 7  # replacement starts at seq (7 + 1) = 8
+
+        sent = []
+        server._sendto = lambda packet, addr: sent.append(packet)
+
+        replacement_pkt = _data_packet(8, 0xFFF, b"\x1A\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00")
+        sess.queue.put((replacement_pkt, ADDR, core.SOCKET_DATA))
+
+        self.assertTrue(server._wait_for_ack(ADDR, timeout=0.5))
+        self.assertEqual(sent, [], "pending nonzero handoff must not be re-ACKed as duplicate")
+        self.assertEqual(len(sess.pushback), 1)
+        self.assertEqual(sess.pushback[0][0], replacement_pkt)
+
+        # Without a pending discovery, seq 8 is an ordinary resent duplicate and is
+        # re-ACKed and dropped while waiting for the real FIN ACK.
+        sess.pushback.clear()
+        sess.pending_discovery_sequence = None
+        sess.queue.put((replacement_pkt, ADDR, core.SOCKET_DATA))
+        sess.queue.put((_ack_packet(9, 20), ADDR, core.SOCKET_DATA))
+
+        self.assertTrue(server._wait_for_ack(ADDR, timeout=0.5))
+        self.assertEqual(len(sent), 1)
+        self.assertTrue(_is_standalone_ack(sent[0]))
+        self.assertEqual(srv.DataHeader.unpack(sent[0][2:6]).seq_nr_ack, 8)
+        self.assertEqual(len(sess.pushback), 0)
+        self.assertEqual(sess.tx_seq_nr_acked, 20)
 
 
 if __name__ == "__main__":
