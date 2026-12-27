@@ -36,7 +36,7 @@ import udpbd_server  # noqa: E402
 from unittest import mock  # noqa: E402
 from smbv1_server import smbserver_opl  # noqa: E402
 
-# Python 3.12 + -S style runs (see docs/ISSUE-249-HANDOFF.md) need the same
+# Python 3.12 + -S style runs (issue #249) need the same
 # interpreter flags in the child; plain sys.executable is what the launcher uses.
 PYTHON = sys.executable
 
