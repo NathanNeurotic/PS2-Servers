@@ -995,7 +995,7 @@ class UdpfsServer:
         # Here, on the demux thread that also counts DISCOVERY, so the two never
         # race, and before any ACK wait can take the packet off the queue.
         sess.unanswered_discoveries = 0
-        sess.data_routed += 1
+        sess.data_routed = getattr(sess, "data_routed", 0) + 1
         sess.queue.put((data, addr, None))
 
     def _sweep_idle_sessions(self):

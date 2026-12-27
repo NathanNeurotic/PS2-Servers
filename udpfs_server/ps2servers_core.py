@@ -381,7 +381,7 @@ class AutoUdpfsServer(UdpfsServer):
         # reply would go out of the wrong socket. Control packets are queued too;
         # their sequence numbers must not decide the client's protocol profile.
         sess.unanswered_discoveries = 0  # see UdpfsServer._route_data
-        sess.data_routed += 1
+        sess.data_routed = getattr(sess, "data_routed", 0) + 1
         sess.queue.put((data, addr, ingress))
 
     def _handle_data(self, data: bytes, addr):
