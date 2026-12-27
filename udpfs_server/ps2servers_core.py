@@ -302,6 +302,7 @@ class AutoUdpfsServer(UdpfsServer):
                 f"[{addr[0]}:{addr[1]}] DISCOVERY received -- console found this server")
         elif self.verbose:
             self._print_event(f"[{addr[0]}:{addr[1]}] DISCOVERY seq={hdr.seq_nr}")
+        self._note_discovery(addr, sess)
 
         if self.protocol_mode == PROFILE_MODULO:
             with sess.compat_lock:

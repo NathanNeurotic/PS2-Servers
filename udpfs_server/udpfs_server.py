@@ -295,6 +295,13 @@ SESSION_SWEEP_INTERVAL = 5.0     # how often the demux loop checks for idle sess
 # 45 s after the last ARP reply without asking again, so an earlier ARP check could
 # read a cached answer from a console that has already died.
 STALL_REPORT_AFTER = 45.0
+# A console that receives an INFORM answers it with DATA. Neutrino's udprdma
+# client sends 4 DISCOVERY probes over 5 s and then gives up, so the 4th probe
+# with no DATA in between means our replies are not reaching it. One line then
+# says so (see _note_discovery). A probe more than UNANSWERED_DISCOVERY_GAP after
+# the previous one starts a new attempt, which gets its own line.
+UNANSWERED_DISCOVERY_HINT = 4
+UNANSWERED_DISCOVERY_GAP = 30.0
 # Ceiling on concurrent peers. A session is a worker thread, a queue and up to
 # MAX_HANDLES descriptors, and any unauthenticated datagram creates one, so
 # without a cap a single host walking its source port can allocate without
@@ -1016,6 +1023,49 @@ class UdpfsServer:
                         self._report_stall(a, s, now - last,
                                            now - s.last_activity < STALL_REPORT_AFTER)
 
+    def _note_discovery(self, addr, sess):
+        """Say once per attempt that a console keeps asking but never answers.
+
+        "INFORM sendto OK" only means the OS took the packet. Without this, a
+        console that cannot receive the replies (wrong subnet, an IP address
+        another device also uses, or different settings because the launcher
+        read another IPCONFIG.DAT) leaves a log that looks healthy.
+        """
+        now = time.monotonic()
+        count = getattr(sess, "unanswered_discoveries", 0)
+        if now - getattr(sess, "last_discovery_at", 0.0) > UNANSWERED_DISCOVERY_GAP:
+            count = 0
+        sess.last_discovery_at = now
+        sess.unanswered_discoveries = count = count + 1
+        if count != UNANSWERED_DISCOVERY_HINT:
+            return
+        ip = addr[0]
+        head = (f"[{ip}:{addr[1]}] {UNANSWERED_DISCOVERY_HINT} DISCOVERY probes and no DATA: "
+                "the console is not receiving this server's INFORM replies")
+        self._print_event(
+            f"{head}. Check that the PS2's IP address is on this PC's network and "
+            "not used by another device. Launchers read IPCONFIG.DAT beside the "
+            "running ELF first, so booting from MMCE, USB or HDD can use other "
+            "network settings than mc0:/SYS-CONF.")
+        if not self.verbose:
+            return
+
+        def probe():
+            verdict = {
+                True: f"an ARP reply for {ip} reached this PC; if the PS2 still "
+                      f"cannot connect, another device may be using {ip}",
+                False: f"nothing answered ARP for {ip}; the PS2 cannot be reached "
+                       "from this PC on that address",
+                None: f"this PC has no ARP entry for {ip}, so it is probably not "
+                      "on this PC's subnet (or the check could not run)",
+            }[console_answers_arp(ip)]
+            self._print_event(f"[{ip}:{addr[1]}] {verdict}")
+
+        try:
+            threading.Thread(target=probe, name="udpfs-discovery-probe", daemon=True).start()
+        except RuntimeError:
+            pass  # out of threads: a diagnostic must never take the server loop down
+
     def _report_stall(self, addr, sess, quiet: float, still_sending: bool):
         head = f"[{addr[0]}:{addr[1]}] no request for {quiet:.0f}s"
         reply = getattr(sess, "last_bread_reply", None)
@@ -1657,6 +1707,7 @@ class UdpfsServer:
         elif self.verbose:
             self._print_event(
                 f"[{addr[0]}:{addr[1]}] DISCOVERY seq={hdr.seq_nr}")
+        self._note_discovery(addr, sess)
         if self.modulo_compat:
             now = time.monotonic()
             last = getattr(sess, '_last_disc', None)
@@ -1681,6 +1732,9 @@ class UdpfsServer:
         hdr = Header.unpack(data)
         if hdr.packet_type != PacketType.DATA:
             return
+        sess = getattr(self._local, "session", None)
+        if sess is not None:
+            sess.unanswered_discoveries = 0  # DATA means an INFORM got through
 
         data_hdr = DataHeader.unpack(data[2:6])
         payload = data[6:]
@@ -3283,6 +3337,9 @@ class Session:
         # Last in-order request, for the --verbose stall report (_sweep_idle_sessions).
         self.last_request = 0.0
         self.stall_reported = False
+        # DISCOVERY probes since this peer last sent DATA (see _note_discovery).
+        self.unanswered_discoveries = 0
+        self.last_discovery_at = 0.0
         self._closing = False
         self._thread = threading.Thread(
             target=self._run, name=f"udpfs-{addr[0]}:{addr[1]}", daemon=True)
