@@ -130,7 +130,7 @@ class RetriedSaveAfterHandoffTests(unittest.TestCase):
             server._shutdown = True
             # Wake the receive loop now rather than at its select timeout.
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as wake:
-                wake.sendto(b"\0", server.sock.getsockname())
+                wake.sendto(b"\0", (server.bind_ip, server.sock.getsockname()[1]))
             runner.join(5)
             server._shutdown_all_sessions()  # closes every session's files
             server._cleanup()
@@ -142,7 +142,7 @@ class RetriedSaveAfterHandoffTests(unittest.TestCase):
         return server, events, stop
 
     def _console(self, server):
-        console = _Console(server.sock.getsockname())
+        console = _Console((server.bind_ip, server.sock.getsockname()[1]))
         self.addCleanup(console.close)
         console.discover()
         return console

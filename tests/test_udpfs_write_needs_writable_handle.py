@@ -173,12 +173,14 @@ class _Loopback(unittest.TestCase):
         server._update_status = lambda: None  # the progress line
         runner = threading.Thread(target=server.run, daemon=True)
         runner.start()
+        # Discovery listens on all interfaces. Winsock needs a concrete destination.
+        discovery = (server.bind_ip, server.sock.getsockname()[1])
 
         def stop():
             server._shutdown = True
             # Wake the receive loop now rather than at its select timeout.
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as wake:
-                wake.sendto(b"\0", server.sock.getsockname())
+                wake.sendto(b"\0", discovery)
             runner.join(5)
             server._shutdown_all_sessions()  # closes every session's files
             server._cleanup()
@@ -187,7 +189,7 @@ class _Loopback(unittest.TestCase):
                 server.dsock.close()
 
         self.addCleanup(stop)
-        console = _Console(server.sock.getsockname())
+        console = _Console(discovery)
         self.addCleanup(console.close)
         console.discover()
         return console
