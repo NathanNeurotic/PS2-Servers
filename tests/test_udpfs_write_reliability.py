@@ -47,6 +47,11 @@ def _make_server(cls=srv.UdpfsServer, verbose=True):
     server.bd_fh = None
     server.stats = collections.Counter()
     server.protocol_mode = "auto"
+    server.server_name = "test"
+    server.share_names = []
+    server.sock = None
+    server.dsock = None
+    server._send_specific = lambda sock, pkt, addr: server._sendto(pkt, addr)
     server.single_port = False
     server._shutdown = False
     server._print_event = lambda msg: None
@@ -465,10 +470,14 @@ class UdpfsWriteReliabilityTests(unittest.TestCase):
         sess.tx_buffer = [(20, b"reply")]
         sess.pending_discovery_sequence = 7  # replacement starts at seq (7 + 1) = 8
 
+        backing = io.BytesIO(bytes(4096))
+        sess.handles[3] = srv.FileHandle(backing, is_dir=False)
+
         sent = []
         server._sendto = lambda packet, addr: sent.append(packet)
 
-        replacement_pkt = _data_packet(8, 0xFFF, b"\x1A\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00")
+        lseek_req = struct.pack("<BBHiii", srv.MsgType.LSEEK_REQ, 0, 0, 3, 512, 0)
+        replacement_pkt = _data_packet(8, 0xFFF, lseek_req)
         sess.queue.put((replacement_pkt, ADDR, core.SOCKET_DATA))
 
         self.assertTrue(server._wait_for_ack(ADDR, timeout=0.5))
@@ -476,19 +485,49 @@ class UdpfsWriteReliabilityTests(unittest.TestCase):
         self.assertEqual(len(sess.pushback), 1)
         self.assertEqual(sess.pushback[0][0], replacement_pkt)
 
+        # Popping the pushed-back request into AutoUdpfsServer._handle_data resolves
+        # the nonzero handoff, serves LSEEK on the preserved handle, and clears
+        # pending_discovery_sequence.
+        item = sess.pushback.popleft()
+        sess.ingress = item[2]
+        replies = []
+
+        def handle_lseek_sendto(packet, addr):
+            payload = _packet_payload(packet)
+            if payload and payload[0] == srv.MsgType.LSEEK_REPLY:
+                replies.append(payload)
+                fin_seq = srv.Header.unpack(packet).seq_nr
+                sess.queue.put((_ack_packet(9, fin_seq), ADDR, core.SOCKET_DATA))
+
+        server._sendto = handle_lseek_sendto
+        server._handle_data(item[0], item[1])
+
+        self.assertEqual(len(replies), 1)
+        self.assertIn(3, sess.handles)
+        pos_lo, pos_hi = struct.unpack("<II", replies[0][4:12])
+        self.assertEqual(pos_lo | (pos_hi << 32), 512)
+        self.assertIsNone(sess.pending_discovery_sequence)
+
         # Without a pending discovery, seq 8 is an ordinary resent duplicate and is
         # re-ACKed and dropped while waiting for the real FIN ACK.
-        sess.pushback.clear()
-        sess.pending_discovery_sequence = None
-        sess.queue.put((replacement_pkt, ADDR, core.SOCKET_DATA))
-        sess.queue.put((_ack_packet(9, 20), ADDR, core.SOCKET_DATA))
+        dup_server, dup_sess = _make_server(cls=core.AutoUdpfsServer, verbose=False)
+        dup_sess.rx_seq_nr_expected = 9
+        dup_sess.tx_seq_nr = 21
+        dup_sess.tx_seq_nr_acked = 19
+        dup_sess.tx_buffer = [(20, b"reply")]
+        dup_sess.pending_discovery_sequence = None
+        dup_sent = []
+        dup_server._sendto = lambda packet, addr: dup_sent.append(packet)
 
-        self.assertTrue(server._wait_for_ack(ADDR, timeout=0.5))
-        self.assertEqual(len(sent), 1)
-        self.assertTrue(_is_standalone_ack(sent[0]))
-        self.assertEqual(srv.DataHeader.unpack(sent[0][2:6]).seq_nr_ack, 8)
-        self.assertEqual(len(sess.pushback), 0)
-        self.assertEqual(sess.tx_seq_nr_acked, 20)
+        dup_sess.queue.put((replacement_pkt, ADDR, core.SOCKET_DATA))
+        dup_sess.queue.put((_ack_packet(9, 20), ADDR, core.SOCKET_DATA))
+
+        self.assertTrue(dup_server._wait_for_ack(ADDR, timeout=0.5))
+        self.assertEqual(len(dup_sent), 1)
+        self.assertTrue(_is_standalone_ack(dup_sent[0]))
+        self.assertEqual(srv.DataHeader.unpack(dup_sent[0][2:6]).seq_nr_ack, 8)
+        self.assertEqual(len(dup_sess.pushback), 0)
+        self.assertEqual(dup_sess.tx_seq_nr_acked, 20)
 
 
 if __name__ == "__main__":
