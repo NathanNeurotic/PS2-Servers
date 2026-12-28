@@ -92,16 +92,10 @@ class AutoUdpfsServer(UdpfsServer):
     """Existing Python UDPFS implementation with per-session compatibility.
 
     This is the class the launcher actually runs: the registry in
-    launcher/servers.py points at this file, not at udpfs_server.py. Six
-    UdpfsServer methods are overridden below -- __init__, run, _sendto,
-    _get_or_create_session, _handle_data and _handle_discovery -- so behaviour
-    changes to any of those belong here. Editing only the udpfs_server.py copy
-    produces code that never executes on the shipped path, which has already
-    happened once.
-
-    Both entry points share the base socket setup and file handlers.
-    tests/test_server_override_contract.py pins the override set so adding a
-    seventh is a deliberate, reviewed act.
+    launcher/servers.py points at this file. Both entry points share the
+    socket setup, reply waits and file handlers. Only Core negotiates the
+    profile and recognizes a deferred handoff during those waits.
+    tests/test_server_override_contract.py lists the overrides.
     """
 
     def __init__(self, *args, protocol_mode: str = "auto",
