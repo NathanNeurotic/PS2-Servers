@@ -85,6 +85,36 @@ func TestUnexpectedDataZeroWithoutDiscoveryPreservesWritableFileID(t *testing.T)
 	}
 }
 
+func TestBackgroundDiscoveryAndRetryDoNotReopenFile(t *testing.T) {
+	server, disc, _ := startTestServer(t, session.Pending)
+	c := dial(t, disc)
+	msg := openGamePayload()
+	if result(c.send(msg)) < 0 {
+		t.Fatal("initial OPEN failed")
+	}
+	st := server.getWorker(c.conn.LocalAddr().(*net.UDPAddr)).state
+	st.Mu.Lock()
+	generation := st.FallbackGeneration
+	st.Mu.Unlock()
+	if _, err := c.conn.WriteToUDP(discoveryPacket(0), disc); err != nil {
+		t.Fatal(err)
+	}
+	recvPacket(t, c.conn)
+	if _, err := c.conn.WriteToUDP(dataPacket(0, msg), c.dataAddr); err != nil {
+		t.Fatal(err)
+	}
+	packet, _ := recvPacket(t, c.conn)
+	_, dh, payload, err := protocol.ParseDataPacket(packet)
+	if err != nil || len(payload) != 0 || dh.Flags&protocol.FlagACK == 0 || dh.AckSequence != 0 {
+		t.Fatal("expected a duplicate request ACK")
+	}
+	st.Mu.Lock()
+	defer st.Mu.Unlock()
+	if st.FallbackGeneration != generation || st.NextHandle != 2 {
+		t.Fatalf("retried OPEN replaced the session: generation=%d next=%d", st.FallbackGeneration, st.NextHandle)
+	}
+}
+
 func TestBackgroundDiscoveryPreservesActiveStream(t *testing.T) {
 	for _, sequence := range []uint16{0, 7, 4095} {
 		t.Run(fmtSequence(sequence), func(t *testing.T) {

@@ -89,6 +89,78 @@ class _FailingWriteFile:
 
 
 class UdpfsWriteReliabilityTests(unittest.TestCase):
+    def test_discovery_and_identical_write_retry_do_not_replay_file_io(self):
+        for sequence in (0, 8):
+            with self.subTest(sequence=sequence):
+                server, sess = _make_server(cls=core.AutoUdpfsServer)
+                sess.rx_seq_nr_expected = sequence
+                backing = io.BytesIO()
+                sess.handles[5] = srv.FileHandle(backing, is_dir=False)
+                msg = (struct.pack("<BBBBiI", srv.MsgType.WRITE_REQ, 0, 0, 0, 5, 4)
+                       + struct.pack("<BBHHH", srv.MsgType.WRITE_DATA, 0, 0, 4, 1)
+                       + b"data")
+                retry = _data_packet(sequence, 0xFFF, msg, flags=srv.DataFlags.FIN)
+                sent = []
+
+                def send(packet, addr):
+                    sent.append(packet)
+                    if _packet_payload(packet):
+                        if sequence == 0:
+                            sess.pending_zero_discovery_at = time.monotonic()
+                        else:
+                            sess.pending_discovery_sequence = sequence - 1
+                        sess.queue.put((retry, ADDR, "data"))
+                        sess.queue.put((_ack_packet(sequence + 1, 0), ADDR, "data"))
+
+                server._sendto = send
+                server._handle_data(_data_packet(sequence, 0xFFF, msg), ADDR)
+                self.assertFalse(sess.pushback)
+                self.assertEqual(sess.tx_seq_nr_acked, 0)
+                self.assertEqual(sum(bool(_is_standalone_ack(p)) for p in sent), 2)
+
+                # A lost window ACK and a late retry outside either wait use
+                # the same request identity, independent of transport flags.
+                sess.tx_seq_nr = 2
+                sess.tx_buffer = [(1, b"reply")]
+                sess.queue.put((retry, ADDR, "data"))
+                sess.queue.put((_ack_packet(sequence + 1, 1), ADDR, "data"))
+                self.assertFalse(server._wait_for_window_ack(ADDR))
+                self.assertEqual(sess.tx_seq_nr_acked, 1)
+                server._handle_data(retry, ADDR)
+                self.assertEqual(backing.getvalue(), b"data")
+                self.assertEqual(sess.tx_seq_nr, 2)
+
+    def test_nack_for_next_packet_confirms_fin_even_at_wrap(self):
+        for fin in (0, 0xFFF):
+            with self.subTest(fin=fin):
+                server, sess = _make_server()
+                sess.tx_seq_nr = fin
+                sess.tx_seq_nr_acked = (fin - 1) & 0xFFF
+                server._sendto = lambda packet, addr: None
+                nack = _data_packet(0, (fin + 1) & 0xFFF, flags=0)
+                sess.queue.put((nack, ADDR, "data"))
+                sess.queue.put(None)  # no second read is needed
+                self.assertTrue(server._send_data(ADDR, b"done"))
+                self.assertEqual(sess.tx_seq_nr_acked, fin)
+                self.assertEqual(sess.tx_buffer, [])
+                self.assertEqual(sess.queue.qsize(), 1)
+
+    def test_short_backing_write_cannot_confirm_a_full_sector(self):
+        for handle in (srv.BLOCK_DEVICE_HANDLE, 7):
+            with self.subTest(handle=handle):
+                server, sess = _make_server()
+                backing = mock.Mock(spec=io.BytesIO)
+                backing.write.return_value = 511
+                server.bd_write = mock.Mock(return_value=511)
+                sess.handles[handle] = srv.FileHandle(backing, is_dir=False)
+                sess.write_handle = handle
+                sess.write_sector_count = 1
+                sess.write_data = bytearray(512)
+                server._send_write_done = mock.Mock()
+                server._complete_bwrite(ADDR)
+                server._send_write_done.assert_called_once_with(ADDR, -errno.EIO)
+                self.assertEqual(server.stats["bytes_written"], 0)
+
     def test_send_data_retransmits_lost_write_done_until_acked(self):
         server, sess = _make_server()
         sess.tx_seq_nr = 50

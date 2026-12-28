@@ -64,6 +64,7 @@ type State struct {
 	Profile                  Profile
 	ResponseSocket           Socket
 	ExpectedReceive          uint16
+	LastRequestPayload       []byte
 	TransmitSequence         uint16
 	TransmitAcked            uint16
 	LastActivity             time.Time
@@ -156,6 +157,7 @@ func (s *State) ResetTransport(profile Profile) {
 	s.Profile = profile
 	s.ResponseSocket = DataSocket
 	s.ExpectedReceive = 0
+	s.LastRequestPayload = nil
 	s.TransmitSequence = 0
 	s.TransmitAcked = 0x0FFF
 	s.FallbackSent = false

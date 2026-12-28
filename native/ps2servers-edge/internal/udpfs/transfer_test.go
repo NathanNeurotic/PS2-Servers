@@ -25,6 +25,20 @@ func newTestServer(t *testing.T) *Server {
 	return s
 }
 
+func TestNackForNextSequenceConfirmsFIN(t *testing.T) {
+	s := newTestServer(t)
+	for _, fin := range []uint16{0, 4095} {
+		st := session.New(&net.UDPAddr{}, session.Standard)
+		st.TransmitSequence = protocol.Next(fin)
+		st.TransmitAcked = protocol.Previous(fin)
+		st.TxBuffer = []session.BufferedPacket{{Sequence: fin, Sent: true}}
+		s.handleControl(st, protocol.DataHeader{AckSequence: st.TransmitSequence})
+		if st.TransmitAcked != fin || len(st.TxBuffer) != 0 {
+			t.Fatalf("NACK for FIN+1 did not confirm %d", fin)
+		}
+	}
+}
+
 // A peer that keeps talking (stale ACKs that never cover the target) must
 // never exhaust the window budget: liveness resets the quiet run, exactly as
 // the reference server and the Python Core behave. Before the liveness reset,

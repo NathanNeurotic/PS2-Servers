@@ -1737,6 +1737,7 @@ class UdpfsServer:
                 return
 
         self.rx_seq_nr_expected = (self.rx_seq_nr_expected + 1) & 0xFFF
+        self._local.session.last_request_payload = actual_payload
         self._local.session.rx_streaming = True
         self._local.session.last_request = time.monotonic()
         self._local.session.stall_reported = False
@@ -2208,12 +2209,17 @@ class UdpfsServer:
         try:
             if handle == BLOCK_DEVICE_HANDLE:
                 # Shared block device: positional write (no shared file position).
-                self.bd_write(sector_nr * sector_size,
-                              bytes(data[:expected_size]))
+                written = self.bd_write(sector_nr * sector_size,
+                                        bytes(data[:expected_size]))
             else:
                 fh.obj.seek(sector_nr * sector_size)
-                fh.obj.write(data[:expected_size])
+                written = fh.obj.write(data[:expected_size])
                 fh.obj.flush()
+            if written != expected_size:
+                self._print_event(f"[{addr[0]}:{addr[1]}] BWRITE short write: "
+                                  f"{written} of {expected_size} bytes")
+                self._send_write_done(addr, -errno.EIO)
+                return
             self.stats['bytes_written'] += expected_size
 
             if self.verbose:
@@ -2818,22 +2824,8 @@ class UdpfsServer:
             sess.pushback = collections.deque()
         sess.pushback.append(item)
 
-    def _is_pending_handoff_request(self, sess, seq_nr: int, payload_size: int) -> bool:
-        """True when payload DATA matches a deferred discovery replacement."""
-        if payload_size <= 0 or seq_nr == self.rx_seq_nr_expected:
-            return False
-        lock = getattr(sess, "compat_lock", None)
-        if lock is not None:
-            with lock:
-                pending_zero = getattr(sess, "pending_zero_discovery_at", 0.0)
-                pending_disc = getattr(sess, "pending_discovery_sequence", None)
-        else:
-            pending_zero = getattr(sess, "pending_zero_discovery_at", 0.0)
-            pending_disc = getattr(sess, "pending_discovery_sequence", None)
-        if pending_zero and seq_nr in (0, 1):
-            return True
-        if pending_disc is not None and seq_nr == (pending_disc + 1) & 0xFFF:
-            return True
+    def _is_pending_handoff_request(self, sess, seq_nr: int, payload: bytes) -> bool:
+        """Only the auto-negotiating server defers loader discovery."""
         return False
 
     def _is_resent_request(self, seq_nr: int, payload_size: int) -> bool:
@@ -2884,7 +2876,7 @@ class UdpfsServer:
             data_hdr = DataHeader.unpack(pkt[2:6])
             hdr_size = data_hdr.hdr_word_count * 4
             payload_size = hdr_size + data_hdr.data_byte_count
-            if self._is_pending_handoff_request(sess, hdr.seq_nr, payload_size):
+            if payload_size and self._is_pending_handoff_request(sess, hdr.seq_nr, pkt[6:6 + payload_size]):
                 self._queue_pushback(sess, item)
                 return True
             if self._is_resent_request(hdr.seq_nr, payload_size):
@@ -2972,7 +2964,7 @@ class UdpfsServer:
             data_hdr = DataHeader.unpack(pkt[2:6])
             hdr_size = data_hdr.hdr_word_count * 4
             payload_size = hdr_size + data_hdr.data_byte_count
-            if self._is_pending_handoff_request(sess, hdr.seq_nr, payload_size):
+            if payload_size and self._is_pending_handoff_request(sess, hdr.seq_nr, pkt[6:6 + payload_size]):
                 self._queue_pushback(sess, item)
                 return True
             if self._is_resent_request(hdr.seq_nr, payload_size):
@@ -3001,7 +2993,11 @@ class UdpfsServer:
                 # NACK - retransmit and keep waiting
                 if payload_size == 0:
                     previous = self.tx_seq_nr_acked
-                    self._acknowledge_tx((data_hdr.seq_nr_ack - 1) & 0xFFF)
+                    accepted = self._acknowledge_tx((data_hdr.seq_nr_ack - 1) & 0xFFF)
+                    # NACK names the first missing packet. Asking for FIN+1
+                    # cumulatively confirms FIN, including across sequence zero.
+                    if accepted and data_hdr.seq_nr_ack == self.tx_seq_nr:
+                        return True
                     self._retransmit_from(addr, data_hdr.seq_nr_ack)
                     if self.tx_seq_nr_acked != previous:
                         deadline = time.monotonic() + timeout
@@ -3276,6 +3272,7 @@ class Session:
         self.tx_seq_nr = 0
         self.tx_seq_nr_acked = 0xFFF
         self.rx_seq_nr_expected = 0
+        self.last_request_payload = None
         self.tx_buffer: List[Tuple[int, bytes]] = []
         self.tx_start_seq = 0
         # handle 0 = the shared block device (same FileHandle across sessions;

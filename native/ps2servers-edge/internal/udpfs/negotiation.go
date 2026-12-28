@@ -1,6 +1,7 @@
 package udpfs
 
 import (
+	"bytes"
 	"errors"
 
 	"github.com/NathanNeurotic/PS2-Servers/native/ps2servers-edge/internal/protocol"
@@ -15,12 +16,17 @@ func (s *Server) handleControl(st *session.State, dh protocol.DataHeader) {
 	st.Mu.Lock()
 	defer st.Mu.Unlock()
 	st.Touch()
-	if dh.Flags&protocol.FlagACK != 0 {
-		if protocol.Between(st.TransmitAcked, dh.AckSequence, protocol.Previous(st.TransmitSequence)) {
-			st.TransmitAcked = dh.AckSequence
-			s.pruneAcked(st, dh.AckSequence)
-		}
-	} else {
+	ack := dh.AckSequence
+	if dh.Flags&protocol.FlagACK == 0 {
+		// A NACK names the first missing packet, confirming through the
+		// preceding sequence. This may cover FIN if its ACK was lost.
+		ack = protocol.Previous(ack)
+	}
+	if protocol.Between(st.TransmitAcked, ack, protocol.Previous(st.TransmitSequence)) {
+		st.TransmitAcked = ack
+		s.pruneAcked(st, ack)
+	}
+	if dh.Flags&protocol.FlagACK == 0 {
 		s.retransmit(st, dh.AckSequence)
 	}
 	select {
@@ -327,6 +333,11 @@ func (s *Server) handleData(st *session.State, in inbound) {
 	st.Mu.Lock()
 	st.Touch()
 
+	// Background discovery and a retry of the previous request can arrive
+	// together. Compare the operation without its changing transport ACK.
+	// Leave an identical retry to the normal duplicate re-ACK path below.
+	retry := h.Sequence == protocol.Previous(st.ExpectedReceive) && bytes.Equal(payload, st.LastRequestPayload)
+
 	// Resolve an ambiguous sequence-zero discovery only when payload DATA
 	// arrives. Continuing at the old expected sequence proves it was background
 	// rediscovery and keeps the live stream intact. Starting at 0 (Standard) or
@@ -334,7 +345,7 @@ func (s *Server) handleData(st *session.State, in inbound) {
 	// loader replaced the client on the same UDP endpoint. Reset before the old
 	// ExpectedReceive can NACK the replacement forever. Hardware reproduction:
 	// RiptOPL expected 2213, Neutrino DISCOVERY 0, first DATA 1.
-	if len(payload) > 0 && !st.PendingZeroDiscovery.IsZero() {
+	if len(payload) > 0 && !retry && !st.PendingZeroDiscovery.IsZero() {
 		switch {
 		case h.Sequence == st.ExpectedReceive:
 			st.PendingZeroDiscovery = time.Time{}
@@ -367,7 +378,7 @@ func (s *Server) handleData(st *session.State, in inbound) {
 		}
 	}
 
-	if len(payload) > 0 && st.PendingDiscoverySequence != nil {
+	if len(payload) > 0 && !retry && st.PendingDiscoverySequence != nil {
 		discovery := *st.PendingDiscoverySequence
 		switch {
 		case h.Sequence == st.ExpectedReceive:
@@ -494,6 +505,7 @@ func (s *Server) handleData(st *session.State, in inbound) {
 		}
 	}
 	st.ExpectedReceive = protocol.Next(st.ExpectedReceive)
+	st.LastRequestPayload = append(st.LastRequestPayload[:0], payload...)
 	st.Streaming = true
 	s.sendACK(st, true)
 	st.Mu.Unlock()

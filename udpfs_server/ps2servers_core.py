@@ -147,6 +147,7 @@ class AutoUdpfsServer(UdpfsServer):
         sess.tx_seq_nr = 0
         sess.tx_seq_nr_acked = 0xFFF
         sess.rx_seq_nr_expected = 0
+        sess.last_request_payload = None
         sess.tx_buffer = []
         sess.tx_start_seq = 0
         sess.last_bread_reply = None
@@ -381,6 +382,21 @@ class AutoUdpfsServer(UdpfsServer):
         # their sequence numbers must not decide the client's protocol profile.
         sess.queue.put((data, addr, ingress))
 
+    def _is_pending_handoff_request(self, sess, seq_nr, payload):
+        # Background probes can coincide with a lost ACK. A retry can carry
+        # updated ACK fields, so compare the operation, not the wire header.
+        # An identical request at the previous sequence is ambiguous. Re-ACK
+        # it rather than applying a write twice or opening another handle.
+        with sess.compat_lock:
+            if not payload or seq_nr == sess.rx_seq_nr_expected:
+                return False
+            if (seq_nr == (sess.rx_seq_nr_expected - 1) & 0xFFF
+                    and payload == sess.last_request_payload):
+                return False
+            pending = sess.pending_discovery_sequence
+            return bool((sess.pending_zero_discovery_at and seq_nr in (0, 1))
+                        or (pending is not None and seq_nr == (pending + 1) & 0xFFF))
+
     def _handle_data(self, data: bytes, addr):
         sess = self._local.session
         try:
@@ -394,6 +410,7 @@ class AutoUdpfsServer(UdpfsServer):
 
         with sess.compat_lock:
             ingress = sess.ingress or SOCKET_DATA
+            handoff = self._is_pending_handoff_request(sess, hdr.seq_nr, data[6:6 + payload_size])
 
             # Resolve a nonzero discovery only when payload DATA confirms the
             # replacement's next sequence. Old-sequence DATA keeps the stream.
@@ -401,7 +418,7 @@ class AutoUdpfsServer(UdpfsServer):
             if pending_discovery is not None and payload_size > 0:
                 if hdr.seq_nr == sess.rx_seq_nr_expected:
                     sess.pending_discovery_sequence = None
-                elif hdr.seq_nr == (pending_discovery + 1) & 0xFFF:
+                elif handoff:
                     old_expected = sess.rx_seq_nr_expected
                     initial_profile = (
                         self.protocol_mode if self.protocol_mode != "auto"
@@ -429,7 +446,7 @@ class AutoUdpfsServer(UdpfsServer):
                         self._print_event(
                             f"[{addr[0]}:{addr[1]}] seq0 discovery resolved to existing "
                             f"stream at seq={hdr.seq_nr}")
-                elif hdr.seq_nr in (0, 1):
+                elif handoff:
                     old_expected = sess.rx_seq_nr_expected
                     initial_profile = (
                         self.protocol_mode if self.protocol_mode != "auto"
