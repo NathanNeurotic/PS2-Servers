@@ -1,6 +1,10 @@
 package com.nathanneurotic.ps2servers.servers
 
 import com.nathanneurotic.ps2servers.vfs.FileVfsRoot
+import com.nathanneurotic.ps2servers.vfs.VfsEntry
+import com.nathanneurotic.ps2servers.vfs.VfsFsStats
+import com.nathanneurotic.ps2servers.vfs.VfsRandomAccess
+import com.nathanneurotic.ps2servers.vfs.VfsRoot
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -693,6 +697,165 @@ class Smb2ServerTest {
             }
             assertFalse("Renamed delete-on-close file must be deleted when Conn A disconnects", movedFile.exists())
             assertTrue("New file created at original path after rename must survive", origFile.isFile)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun smb2CreateOnlyAndRenameDeletePendingHoldEvenWhenStatMisses() {
+        val shareDir = tmp.newFolder("games_stat_miss_guards")
+        val dvd = File(shareDir, "DVD")
+        assertTrue(dvd.mkdirs())
+        val createOnlyBytes = "KEEP-CREATE-ONLY".toByteArray(Charsets.US_ASCII)
+        val openIfBytes = "KEEP-OPEN-IF".toByteArray(Charsets.US_ASCII)
+        val targetBytes = "KEEP-DELETE-PENDING-TARGET".toByteArray(Charsets.US_ASCII)
+        val newBytes = "REPLACEMENT-SOURCE".toByteArray(Charsets.US_ASCII)
+        val createOnlyFile = File(dvd, "EXISTING.ISO").apply { writeBytes(createOnlyBytes) }
+        val openIfFile = File(dvd, "OPENIF.ISO").apply { writeBytes(openIfBytes) }
+        val targetFile = File(dvd, "TARGET.ISO").apply { writeBytes(targetBytes) }
+        val newFile = File(dvd, "NEW.ISO").apply { writeBytes(newBytes) }
+
+        val delegate = FileVfsRoot(shareDir, isReadOnly = false)
+        var missCreateOnlyStat = true
+        var missOpenIfStatOnce = true
+        var missTargetStat = false
+        val flakyVfs = object : VfsRoot {
+            override val displayPath: String get() = delegate.displayPath
+            override val isReadOnly: Boolean get() = delegate.isReadOnly
+            override fun stat(relPath: String): VfsEntry? {
+                if (missCreateOnlyStat && relPath.equals("DVD/EXISTING.ISO", ignoreCase = true)) return null
+                if (missOpenIfStatOnce && relPath.equals("DVD/OPENIF.ISO", ignoreCase = true)) {
+                    missOpenIfStatOnce = false
+                    return null
+                }
+                if (missTargetStat && relPath.equals("DVD/TARGET.ISO", ignoreCase = true)) return null
+                return delegate.stat(relPath)
+            }
+            override fun statForMutation(relPath: String): VfsEntry? {
+                if (missCreateOnlyStat && relPath.equals("DVD/EXISTING.ISO", ignoreCase = true)) return null
+                if (missTargetStat && relPath.equals("DVD/TARGET.ISO", ignoreCase = true)) return null
+                return delegate.statForMutation(relPath)
+            }
+            override fun list(relDir: String): List<VfsEntry> = delegate.list(relDir)
+            override fun openRead(relPath: String): VfsRandomAccess = delegate.openRead(relPath)
+            override fun openWrite(
+                relPath: String,
+                create: Boolean,
+                truncate: Boolean,
+                createOnly: Boolean
+            ): VfsRandomAccess = delegate.openWrite(relPath, create, truncate, createOnly)
+            override fun mkdir(relPath: String): Boolean = delegate.mkdir(relPath)
+            override fun deleteFile(relPath: String): Boolean = delegate.deleteFile(relPath)
+            override fun deleteDirectory(relPath: String): Boolean = delegate.deleteDirectory(relPath)
+            override fun rename(
+                oldRelPath: String,
+                newRelPath: String,
+                replaceIfExists: Boolean,
+                canReplaceExisting: (VfsEntry) -> Boolean
+            ): Boolean = delegate.rename(oldRelPath, newRelPath, replaceIfExists, canReplaceExisting)
+            override fun statFs(): VfsFsStats = delegate.statFs()
+        }
+
+        val server = Smb2ServerEngine(
+            vfs = flakyVfs,
+            key = "smbv3",
+            ceiling = Smb2ServerEngine.DIALECT_302,
+            shareName = "games",
+            port = 0,
+            bindIp = "127.0.0.1",
+            username = "ps2",
+            password = "secret",
+            openShare = false,
+            readOnly = false
+        )
+        server.start()
+        try {
+            val dialect = Smb2ServerEngine.DIALECT_302
+            var midA = 0L
+            var midB = 100L
+            Socket("127.0.0.1", server.actualPort).use { sockA ->
+                sockA.soTimeout = 3000
+                val outA = sockA.getOutputStream()
+                val inpA = sockA.getInputStream()
+                val (sidA, tidA, keyA) = openSignedTree(outA, inpA, dialect, { midA++ }, "ps2", "secret")
+
+                // 1. FILE_CREATE (disposition 2) must collide and preserve bytes even when stat + statForMutation miss.
+                val existingName = "DVD\\EXISTING.ISO".toByteArray(Charsets.UTF_16LE)
+                val createOnlyReq = ByteBuffer.allocate(56 + existingName.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 57); putInt(24, 0x0013019F); putInt(36, 2)
+                    putShort(44, (64 + 56).toShort()); putShort(46, existingName.size.toShort())
+                    position(56); put(existingName)
+                }.array()
+                assertEquals(
+                    Smb2ServerEngine.STATUS_OBJECT_NAME_COLLISION,
+                    headerStatus(sendSmb2(outA, inpA, Smb2ServerEngine.CMD_CREATE, midA++, tidA, sidA, createOnlyReq, keyA, dialect))
+                )
+                assertArrayEquals(createOnlyBytes, createOnlyFile.readBytes())
+                missCreateOnlyStat = false
+
+                // 2. FILE_OPEN_IF (disposition 3) must not truncate an existing file if the precheck stat misses once.
+                val openIfName = "DVD\\OPENIF.ISO".toByteArray(Charsets.UTF_16LE)
+                val openIfReq = ByteBuffer.allocate(56 + openIfName.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 57); putInt(24, 0x0013019F); putInt(36, 3)
+                    putShort(44, (64 + 56).toShort()); putShort(46, openIfName.size.toShort())
+                    position(56); put(openIfName)
+                }.array()
+                assertEquals(
+                    0,
+                    headerStatus(sendSmb2(outA, inpA, Smb2ServerEngine.CMD_CREATE, midA++, tidA, sidA, openIfReq, keyA, dialect))
+                )
+                assertArrayEquals(openIfBytes, openIfFile.readBytes())
+
+                // 3. Conn A marks DVD/TARGET.ISO delete-on-close; Conn B attempts replace-rename while stat misses.
+                val targetName = "DVD\\TARGET.ISO".toByteArray(Charsets.UTF_16LE)
+                val openTargetReq = ByteBuffer.allocate(56 + targetName.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 57); putInt(24, 0x0013019F); putInt(36, 1)
+                    putShort(44, (64 + 56).toShort()); putShort(46, targetName.size.toShort())
+                    position(56); put(targetName)
+                }.array()
+                val targetResp = sendSmb2(outA, inpA, Smb2ServerEngine.CMD_CREATE, midA++, tidA, sidA, openTargetReq, keyA, dialect)
+                assertEquals(0, headerStatus(targetResp))
+                val targetFid = targetResp.copyOfRange(64 + 64, 64 + 80)
+
+                val dispReq = ByteBuffer.allocate(33).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putShort(0, 33); put(2, 1); put(3, 0x0D); putInt(4, 1); putShort(8, (64 + 32).toShort())
+                    position(16); put(targetFid); put(32, 1)
+                }.array()
+                assertEquals(0, headerStatus(sendSmb2(outA, inpA, Smb2ServerEngine.CMD_SET_INFO, midA++, tidA, sidA, dispReq, keyA, dialect)))
+
+                missTargetStat = true
+                Socket("127.0.0.1", server.actualPort).use { sockB ->
+                    sockB.soTimeout = 3000
+                    val outB = sockB.getOutputStream()
+                    val inpB = sockB.getInputStream()
+                    val (sidB, tidB, keyB) = openSignedTree(outB, inpB, dialect, { midB++ }, "ps2", "secret")
+
+                    val newName = "DVD\\NEW.ISO".toByteArray(Charsets.UTF_16LE)
+                    val openNewReq = ByteBuffer.allocate(56 + newName.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                        putShort(0, 57); putInt(24, 0x0013019F); putInt(36, 1)
+                        putShort(44, (64 + 56).toShort()); putShort(46, newName.size.toShort())
+                        position(56); put(newName)
+                    }.array()
+                    val newResp = sendSmb2(outB, inpB, Smb2ServerEngine.CMD_CREATE, midB++, tidB, sidB, openNewReq, keyB, dialect)
+                    assertEquals(0, headerStatus(newResp))
+                    val newFid = newResp.copyOfRange(64 + 64, 64 + 80)
+
+                    val renamePayload = ByteBuffer.allocate(20 + targetName.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                        put(0, 1); putInt(16, targetName.size); position(20); put(targetName)
+                    }.array()
+                    val renameReq = ByteBuffer.allocate(32 + renamePayload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                        putShort(0, 33); put(2, 1); put(3, 0x0A); putInt(4, renamePayload.size); putShort(8, (64 + 32).toShort())
+                        position(16); put(newFid); position(32); put(renamePayload)
+                    }.array()
+                    assertEquals(
+                        Smb2ServerEngine.STATUS_DELETE_PENDING,
+                        headerStatus(sendSmb2(outB, inpB, Smb2ServerEngine.CMD_SET_INFO, midB++, tidB, sidB, renameReq, keyB, dialect))
+                    )
+                    assertArrayEquals(targetBytes, targetFile.readBytes())
+                    assertArrayEquals(newBytes, newFile.readBytes())
+                }
+            }
         } finally {
             server.stop()
         }

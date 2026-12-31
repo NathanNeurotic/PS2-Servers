@@ -192,7 +192,8 @@ class VfsAndCompressionTest {
     fun androidStorageFindsOneFileWithoutListingItsFolder() {
         val storage = "com.android.externalstorage.documents"
         val names = listOf("SLUS_200.01_COV.png", "a b: 100% (\u00e9) #1?.png")
-        val documents = names.map { "primary:PS2/ART/$it" }.toSet() + "1234-5678:ART"
+        val documents = names.map { "primary:PS2/ART/$it" }.toSet() +
+            setOf("1234-5678:ART", "primary:PS2/Android/x")
         var listings = 0
         fun find(authority: String?, rootId: String, relPath: String): String? = SafVfsRoot.findDocument(
             authority, rootId, relPath,
@@ -203,16 +204,69 @@ class VfsAndCompressionTest {
         for (name in names) {
             assertEquals("primary:PS2/ART/$name", find(storage, "primary:PS2", "ART/$name"))
         }
+        assertEquals("primary:PS2/ART/${names[0]}", find(storage, "primary:PS2/", "ART/${names[0]}"))
         assertEquals("1234-5678:ART", find(storage, "1234-5678:", "ART"))
+        // A nested folder named Android under a shared subfolder is not the volume's Android/ tree.
+        assertEquals("primary:PS2/Android/x", find(storage, "primary:PS2", "Android/x"))
         // Loaders ask for a lot of art that is not there; that must not list the folder either.
         assertNull(find(storage, "primary:PS2", "ART/SLUS_200.01_LGO.png"))
         assertEquals(0, listings)
 
         assertEquals("listed", find("com.example.documents", "primary:PS2", "ART/${names[0]}"))
         assertEquals("listed", find(null, "primary:PS2", "ART/${names[0]}"))
-        // Other apps' folders, which Android leaves out of its listings, when a whole drive is shared.
+        assertEquals("listed", find(storage, "no-colon-id", "ART/${names[0]}"))
+        // Other apps' folders, which Android leaves out of its listings, whether a whole drive or Android/ is shared.
         assertEquals("listed", find(storage, "primary:", "android/data/com.example/files/x"))
-        assertEquals(3, listings)
+        assertEquals("listed", find(storage, "primary:", "Android"))
+        assertEquals("listed", find(storage, "primary:Android", "data/com.example/files/x"))
+        assertEquals(6, listings)
+    }
+
+    @Test
+    fun snapshotCacheRejectsPreInvalidationRefillAndKeepsPostFetchTtl() {
+        var now = 0L
+        val cache = SafVfsRoot.SnapshotCache<String>(ttlMs = 2000L, clockMs = { now })
+
+        // Slow fetch starts before invalidation and finishes afterward; stale empty snapshot must not populate cache.
+        val (initial, gen0) = cache.getDir("DIR")
+        assertNull(initial)
+        now = 1000L
+        cache.invalidate("DIR")
+        now = 3000L
+        assertFalse(cache.putDirIfCurrent("DIR", gen0, emptyList()))
+        assertFalse(cache.putLastSingleIfCurrent(gen0, "stale"))
+        assertNull(cache.getDir("DIR").first)
+        assertNull(cache.findCachedItem("DIR") { it == "stale" }.first)
+
+        // Fresh fetch started after invalidation taking longer than TTL is still valid for TTL after completion.
+        val (_, gen1) = cache.getDir("DIR")
+        now = 6000L
+        assertTrue(cache.putDirIfCurrent("DIR", gen1, listOf("a")))
+        now = 7500L
+        assertEquals(listOf("a"), cache.getDir("DIR").first)
+        now = 8000L
+        assertNull(cache.getDir("DIR").first)
+    }
+
+    @Test
+    fun fileVfsCreateOnlyRefusesOverwriteAndRenamePredicateGuardsReplacement() {
+        val root = FileVfsRoot(tmp.root, isReadOnly = false)
+        val original = "ORIGINAL-SAVE-DATA".toByteArray(Charsets.US_ASCII)
+        val srcData = "NEW-SAVE-DATA".toByteArray(Charsets.US_ASCII)
+        File(tmp.root, "SAVE.PSU").writeBytes(original)
+        File(tmp.root, "SRC.PSU").writeBytes(srcData)
+
+        try {
+            root.openWrite("SAVE.PSU", create = true, truncate = true, createOnly = true).close()
+            fail("Expected STATUS_OBJECT_NAME_COLLISION for createOnly on existing file")
+        } catch (e: VfsPathException) {
+            assertEquals("STATUS_OBJECT_NAME_COLLISION", e.code)
+        }
+        assertArrayEquals(original, File(tmp.root, "SAVE.PSU").readBytes())
+
+        assertFalse(root.rename("SRC.PSU", "SAVE.PSU", replaceIfExists = true) { false })
+        assertArrayEquals(srcData, File(tmp.root, "SRC.PSU").readBytes())
+        assertArrayEquals(original, File(tmp.root, "SAVE.PSU").readBytes())
     }
 
     @Test
