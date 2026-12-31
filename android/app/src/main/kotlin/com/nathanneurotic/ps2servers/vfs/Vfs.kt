@@ -144,12 +144,23 @@ interface VfsRoot {
     val isReadOnly: Boolean
 
     fun stat(relPath: String): VfsEntry?
+    fun statForMutation(relPath: String): VfsEntry? = stat(relPath)
     fun list(relDir: String): List<VfsEntry>
     fun openRead(relPath: String): VfsRandomAccess
-    fun openWrite(relPath: String, create: Boolean, truncate: Boolean): VfsRandomAccess
+    fun openWrite(
+        relPath: String,
+        create: Boolean,
+        truncate: Boolean,
+        createOnly: Boolean = false
+    ): VfsRandomAccess
     fun mkdir(relPath: String): Boolean
     fun deleteFile(relPath: String): Boolean
     fun deleteDirectory(relPath: String): Boolean
-    fun rename(oldRelPath: String, newRelPath: String, replaceIfExists: Boolean): Boolean
+    fun rename(
+        oldRelPath: String,
+        newRelPath: String,
+        replaceIfExists: Boolean,
+        canReplaceExisting: (VfsEntry) -> Boolean = { true }
+    ): Boolean
     fun statFs(): VfsFsStats
 }

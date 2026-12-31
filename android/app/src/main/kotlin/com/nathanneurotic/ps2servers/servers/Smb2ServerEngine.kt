@@ -723,6 +723,11 @@ class Smb2ServerEngine(
             val st = when (e.code) {
                 "STATUS_OBJECT_NAME_INVALID" -> STATUS_OBJECT_NAME_INVALID
                 "STATUS_OBJECT_PATH_SYNTAX_BAD" -> STATUS_OBJECT_PATH_SYNTAX_BAD
+                "STATUS_OBJECT_NAME_COLLISION" -> STATUS_OBJECT_NAME_COLLISION
+                "STATUS_OBJECT_NAME_NOT_FOUND" -> STATUS_OBJECT_NAME_NOT_FOUND
+                "STATUS_FILE_IS_A_DIRECTORY" -> STATUS_FILE_IS_A_DIRECTORY
+                "STATUS_NOT_A_DIRECTORY" -> STATUS_NOT_A_DIRECTORY
+                "STATUS_MEDIA_WRITE_PROTECTED" -> STATUS_MEDIA_WRITE_PROTECTED
                 else -> STATUS_ACCESS_DENIED
             }
             Triple(st, errorBody(), null)
@@ -905,7 +910,7 @@ class Smb2ServerEngine(
         var action = 1
         synchronized(vfsLock) {
             if (hasDeletePendingOnPath(rel)) throw Smb2Err(STATUS_DELETE_PENDING)
-            val existing = vfs.stat(rel)
+            val existing = if (disposition == 2) vfs.statForMutation(rel) else vfs.stat(rel)
             if (disposition == 1 && existing == null) throw Smb2Err(STATUS_OBJECT_NAME_NOT_FOUND)
             if (disposition == 2 && existing != null) throw Smb2Err(STATUS_OBJECT_NAME_COLLISION)
             if (existing != null) {
@@ -928,7 +933,9 @@ class Smb2ServerEngine(
                     if (!vfs.mkdir(rel)) throw Smb2Err(STATUS_ACCESS_DENIED)
                     action = 2
                 } else if (disposition in intArrayOf(0, 2, 3, 5)) {
-                    vfs.openWrite(rel, create = true, truncate = true).close()
+                    val createOnly = disposition == 2
+                    val truncate = disposition == 0 || disposition == 5
+                    vfs.openWrite(rel, create = true, truncate = truncate, createOnly = createOnly).close()
                     action = 2
                 } else {
                     throw Smb2Err(STATUS_OBJECT_NAME_NOT_FOUND)
@@ -1292,16 +1299,22 @@ class Smb2ServerEngine(
                     if (hasCrossConnDeletePendingSubtree(oldRel, conn)) {
                         throw Smb2Err(STATUS_SHARING_VIOLATION)
                     }
-                    val destEntry = vfs.stat(destRel)
+                    val destEntry = vfs.statForMutation(destRel)
                     if (destEntry != null && !destRel.equals(oldRel, ignoreCase = true)) {
                         if (!replace) throw Smb2Err(STATUS_OBJECT_NAME_COLLISION)
                         if (h.isDir != destEntry.isDirectory) throw Smb2Err(STATUS_ACCESS_DENIED)
-                        if (hasDeletePendingOnPath(destRel, excludeHandle = h)) {
+                        if (hasDeletePendingOnPath(destRel, excludeHandle = h) ||
+                            hasDeletePendingOnPath(destEntry.relativePath, excludeHandle = h)
+                        ) {
                             throw Smb2Err(STATUS_DELETE_PENDING)
                         }
                         if (destEntry.isDirectory && vfs.list(destRel).isNotEmpty()) {
                             throw Smb2Err(STATUS_DIRECTORY_NOT_EMPTY)
                         }
+                    } else if (!destRel.equals(oldRel, ignoreCase = true) &&
+                        hasDeletePendingOnPath(destRel, excludeHandle = h)
+                    ) {
+                        throw Smb2Err(STATUS_DELETE_PENDING)
                     }
                     val distinctCaseSiblings = HashSet<HandleState>()
                     if (oldRel.isNotEmpty() && !destRel.equals(oldRel, ignoreCase = true) && hasExactCasePath(oldRel)) {
@@ -1317,7 +1330,19 @@ class Smb2ServerEngine(
                         }
                     }
                     h.close()
-                    if (!vfs.rename(oldRel, destRel, replaceIfExists = replace)) {
+                    var blockedByDeletePending = false
+                    val renamed = vfs.rename(oldRel, destRel, replaceIfExists = replace) { existingTarget ->
+                        if (hasDeletePendingOnPath(existingTarget.relativePath, excludeHandle = h) ||
+                            hasDeletePendingOnPath(destRel, excludeHandle = h)
+                        ) {
+                            blockedByDeletePending = true
+                            false
+                        } else {
+                            true
+                        }
+                    }
+                    if (!renamed) {
+                        if (blockedByDeletePending) throw Smb2Err(STATUS_DELETE_PENDING)
                         throw Smb2Err(STATUS_ACCESS_DENIED)
                     }
                     if (replace && !destRel.equals(oldRel, ignoreCase = true)) {

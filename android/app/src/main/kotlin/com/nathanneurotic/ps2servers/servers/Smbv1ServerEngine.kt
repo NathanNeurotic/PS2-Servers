@@ -770,7 +770,7 @@ class Smbv1ServerEngine(
         val rel = resolveRel(name) ?: return Triple(STATUS_ACCESS_DENIED, ByteArray(0), ByteArray(0))
 
         val requestedDir = (createOptions and FILE_DIRECTORY_FILE) != 0
-        val existing = vfs.stat(rel)
+        val existing = if (disposition == FILE_CREATE) vfs.statForMutation(rel) else vfs.stat(rel)
         var action = FILE_OPENED
         var compressedPair: Pair<VfsEntry, VfsRandomAccess>? = null
         if (existing == null) {
@@ -802,9 +802,16 @@ class Smbv1ServerEngine(
             val ok = if (requestedDir) {
                 vfs.mkdir(rel)
             } else {
+                val createOnly = disposition == FILE_CREATE
+                val truncate = disposition != FILE_CREATE && disposition != FILE_OPEN_IF
                 try {
-                    vfs.openWrite(rel, create = true, truncate = true).close()
+                    vfs.openWrite(rel, create = true, truncate = truncate, createOnly = createOnly).close()
                     true
+                } catch (e: VfsPathException) {
+                    if (e.code == "STATUS_OBJECT_NAME_COLLISION") {
+                        return Triple(STATUS_OBJECT_NAME_COLLISION, ByteArray(0), ByteArray(0))
+                    }
+                    false
                 } catch (_: Exception) {
                     false
                 }
@@ -997,8 +1004,8 @@ class Smbv1ServerEngine(
         val newRel = resolveRel(names[1]) ?: return Triple(STATUS_ACCESS_DENIED, ByteArray(0), ByteArray(0))
         if (oldRel.isEmpty() || newRel.isEmpty()) return Triple(STATUS_ACCESS_DENIED, ByteArray(0), ByteArray(0))
         synchronized(mutateLock) {
-            vfs.stat(oldRel) ?: return Triple(STATUS_OBJECT_NAME_NOT_FOUND, ByteArray(0), ByteArray(0))
-            if (!oldRel.equals(newRel, ignoreCase = true) && vfs.stat(newRel) != null) {
+            vfs.statForMutation(oldRel) ?: return Triple(STATUS_OBJECT_NAME_NOT_FOUND, ByteArray(0), ByteArray(0))
+            if (!oldRel.equals(newRel, ignoreCase = true) && vfs.statForMutation(newRel) != null) {
                 return Triple(STATUS_OBJECT_NAME_COLLISION, ByteArray(0), ByteArray(0))
             }
             if (isInUse(conn, oldRel)) return Triple(STATUS_SHARING_VIOLATION, ByteArray(0), ByteArray(0))

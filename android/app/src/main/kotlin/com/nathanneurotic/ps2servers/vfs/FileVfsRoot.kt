@@ -88,7 +88,12 @@ class FileVfsRoot(
         return FileRandomAccess(f, writable = false)
     }
 
-    override fun openWrite(relPath: String, create: Boolean, truncate: Boolean): VfsRandomAccess {
+    override fun openWrite(
+        relPath: String,
+        create: Boolean,
+        truncate: Boolean,
+        createOnly: Boolean
+    ): VfsRandomAccess {
         if (isReadOnly) throw VfsPathException("STATUS_MEDIA_WRITE_PROTECTED", "Share is read-only")
         val norm = PathGuard.normalizeRelative(relPath, strictWindowsNames)
         val target = File(canonicalRoot, norm.replace('/', File.separatorChar))
@@ -98,6 +103,18 @@ class FileVfsRoot(
             throw VfsPathException("STATUS_ACCESS_DENIED", "Path escapes share root: $relPath")
         }
         val f = resolveFile(relPath)
+        if (createOnly) {
+            if (f.exists()) {
+                throw VfsPathException("STATUS_OBJECT_NAME_COLLISION", "File already exists: $relPath")
+            }
+            if (!parent.isDirectory && !parent.mkdirs()) {
+                throw IOException("Cannot create parent directories for $relPath")
+            }
+            if (!f.createNewFile()) {
+                throw VfsPathException("STATUS_OBJECT_NAME_COLLISION", "File already exists: $relPath")
+            }
+            return FileRandomAccess(f, writable = true)
+        }
         if (f.exists() && f.isDirectory) {
             throw VfsPathException("STATUS_FILE_IS_A_DIRECTORY", "Target is a directory: $relPath")
         }
@@ -138,7 +155,12 @@ class FileVfsRoot(
         return f.delete()
     }
 
-    override fun rename(oldRelPath: String, newRelPath: String, replaceIfExists: Boolean): Boolean {
+    override fun rename(
+        oldRelPath: String,
+        newRelPath: String,
+        replaceIfExists: Boolean,
+        canReplaceExisting: (VfsEntry) -> Boolean
+    ): Boolean {
         if (isReadOnly) throw VfsPathException("STATUS_MEDIA_WRITE_PROTECTED", "Share is read-only")
         val oldNorm = PathGuard.normalizeRelative(oldRelPath, strictWindowsNames)
         val newNorm = PathGuard.normalizeRelative(newRelPath, strictWindowsNames)
@@ -154,7 +176,7 @@ class FileVfsRoot(
             ) {
                 val children = dst.list()
                 children != null && children.isEmpty()
-            }
+            } && canReplaceExisting(toEntry(dst, newNorm))
             if (!allowed) return false
             if (!dst.delete()) return false
         }
