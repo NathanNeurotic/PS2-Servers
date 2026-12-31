@@ -419,7 +419,7 @@ class Bridge:
                 data = response.read(512 * 1024 + 1)
             if len(data) > 512 * 1024:
                 return
-            with Image.open(io.BytesIO(data)) as icon:
+            with Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP", "BMP")) as icon:
                 if icon.width * icon.height > 4000000:
                     return
                 icon = icon.convert("RGBA").resize((64, 64))

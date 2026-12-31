@@ -208,5 +208,16 @@ class LibraryCatalogTests(unittest.TestCase):
             self.assertNotIn("transparency", read.info)
 
 
+    def test_write_art_rejects_unlisted_image_format(self):
+        try:
+            from PIL import Image, UnidentifiedImageError
+        except ImportError:
+            self.skipTest("Pillow is optional for source checkout")
+        tiff = self.root / "bad.tif"
+        Image.new("RGB", (16, 16), (10, 20, 30)).save(tiff, format="TIFF")
+        with self.catalog() as db:
+            with self.assertRaises(UnidentifiedImageError):
+                db.write_art(tiff, self.games, "SLUS_123.45", "COV")
+
 if __name__ == "__main__":
     unittest.main()

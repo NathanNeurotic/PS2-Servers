@@ -561,7 +561,7 @@ class Catalog:
             raise RuntimeError("Cover conversion requires Pillow; install Pillow to use artwork import.") from exc
         created = False
         try:
-            with Image.open(source) as src:
+            with Image.open(source, formats=("PNG", "JPEG", "WEBP", "BMP")) as src:
                 if src.width > 10000 or src.height > 10000 or src.width * src.height > 50_000_000:
                     raise ValueError("Artwork dimensions exceed safety limits.")
                 src.load()
