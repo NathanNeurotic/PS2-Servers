@@ -12,26 +12,69 @@ import (
 
 var errUDPBatchUnsupported = errors.New("UDP batching is unsupported on this platform")
 
-func (s *Server) handleControl(st *session.State, dh protocol.DataHeader) {
+// isRetry reports a copy of the request accepted last. Only its transport ACK
+// may differ. The caller must hold Mu.
+//
+// A restarted loader may probe the same path again. Only a confirmed GETSTAT is
+// safe to repeat after rediscovery. Keep duplicate suppression for OPEN, writes
+// and outstanding replies.
+func isRetry(st *session.State, h protocol.Header, payload []byte) bool {
+	if h.Sequence != protocol.Previous(st.ExpectedReceive) || !bytes.Equal(payload, st.LastRequestPayload) {
+		return false
+	}
+	return len(payload) == 0 || payload[0] != byte(protocol.GetStatRequest) || len(st.TxBuffer) > 0 ||
+		st.WriteActive || st.TransmitAcked != protocol.Previous(st.TransmitSequence)
+}
+
+// handleControl does what a DATA packet asks of the transport as soon as it
+// arrives, and reports whether a request is left for the worker. The worker may
+// be waiting for exactly this packet, so it must not queue up behind it: every
+// request repeats the ACK of the reply before it, a copy of the last request
+// means that its ACK got lost, and anything else shows that the console, or a
+// new loader on its address, no longer wants the reply it is being sent.
+func (s *Server) handleControl(st *session.State, h protocol.Header, dh protocol.DataHeader, payload []byte) bool {
 	st.Mu.Lock()
 	defer st.Mu.Unlock()
 	st.Touch()
+	isACK := dh.Flags&protocol.FlagACK != 0
+	isNACK := !isACK && len(payload) == 0
 	ack := dh.AckSequence
-	if dh.Flags&protocol.FlagACK == 0 {
+	if isNACK {
 		// A NACK names the first missing packet, confirming through the
 		// preceding sequence. This may cover FIN if its ACK was lost.
 		ack = protocol.Previous(ack)
 	}
-	if protocol.Between(st.TransmitAcked, ack, protocol.Previous(st.TransmitSequence)) {
+	if (isACK || isNACK) && protocol.Between(st.TransmitAcked, ack, protocol.Previous(st.TransmitSequence)) {
 		st.TransmitAcked = ack
 		s.pruneAcked(st, ack)
 	}
-	if dh.Flags&protocol.FlagACK == 0 {
+	if isNACK {
 		s.retransmit(st, dh.AckSequence)
 	}
+	forWorker := len(payload) > 0 && !isRetry(st, h, payload)
+	if forWorker {
+		st.MovedOn = true
+	} else if len(payload) > 0 {
+		s.stats.sequenceMismatches.Add(1)
+		s.repeatLast(st, h, dh)
+	}
 	select {
-	case st.AckEvents <- session.AckEvent{ACK: dh.Flags&protocol.FlagACK != 0, Sequence: dh.AckSequence}:
+	case st.AckEvents <- session.AckEvent{ACK: isACK, Sequence: dh.AckSequence}:
 	default:
+	}
+	return forWorker
+}
+
+// repeatLast answers a copy of the last request without running it again.
+func (s *Server) repeatLast(st *session.State, h protocol.Header, dh protocol.DataHeader) {
+	s.cfg.Log.Debug("peer sequence mismatch", map[string]any{
+		"peer": inboundPeerString(st.Peer), "socket": st.ResponseSocket, "profile": st.Profile,
+		"expected": st.ExpectedReceive, "received": h.Sequence, "ack": dh.AckSequence,
+		"flags": dh.Flags, "outcome": "duplicate_reack",
+	})
+	s.sendACK(st, true)
+	if len(st.TxBuffer) > 0 {
+		s.retransmit(st, st.TxBuffer[0].Sequence)
 	}
 }
 
@@ -335,14 +378,7 @@ func (s *Server) handleData(st *session.State, in inbound) {
 
 	// Background discovery and a retry of the previous request can arrive
 	// together. Compare the operation without its changing transport ACK.
-	// A restarted loader may probe the same path again. Only a confirmed
-	// GETSTAT is safe to repeat after rediscovery. Keep duplicate suppression
-	// for OPEN, writes and outstanding replies.
-	retry := h.Sequence == protocol.Previous(st.ExpectedReceive) && bytes.Equal(payload, st.LastRequestPayload)
-	if retry && len(payload) > 0 && payload[0] == byte(protocol.GetStatRequest) &&
-		len(st.TxBuffer) == 0 && !st.WriteActive && st.TransmitAcked == protocol.Previous(st.TransmitSequence) {
-		retry = false
-	}
+	retry := isRetry(st, h, payload)
 
 	// Resolve an ambiguous sequence-zero discovery only when payload DATA
 	// arrives. Continuing at the old expected sequence proves it was background
@@ -448,33 +484,11 @@ func (s *Server) handleData(st *session.State, in inbound) {
 		}
 	}
 
-	if dh.Flags&protocol.FlagACK != 0 {
-		if protocol.Between(st.TransmitAcked, dh.AckSequence, protocol.Previous(st.TransmitSequence)) {
-			st.TransmitAcked = dh.AckSequence
-			s.pruneAcked(st, dh.AckSequence)
-		}
-	}
-	if len(payload) == 0 {
-		if dh.Flags&protocol.FlagACK == 0 {
-			s.retransmit(st, dh.AckSequence)
-		}
-		st.Mu.Unlock()
-		return
-	}
-
 	if h.Sequence != st.ExpectedReceive {
 		expected := st.ExpectedReceive
 		s.stats.sequenceMismatches.Add(1)
 		if h.Sequence == protocol.Previous(st.ExpectedReceive) {
-			s.cfg.Log.Debug("peer sequence mismatch", map[string]any{
-				"peer": inboundPeerString(in.peer), "socket": in.socket, "profile": st.Profile,
-				"expected": expected, "received": h.Sequence, "ack": dh.AckSequence,
-				"flags": dh.Flags, "outcome": "duplicate_reack",
-			})
-			s.sendACK(st, true)
-			if len(st.TxBuffer) > 0 {
-				s.retransmit(st, st.TxBuffer[0].Sequence)
-			}
+			s.repeatLast(st, h, dh)
 			st.Mu.Unlock()
 			return
 		}
@@ -512,6 +526,7 @@ func (s *Server) handleData(st *session.State, in inbound) {
 	}
 	st.ExpectedReceive = protocol.Next(st.ExpectedReceive)
 	st.LastRequestPayload = append(st.LastRequestPayload[:0], payload...)
+	st.MovedOn = false
 	st.Streaming = true
 	s.sendACK(st, true)
 	st.Mu.Unlock()

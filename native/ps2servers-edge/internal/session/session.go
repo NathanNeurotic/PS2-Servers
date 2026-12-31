@@ -71,6 +71,7 @@ type State struct {
 	FallbackGeneration       uint64
 	FallbackSent             bool
 	Streaming                bool
+	MovedOn                  bool // the console asked for something else than the request being answered
 	PendingZeroDiscovery     time.Time
 	PendingDiscoverySequence *uint16
 	Handles                  map[int32]*Handle

@@ -537,9 +537,8 @@ func (s *Server) dispatch(in inbound) {
 		if w == nil {
 			return
 		}
-		_, dh, payload, parseErr := protocol.ParseDataPacket(in.packet)
-		if parseErr == nil && len(payload) == 0 {
-			s.handleControl(w.state, dh)
+		h, dh, payload, parseErr := protocol.ParseDataPacket(in.packet)
+		if parseErr == nil && !s.handleControl(w.state, h, dh, payload) {
 			return
 		}
 		select {
