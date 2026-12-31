@@ -5,6 +5,10 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- Android UDPFS now sends file-open replies in the layout RiptOPL expects and confirms delivery of single-packet replies. It also handles repeated requests after a loader restart, avoids duplicate write acknowledgments and reports incomplete writes as errors (#397).
+
+### Earlier, in v1.0.6
+
 - Desktop / Windows Firewall: replaced Windows 8+ `*-NetFirewallRule` PowerShell cmdlets with the Vista+ `HNetCfg.FwPolicy2` / `HNetCfg.FWRule` COM API in firewall setup, cleanup, and `tools/remove-windows-firewall-rules.ps1` (using PowerShell 2.0-compatible syntax), fixing firewall setup failures on Windows 7; treats disabled active Windows Firewall profiles (such as third-party firewalls leaving `mpssvc` running) as inactive without caching that state, and hardens COM error handling and Group Policy checks (#391, #392). Reported by Valhisir; verified on Windows via COM unit and PowerShell runtime tests.
 - Build / Packaging: updated Nuitka to 4.4.4 (#390) and zstandard to 0.26.0 (#374).
 
