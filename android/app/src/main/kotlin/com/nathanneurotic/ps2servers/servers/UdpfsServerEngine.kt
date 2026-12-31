@@ -715,7 +715,8 @@ class UdpfsServerEngine(
         synchronized(sess.lock) {
             if (payload.isEmpty() || seqNr == sess.rxSeqExpected) return false
             val prev = (sess.rxSeqExpected - 1) and 0xFFF
-            if (seqNr == prev && sess.lastRequestPayload != null && payload.contentEquals(sess.lastRequestPayload)) {
+            val retryInFlight = sess.txBuffer.isNotEmpty() || sess.writeHandle >= 0
+            if (retryInFlight && seqNr == prev && sess.lastRequestPayload != null && payload.contentEquals(sess.lastRequestPayload)) {
                 return false
             }
             val pending = sess.pendingDiscSeq

@@ -494,6 +494,59 @@ class UdpfsServerTest {
         }
     }
 
+    @Test
+    fun completedRequestAtSeqZeroAllowsIdenticalHandoffAfterDiscovery() {
+        val rootDir = tmp.newFolder("handoff_seq0_restart")
+        val content = ByteArray(16) { (it + 1).toByte() }
+        File(rootDir, "probe.bin").writeBytes(content)
+
+        val server = UdpfsServerEngine(
+            vfs = FileVfsRoot(rootDir, isReadOnly = true),
+            port = 0,
+            dataPort = 0,
+            bindIp = "127.0.0.1",
+            protocolModeSetting = "Auto (recommended)"
+        )
+        server.start()
+        try {
+            DatagramSocket().use { client ->
+                client.soTimeout = 3000
+                val loopback = InetAddress.getByName("127.0.0.1")
+                val dataPort = discover(client, loopback, server.actualDiscoveryPort)
+
+                val gsReq = byteArrayOf(UdpfsServerEngine.MSG_GETSTAT_REQ.toByte(), 0, 0, 0) +
+                    "probe.bin\u0000".toByteArray(Charsets.UTF_8)
+
+                // First session: GETSTAT 0 -> reply 0 -> ACK reply 0 (completes transfer and clears txBuffer).
+                sendDataPkt(client, loopback, dataPort, seq = 0, seqAck = 0xFFF, flags = UdpfsServerEngine.FLAG_ACK or UdpfsServerEngine.FLAG_FIN, payload = gsReq)
+                val firstReply = recvReplyPkt(client)
+                assertEquals(0, (u16(firstReply, 0) ushr 4) and 0xFFF)
+                assertEquals(UdpfsServerEngine.MSG_GETSTAT_REPLY, firstReply[6].toInt() and 0xFF)
+                assertEquals(0, ByteBuffer.wrap(firstReply).order(ByteOrder.LITTLE_ENDIAN).getInt(10))
+                assertEquals(content.size, ByteBuffer.wrap(firstReply).order(ByteOrder.LITTLE_ENDIAN).getInt(22))
+                sendAckPkt(client, loopback, dataPort, seq = 1, ackSeq = 0)
+
+                // Same-endpoint restart: DISCOVERY 0 -> INFORM -> identical GETSTAT 0.
+                val restartedDataPort = discover(client, loopback, server.actualDiscoveryPort)
+                sendDataPkt(client, loopback, restartedDataPort, seq = 0, seqAck = 0xFFF, flags = UdpfsServerEngine.FLAG_ACK or UdpfsServerEngine.FLAG_FIN, payload = gsReq)
+                val restartedReply = recvReplyPkt(client)
+                assertEquals(0, (u16(restartedReply, 0) ushr 4) and 0xFFF)
+                assertEquals(UdpfsServerEngine.MSG_GETSTAT_REPLY, restartedReply[6].toInt() and 0xFF)
+                assertEquals(0, ByteBuffer.wrap(restartedReply).order(ByteOrder.LITTLE_ENDIAN).getInt(10))
+                assertEquals(content.size, ByteBuffer.wrap(restartedReply).order(ByteOrder.LITTLE_ENDIAN).getInt(22))
+                sendAckPkt(client, loopback, restartedDataPort, seq = 1, ackSeq = 0)
+
+                // Confirm restarted session advances normally on seq 1.
+                sendDataPkt(client, loopback, restartedDataPort, seq = 1, seqAck = 0, flags = UdpfsServerEngine.FLAG_ACK or UdpfsServerEngine.FLAG_FIN, payload = gsReq)
+                val followUpReply = recvReplyPkt(client)
+                assertEquals(1, (u16(followUpReply, 0) ushr 4) and 0xFFF)
+                sendAckPkt(client, loopback, restartedDataPort, seq = 2, ackSeq = 1)
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
     private fun discover(client: DatagramSocket, addr: InetAddress, discPort: Int): Int {
         val disc = ByteBuffer.allocate(6).order(ByteOrder.LITTLE_ENDIAN)
             .putShort(UdpfsServerEngine.PKT_DISCOVERY.toShort())
