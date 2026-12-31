@@ -189,6 +189,31 @@ class VfsAndCompressionTest {
     }
 
     @Test
+    fun androidStorageFindsOneFileWithoutListingItsFolder() {
+        val storage = "com.android.externalstorage.documents"
+        val names = listOf("SLUS_200.01_COV.png", "a b: 100% (\u00e9) #1?.png")
+        val documents = names.map { "primary:PS2/ART/$it" }.toSet() + "1234-5678:ART"
+        var listings = 0
+        fun find(authority: String?, rootId: String, relPath: String): String? = SafVfsRoot.findDocument(
+            authority, rootId, relPath,
+            byId = { id -> id.takeIf { it in documents } },
+            byListing = { listings++; "listed" }
+        )
+
+        for (name in names) {
+            assertEquals("primary:PS2/ART/$name", find(storage, "primary:PS2", "ART/$name"))
+        }
+        assertEquals("1234-5678:ART", find(storage, "1234-5678:", "ART"))
+        // Loaders ask for a lot of art that is not there; that must not list the folder either.
+        assertNull(find(storage, "primary:PS2", "ART/SLUS_200.01_LGO.png"))
+        assertEquals(0, listings)
+
+        assertEquals("listed", find("com.example.documents", "primary:PS2", "ART/${names[0]}"))
+        assertEquals("listed", find(null, "primary:PS2", "ART/${names[0]}"))
+        assertEquals(2, listings)
+    }
+
+    @Test
     fun csoAndZsoDecompressExactBytesAcrossBlockBoundaries() {
         val blockSize = 2048
         val raw = ByteArray(blockSize * 3) { i -> ((i * 31 + 7) and 0xFF).toByte() }

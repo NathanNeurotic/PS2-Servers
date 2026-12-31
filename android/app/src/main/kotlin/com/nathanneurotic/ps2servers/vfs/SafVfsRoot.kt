@@ -41,6 +41,14 @@ class SafVfsRoot(
     private val cacheLock = Any()
     private val dirCache = HashMap<String, CachedChildren>()
     private val cacheTtlMs = 2000L
+    private var lastFound: CachedChildren? = null
+    private val projection = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_SIZE,
+        DocumentsContract.Document.COLUMN_LAST_MODIFIED
+    )
 
     override val displayPath: String
         get() = "SAF: ${rootDoc.name ?: treeUri.lastPathSegment ?: treeUri.toString()}"
@@ -49,6 +57,7 @@ class SafVfsRoot(
 
     private fun invalidateCache(relDir: String? = null) {
         synchronized(cacheLock) {
+            lastFound = null
             if (relDir == null) {
                 dirCache.clear()
             } else {
@@ -69,13 +78,6 @@ class SafVfsRoot(
             }
         }
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
-        val projection = arrayOf(
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_SIZE,
-            DocumentsContract.Document.COLUMN_LAST_MODIFIED
-        )
         val fetched = queryWithFallback(
             primary = {
                 resolver.query(childrenUri, projection, null, null, null)?.use { c ->
@@ -91,7 +93,8 @@ class SafVfsRoot(
         ) ?: return null
         val sorted = fetched.sortedBy { it.entry.name }
         synchronized(cacheLock) {
-            dirCache[relDir] = CachedChildren(now, sorted)
+            // Counted from here: a large folder can take longer to list than the cache lasts.
+            dirCache[relDir] = CachedChildren(System.currentTimeMillis(), sorted)
         }
         return sorted
     }
@@ -132,6 +135,32 @@ class SafVfsRoot(
         return out
     }
 
+    /** One document by its ID, without listing its folder. A fresh listing or the last answer saves the query. */
+    private fun queryDocument(documentId: String, relPath: String): SafNode? {
+        val relDir = relPath.substringBeforeLast('/', "")
+        val now = System.currentTimeMillis()
+        synchronized(cacheLock) {
+            for (cached in listOf(dirCache[relDir], lastFound)) {
+                if (cached == null || now - cached.timestampMs >= cacheTtlMs) continue
+                cached.entries.firstOrNull { it.entry.relativePath == relPath }?.let { return it }
+            }
+        }
+        val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+        val node = try {
+            resolver.query(uri, projection, null, null, null)?.use { c ->
+                readCursorNodes(c, relDir).firstOrNull()
+            }
+        } catch (_: Exception) {
+            null // the provider throws for a document that is not there
+        }
+        if (node != null) {
+            synchronized(cacheLock) {
+                lastFound = CachedChildren(now, listOf(node))
+            }
+        }
+        return node
+    }
+
     private fun resolveNode(relPath: String): SafNode? {
         val norm = PathGuard.normalizeRelative(relPath, strictWindowsNames)
         if (norm.isEmpty()) {
@@ -142,6 +171,14 @@ class SafVfsRoot(
                 uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId)
             )
         }
+        return findDocument(
+            treeUri.authority, rootDocId(), norm,
+            byId = { queryDocument(it, norm) },
+            byListing = { findByListing(norm) }
+        )
+    }
+
+    private fun findByListing(norm: String): SafNode? {
         val segments = norm.split('/')
         var currentId = rootDocId()
         var currentRel = ""
@@ -284,7 +321,9 @@ class SafVfsRoot(
         val oldNorm = PathGuard.normalizeRelative(oldRelPath, strictWindowsNames)
         val newNorm = PathGuard.normalizeRelative(newRelPath, strictWindowsNames)
         if (oldNorm.isEmpty() || newNorm.isEmpty()) return false
-        val srcNode = resolveNode(oldNorm) ?: return false
+        // Listed, because the IDs are compared below: a lookup answers with the letter case it was asked for, and the
+        // source under another spelling would pass for a second file and be deleted.
+        val srcNode = findByListing(oldNorm) ?: return false
         if (oldNorm == newNorm) return true
         if (srcNode.entry.isDirectory && newNorm.startsWith("$oldNorm/")) return false
         val oldParent = oldNorm.substringBeforeLast('/', "")
@@ -300,7 +339,7 @@ class SafVfsRoot(
             dstParentNode = resolveNode(newParent) ?: return false
             if (!dstParentNode.entry.isDirectory) return false
         }
-        val existingDst = resolveNode(newNorm)
+        val existingDst = findByListing(newNorm)
         if (existingDst != null && existingDst.documentId != srcNode.documentId) {
             val allowed = canReplaceDestination(
                 replaceIfExists = replaceIfExists,
@@ -341,6 +380,22 @@ class SafVfsRoot(
     }
 
     companion object {
+        /**
+         * Finds the document at [relPath] below [rootId]. Android's own storage (internal, card, USB drive) names
+         * documents by their path, so [byId] finds one whatever the size of its folder. IDs from other providers
+         * don't show the path, so there each folder on the way is listed.
+         */
+        internal fun <T> findDocument(
+            authority: String?,
+            rootId: String,
+            relPath: String,
+            byId: (String) -> T?,
+            byListing: () -> T?
+        ): T? {
+            if (authority != "com.android.externalstorage.documents") return byListing()
+            return byId(if (rootId.endsWith(":")) "$rootId$relPath" else "$rootId/$relPath")
+        }
+
         internal fun <T> queryWithFallback(
             primary: () -> List<T>?,
             fallback: () -> List<T>?
