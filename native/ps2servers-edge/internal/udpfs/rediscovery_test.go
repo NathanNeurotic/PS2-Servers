@@ -2,6 +2,7 @@ package udpfs
 
 import (
 	"bytes"
+	"encoding/binary"
 	"net"
 	"os"
 	"path/filepath"
@@ -83,6 +84,33 @@ func TestUnexpectedDataZeroWithoutDiscoveryPreservesWritableFileID(t *testing.T)
 	if !bytes.Equal(onDisk[:512], payload) {
 		t.Fatal("DATA-first BWRITE did not land through the inherited handle")
 	}
+}
+
+func TestRediscoveryAfterConfirmedGetStatRestartsAtZero(t *testing.T) {
+	_, disc, _ := startTestServer(t, session.Pending)
+	c := dial(t, disc)
+	msg := append([]byte{byte(protocol.GetStatRequest), 0, 0, 0}, []byte("game.iso\x00")...)
+	probe := func(seq uint16) {
+		t.Helper()
+		if _, err := c.conn.WriteToUDP(dataPacket(seq, msg), c.dataAddr); err != nil {
+			t.Fatal(err)
+		}
+		h, payload, from := recvDataPayload(t, c.conn)
+		if h.Sequence != seq || len(payload) < 20 || payload[0] != byte(protocol.GetStatReply) ||
+			result(payload) != 0 || binary.LittleEndian.Uint32(payload[16:20]) != 16 {
+			t.Fatalf("GETSTAT %d returned sequence %d, payload %x", seq, h.Sequence, payload)
+		}
+		if _, err := c.conn.WriteToUDP(ackPacket(h.Sequence), from); err != nil {
+			t.Fatal(err)
+		}
+	}
+	probe(0)
+	if _, err := c.conn.WriteToUDP(discoveryPacket(0), disc); err != nil {
+		t.Fatal(err)
+	}
+	_, c.dataAddr = recvPacket(t, c.conn)
+	probe(0)
+	probe(1)
 }
 
 func TestBackgroundDiscoveryAndRetryDoNotReopenFile(t *testing.T) {

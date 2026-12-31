@@ -28,6 +28,7 @@ from udpfs_server import (
     SESSION_TIMEOUT_MIN,
     DiscHeader,
     Header,
+    MsgType,
     PacketType,
     Session,
     UDPRDMA_SVC_UDPFS,
@@ -379,14 +380,18 @@ class AutoUdpfsServer(UdpfsServer):
     def _is_pending_handoff_request(self, sess, seq_nr, payload):
         # Background probes can coincide with a lost ACK. A retry can carry
         # updated ACK fields, so compare the operation, not the wire header.
-        # An identical request at the previous sequence is ambiguous. Re-ACK
-        # it rather than applying a write twice or opening another handle.
         with sess.compat_lock:
             if not payload or seq_nr == sess.rx_seq_nr_expected:
                 return False
             if (seq_nr == (sess.rx_seq_nr_expected - 1) & 0xFFF
                     and payload == sess.last_request_payload):
-                return False
+                # A restarted loader may probe the same path again. Only a
+                # confirmed GETSTAT is safe to repeat after rediscovery. Keep
+                # duplicate suppression for OPEN, writes and outstanding replies.
+                if (payload[0] != MsgType.GETSTAT_REQ or sess.tx_buffer
+                        or sess.write_handle >= 0
+                        or sess.tx_seq_nr_acked != (sess.tx_seq_nr - 1) & 0xFFF):
+                    return False
             pending = sess.pending_discovery_sequence
             return bool((sess.pending_zero_discovery_at and seq_nr in (0, 1))
                         or (pending is not None and seq_nr == (pending + 1) & 0xFFF))

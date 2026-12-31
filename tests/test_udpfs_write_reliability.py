@@ -94,6 +94,55 @@ class _FailingWriteFile:
 
 
 class UdpfsWriteReliabilityTests(unittest.TestCase):
+    def test_rediscovery_after_confirmed_getstat_replies_to_identical_restart(self):
+        server, sess = _make_server(cls=core.AutoUdpfsServer)
+        request = struct.pack("<Bxxx", srv.MsgType.GETSTAT_REQ) + b"game.iso\0"
+        replies = []
+
+        def send(packet, addr):
+            if _packet_payload(packet):
+                seq = srv.Header.unpack(packet).seq_nr
+                replies.append((seq, _packet_payload(packet)))
+                sess.queue.put((_ack_packet(seq + 1, seq), ADDR, "data"))
+
+        server._sendto = send
+        with tempfile.TemporaryDirectory() as root:
+            server.root_dir = os.path.realpath(root)
+            path = pathlib.Path(root) / "game.iso"
+            path.write_bytes(b"first")
+            server._handle_data(_data_packet(0, 0xFFF, request), ADDR)
+            self.assertEqual(sess.tx_seq_nr_acked, 0)
+            self.assertFalse(sess.tx_buffer)
+            # A new loader probes the same path at sequence zero on the same port.
+            sess.pending_zero_discovery_at = time.monotonic()
+            path.write_bytes(b"second")
+            server._handle_data(_data_packet(0, 0xFFF, request), ADDR)
+            self.assertEqual([seq for seq, _ in replies], [0, 0])
+            server._handle_data(_data_packet(1, 0, request), ADDR)
+            self.assertEqual([seq for seq, _ in replies], [0, 0, 1])
+            for (_, payload), size in zip(replies, (5, 6, 6)):
+                self.assertEqual(payload[0], srv.MsgType.GETSTAT_REPLY)
+                self.assertEqual(struct.unpack_from("<i", payload, 4)[0], 0)
+                self.assertEqual(struct.unpack_from("<I", payload, 16)[0], size)
+
+    def test_identical_getstat_needs_both_rediscovery_and_a_confirmed_reply(self):
+        server, sess = _make_server(cls=core.AutoUdpfsServer)
+        request = struct.pack("<Bxxx", srv.MsgType.GETSTAT_REQ) + b"game.iso\0"
+        sess.last_request_payload = request
+        sess.rx_seq_nr_expected = sess.tx_seq_nr = 1
+        sess.pending_zero_discovery_at = time.monotonic()
+        self.assertFalse(server._is_pending_handoff_request(sess, 0, request))
+        sess.tx_seq_nr_acked = 0
+        sess.tx_buffer = [(0, b"reply")]
+        self.assertFalse(server._is_pending_handoff_request(sess, 0, request))
+        sess.tx_buffer = []
+        sess.write_handle = 5
+        self.assertFalse(server._is_pending_handoff_request(sess, 0, request))
+        sess.write_handle = -1
+        self.assertTrue(server._is_pending_handoff_request(sess, 0, request))
+        sess.pending_zero_discovery_at = 0.0
+        self.assertFalse(server._is_pending_handoff_request(sess, 0, request))
+
     def test_discovery_and_identical_write_retry_do_not_replay_file_io(self):
         for sequence in (0, 8):
             with self.subTest(sequence=sequence):

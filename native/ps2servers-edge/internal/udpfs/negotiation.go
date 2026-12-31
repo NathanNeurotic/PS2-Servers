@@ -335,8 +335,14 @@ func (s *Server) handleData(st *session.State, in inbound) {
 
 	// Background discovery and a retry of the previous request can arrive
 	// together. Compare the operation without its changing transport ACK.
-	// Leave an identical retry to the normal duplicate re-ACK path below.
+	// A restarted loader may probe the same path again. Only a confirmed
+	// GETSTAT is safe to repeat after rediscovery. Keep duplicate suppression
+	// for OPEN, writes and outstanding replies.
 	retry := h.Sequence == protocol.Previous(st.ExpectedReceive) && bytes.Equal(payload, st.LastRequestPayload)
+	if retry && len(payload) > 0 && payload[0] == byte(protocol.GetStatRequest) &&
+		len(st.TxBuffer) == 0 && !st.WriteActive && st.TransmitAcked == protocol.Previous(st.TransmitSequence) {
+		retry = false
+	}
 
 	// Resolve an ambiguous sequence-zero discovery only when payload DATA
 	// arrives. Continuing at the old expected sequence proves it was background
