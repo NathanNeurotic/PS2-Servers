@@ -5,6 +5,10 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- Android SAF storage now looks up individual files directly by document ID on Android external storage instead of listing the whole folder on every open, fixing UDPFS cover art (loose files and `art.tar`) failing to load from large `ART` folders. Also timestamps folder listings after completion with generation-fenced cache invalidation, keeps top-level `Android/` folders out of direct lookup, and enforces create-only and rename destination checks at the VFS boundary (#398, #399).
+
+### Earlier, in v1.0.7
+
 - Android UDPFS now sends file-open replies in the layout RiptOPL expects and confirms delivery of single-packet replies. It also handles repeated requests after a loader restart, avoids duplicate write acknowledgments and reports incomplete writes as errors (#397).
 
 ### Earlier, in v1.0.6
