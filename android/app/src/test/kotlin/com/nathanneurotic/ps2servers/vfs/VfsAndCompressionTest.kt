@@ -210,7 +210,9 @@ class VfsAndCompressionTest {
 
         assertEquals("listed", find("com.example.documents", "primary:PS2", "ART/${names[0]}"))
         assertEquals("listed", find(null, "primary:PS2", "ART/${names[0]}"))
-        assertEquals(2, listings)
+        // Other apps' folders, which Android leaves out of its listings, when a whole drive is shared.
+        assertEquals("listed", find(storage, "primary:", "android/data/com.example/files/x"))
+        assertEquals(3, listings)
     }
 
     @Test

@@ -393,7 +393,10 @@ class SafVfsRoot(
             byListing: () -> T?
         ): T? {
             if (authority != "com.android.externalstorage.documents") return byListing()
-            return byId(if (rootId.endsWith(":")) "$rootId$relPath" else "$rootId/$relPath")
+            if (!rootId.endsWith(":")) return byId("$rootId/$relPath")
+            // A whole drive is shared: other apps' folders, which Android leaves out of its listings, stay out of reach.
+            if (relPath.startsWith("Android/", ignoreCase = true)) return byListing()
+            return byId("$rootId$relPath")
         }
 
         internal fun <T> queryWithFallback(
