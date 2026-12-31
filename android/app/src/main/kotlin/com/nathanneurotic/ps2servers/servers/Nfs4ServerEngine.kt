@@ -515,8 +515,16 @@ class Nfs4ServerEngine(
             NFS4ERR_BADXDR to ByteArray(0)
         } catch (e: Nfs4Err) {
             e.status to ByteArray(0)
-        } catch (_: VfsPathException) {
-            NFS4ERR_BADNAME to ByteArray(0)
+        } catch (e: VfsPathException) {
+            val st = when (e.code) {
+                "STATUS_OBJECT_NAME_COLLISION" -> NFS4ERR_EXIST
+                "STATUS_MEDIA_WRITE_PROTECTED" -> NFS4ERR_ROFS
+                "STATUS_FILE_IS_A_DIRECTORY" -> NFS4ERR_ISDIR
+                "STATUS_NOT_A_DIRECTORY" -> NFS4ERR_NOTDIR
+                "STATUS_OBJECT_NAME_NOT_FOUND" -> NFS4ERR_NOENT
+                else -> NFS4ERR_BADNAME
+            }
+            st to ByteArray(0)
         } catch (_: Exception) {
             NFS4ERR_IO to ByteArray(0)
         }
@@ -742,11 +750,11 @@ class Nfs4ServerEngine(
         val name = validateName(rawName)
         val next = parentComps + name
         val rel = next.joinToString("/")
-        val existing = vfs.stat(rel)
+        val existing = if (create == 1 && mode == 1) vfs.statForMutation(rel) else vfs.stat(rel)
         if (create == 1) {
             if (existing != null && mode == 1) throw Nfs4Err(NFS4ERR_EXIST)
             if (existing == null) {
-                vfs.openWrite(rel, create = true, truncate = true).close()
+                vfs.openWrite(rel, create = true, truncate = false, createOnly = (mode == 1)).close()
             }
             if (setSize != null) {
                 vfs.openWrite(rel, create = false, truncate = false).use { it.setLength(setSize) }
@@ -871,7 +879,7 @@ class Nfs4ServerEngine(
         val newComps = dstDir + newName
         val oldRel = oldComps.joinToString("/")
         val newRel = newComps.joinToString("/")
-        val srcEntry = vfs.stat(oldRel) ?: throw Nfs4Err(NFS4ERR_NOENT)
+        val srcEntry = vfs.statForMutation(oldRel) ?: throw Nfs4Err(NFS4ERR_NOENT)
         val cinfo1 = p32(0) + p64(srcParent.lastModifiedMs) + p64(srcParent.lastModifiedMs + 1L)
         val cinfo2 = p32(0) + p64(dstParent.lastModifiedMs) + p64(dstParent.lastModifiedMs + 1L)
         if (oldComps == newComps) {
@@ -880,7 +888,7 @@ class Nfs4ServerEngine(
         if (srcEntry.isDirectory && newComps.size > oldComps.size && newComps.subList(0, oldComps.size) == oldComps) {
             throw Nfs4Err(NFS4ERR_INVAL)
         }
-        val dstEntry = vfs.stat(newRel)
+        val dstEntry = vfs.statForMutation(newRel)
         val isCaseAliasOfSource = srcDir == dstDir &&
             oldName.equals(newName, ignoreCase = true) &&
             vfs.list(dstDir.joinToString("/")).none { it.name == newName }
