@@ -196,8 +196,9 @@ class UdpfsServerEngine(
     private inner class PeerSession(val addr: SocketAddress) {
         val lock = Any()
         var txSeqNr = 0
-        var txSeqAcked = 0
+        var txSeqAcked = 0xFFF
         var rxSeqExpected = 0
+        var lastRequestPayload: ByteArray? = null
         val txBuffer = ArrayList<Pair<Int, ByteArray>>()
 
         val handles = HashMap<Int, OpenHandle>()
@@ -235,6 +236,8 @@ class UdpfsServerEngine(
         private val poison = InboundItem(ByteArray(0), addr, "")
         private val closing = AtomicBoolean(false)
         private val thread = Thread({ runWorker() }, "ps2-udpfs-peer").apply { isDaemon = true }
+
+        fun isClosing(): Boolean = closing.get()
 
         fun start() {
             thread.start()
@@ -274,8 +277,9 @@ class UdpfsServerEngine(
 
         fun resetTransport(nextProfile: String) {
             txSeqNr = 0
-            txSeqAcked = 0
+            txSeqAcked = 0xFFF
             rxSeqExpected = 0
+            lastRequestPayload = null
             txBuffer.clear()
             writeHandle = -1
             writeIsBlock = false
@@ -707,6 +711,19 @@ class UdpfsServerEngine(
         sess.enqueue(InboundItem(data, addr, ingress))
     }
 
+    private fun isPendingHandoffRequest(sess: PeerSession, seqNr: Int, payload: ByteArray): Boolean {
+        synchronized(sess.lock) {
+            if (payload.isEmpty() || seqNr == sess.rxSeqExpected) return false
+            val prev = (sess.rxSeqExpected - 1) and 0xFFF
+            if (seqNr == prev && sess.lastRequestPayload != null && payload.contentEquals(sess.lastRequestPayload)) {
+                return false
+            }
+            val pending = sess.pendingDiscSeq
+            return (sess.pendingZeroDiscAt != 0L && (seqNr == 0 || seqNr == 1)) ||
+                (pending != null && seqNr == ((pending + 1) and 0xFFF))
+        }
+    }
+
     private fun handleData(sess: PeerSession, data: ByteArray, ingress: String) {
         if (data.size < 6) return
         val hdr = unpackHeader(data)
@@ -718,11 +735,12 @@ class UdpfsServerEngine(
         val payload = data.copyOfRange(6, payloadEnd)
 
         synchronized(sess.lock) {
+            val handoff = isPendingHandoffRequest(sess, hdr.second, payload)
             val pending = sess.pendingDiscSeq
             if (pending != null && payloadSize > 0) {
                 if (hdr.second == sess.rxSeqExpected) {
                     sess.pendingDiscSeq = null
-                } else if (hdr.second == ((pending + 1) and 0xFFF)) {
+                } else if (handoff) {
                     val initProf = if (protocolMode == "auto") PROFILE_PENDING else protocolMode
                     sess.resetTransport(initProf)
                     sess.discoverySeq = pending
@@ -732,7 +750,7 @@ class UdpfsServerEngine(
             if (sess.pendingZeroDiscAt != 0L && payloadSize > 0) {
                 if (hdr.second == sess.rxSeqExpected) {
                     sess.pendingZeroDiscAt = 0L
-                } else if (hdr.second == 0 || hdr.second == 1) {
+                } else if (handoff) {
                     val initProf = if (protocolMode == "auto") PROFILE_PENDING else protocolMode
                     sess.resetTransport(initProf)
                     sess.discoverySeq = 0
@@ -753,7 +771,7 @@ class UdpfsServerEngine(
                     sess.rxSeqExpected = 0
                     if (sess.fallbackSent) {
                         sess.txSeqNr = 0
-                        sess.txSeqAcked = 0
+                        sess.txSeqAcked = 0xFFF
                         sess.txBuffer.clear()
                         sess.fallbackSent = false
                     }
@@ -787,9 +805,10 @@ class UdpfsServerEngine(
                 return
             } else if (hdr.second == 0) {
                 sess.txSeqNr = 0
-                sess.txSeqAcked = 0
+                sess.txSeqAcked = 0xFFF
                 sess.txBuffer.clear()
                 sess.rxSeqExpected = 0
+                sess.lastRequestPayload = null
             } else {
                 sendAck(sess, isAck = false)
                 return
@@ -797,6 +816,7 @@ class UdpfsServerEngine(
         }
 
         sess.rxSeqExpected = (sess.rxSeqExpected + 1) and 0xFFF
+        sess.lastRequestPayload = payload
         sess.rxStreaming = true
         sendAck(sess, isAck = true)
         if (payload.isEmpty()) return
@@ -815,7 +835,7 @@ class UdpfsServerEngine(
             MSG_RMDIR_REQ -> handleRmdir(sess, payload)
             MSG_BREAD_REQ -> handleBread(sess, payload)
             MSG_BWRITE_REQ -> handleBwriteReq(sess, payload)
-            else -> sendAck(sess, isAck = true)
+            else -> Unit
         }
     }
 
@@ -1000,10 +1020,7 @@ class UdpfsServerEngine(
     private fun handleWriteReq(sess: PeerSession, payload: ByteArray) {
         count(sess, SessionStats.Kind.WRITE)
         sess.resetWrite()
-        if (payload.size < 12) {
-            sendAck(sess, isAck = true)
-            return
-        }
+        if (payload.size < 12) return
         val bb = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
         val handle = bb.getInt(4)
         val sizeLong = bb.getInt(8).toLong() and 0xFFFFFFFFL
@@ -1027,27 +1044,16 @@ class UdpfsServerEngine(
         sess.writeHandle = handle
         if (payload.size > 12) {
             handleWriteData(sess, payload.copyOfRange(12, payload.size))
-        } else {
-            sendAck(sess, isAck = true)
         }
     }
 
     private fun handleWriteData(sess: PeerSession, payload: ByteArray) {
-        if (payload.size < 8) {
-            sendAck(sess, isAck = true)
-            return
-        }
+        if (payload.size < 8) return
         val chunkNr = u16Le(payload, 2)
         val chunkSize = u16Le(payload, 4)
         val totalChunks = u16Le(payload, 6)
-        if (sess.writeHandle < 0) {
-            sendAck(sess, isAck = true)
-            return
-        }
-        if (chunkNr != sess.writeReceivedChunks) {
-            sendAck(sess, isAck = true)
-            return
-        }
+        if (sess.writeHandle < 0) return
+        if (chunkNr != sess.writeReceivedChunks) return
         val avail = minOf(chunkSize, payload.size - 8).coerceAtLeast(0)
         if (sess.writeLen + avail > effectiveMaxTransfer) {
             sess.resetWrite()
@@ -1061,8 +1067,6 @@ class UdpfsServerEngine(
         sess.writeReceivedChunks++
         if (sess.writeReceivedChunks >= totalChunks) {
             if (sess.writeIsBlock) completeBwrite(sess) else completeWrite(sess)
-        } else {
-            sendAck(sess, isAck = true)
         }
     }
 
@@ -1100,16 +1104,19 @@ class UdpfsServerEngine(
 
         val secSize = if (handle == BLOCK_DEVICE_HANDLE) sectorSize else 512
         val expected = sectorCount * secSize
+        if (data.size < expected) {
+            sendWriteDone(sess, -ERR_EIO)
+            return
+        }
         try {
             if (handle == BLOCK_DEVICE_HANDLE) {
                 val dev = bdHandle ?: run {
                     sendWriteDone(sess, -ERR_EBADF)
                     return
                 }
-                val toWrite = minOf(expected, data.size)
                 var off = 0
-                while (off < toWrite) {
-                    val n = dev.writeAt(sectorNr * secSize + off, data, off, toWrite - off)
+                while (off < expected) {
+                    val n = dev.writeAt(sectorNr * secSize + off, data, off, expected - off)
                     if (n <= 0) throw IOException("Short block write")
                     off += n
                 }
@@ -1121,8 +1128,8 @@ class UdpfsServerEngine(
                     return
                 }
                 oh.cursor.seek(sectorNr * secSize, 0)
-                val toWrite = minOf(expected, data.size)
-                oh.cursor.write(data, 0, toWrite)
+                val written = oh.cursor.write(data, 0, expected)
+                if (written != expected) throw IOException("Short block write")
                 oh.cursor.flush()
             }
             sendWriteDone(sess, 0)
@@ -1372,10 +1379,7 @@ class UdpfsServerEngine(
     private fun handleBwriteReq(sess: PeerSession, payload: ByteArray) {
         count(sess, SessionStats.Kind.WRITE)
         sess.resetWrite()
-        if (payload.size < 16) {
-            sendAck(sess, isAck = true)
-            return
-        }
+        if (payload.size < 16) return
         if (effectiveReadOnly) {
             sendWriteDone(sess, -ERR_EACCES)
             return
@@ -1414,8 +1418,6 @@ class UdpfsServerEngine(
         sess.writeSectorCount = sectorCount
         if (payload.size > 16) {
             handleWriteData(sess, payload.copyOfRange(16, payload.size))
-        } else {
-            sendAck(sess, isAck = true)
         }
     }
 
@@ -1464,15 +1466,15 @@ class UdpfsServerEngine(
         // VMCs and art on every launch.
         if (handle < 0 && handle != -ERR_ENOENT) count(sess, SessionStats.Kind.ERRORS)
         val s = stat ?: StatInfo(0, 0, 0L, ByteArray(8), ByteArray(8), ByteArray(8))
-        val out = ByteArray(40)
+        val out = ByteArray(36)
         val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
         out[0] = MSG_OPEN_REPLY.toByte()
         bb.putInt(4, handle)
         bb.putInt(8, s.mode)
         bb.putInt(12, (s.size and 0xFFFFFFFFL).toInt())
         bb.putInt(16, ((s.size ushr 32) and 0xFFFFFFFFL).toInt())
-        System.arraycopy(s.ctime, 0, out, 24, 8)
-        System.arraycopy(s.mtime, 0, out, 32, 8)
+        System.arraycopy(s.ctime, 0, out, 20, 8)
+        System.arraycopy(s.mtime, 0, out, 28, 8)
         sendData(sess, out)
     }
 
@@ -1596,6 +1598,7 @@ class UdpfsServerEngine(
         sess.txBuffer.add(sess.txSeqNr to pkt)
         sendSessionPacket(sess, pkt)
         sess.txSeqNr = (sess.txSeqNr + 1) and 0xFFF
+        waitForFinalAck(sess)
     }
 
     private fun sendDataPacket(sess: PeerSession, payload: ByteArray, fin: Boolean, hdrSize: Int = 0) {
@@ -1704,14 +1707,14 @@ class UdpfsServerEngine(
 
     private fun waitForWindowAck(sess: PeerSession): Boolean {
         val deadline = System.currentTimeMillis() + WINDOW_ACK_TIMEOUT_MS
-        while (running.get()) {
+        while (running.get() && !sess.isClosing()) {
             val rem = deadline - System.currentTimeMillis()
             if (rem <= 0L) {
                 if (sess.txBuffer.isNotEmpty()) retransmitFrom(sess, sess.txBuffer[0].first)
                 return false
             }
             val item = sess.pollWaitPacket(rem) ?: run {
-                if (sess.txBuffer.isNotEmpty()) retransmitFrom(sess, sess.txBuffer[0].first)
+                if (sess.txBuffer.isNotEmpty() && !sess.isClosing()) retransmitFrom(sess, sess.txBuffer[0].first)
                 return false
             }
             if (item.data.size < 6) continue
@@ -1724,6 +1727,13 @@ class UdpfsServerEngine(
             if (hdr.first != PKT_DATA) continue
             val dh = unpackDataHeader(item.data)
             val payloadSize = dh.hdrWords * 4 + dh.dataBytes
+            if (payloadSize > 0) {
+                val reqPayload = item.data.copyOfRange(6, minOf(item.data.size, 6 + payloadSize))
+                if (isPendingHandoffRequest(sess, hdr.second, reqPayload)) {
+                    sess.pushBack(item)
+                    return true
+                }
+            }
             if (payloadSize > 0 && hdr.second == ((sess.rxSeqExpected - 1) and 0xFFF)) {
                 sendAck(sess, isAck = true)
                 continue
@@ -1751,7 +1761,7 @@ class UdpfsServerEngine(
     private fun waitForAck(sess: PeerSession, timeoutMs: Long): Boolean {
         val finSeq = (sess.txSeqNr - 1) and 0xFFF
         var deadline = System.currentTimeMillis() + timeoutMs
-        while (running.get()) {
+        while (running.get() && !sess.isClosing()) {
             val rem = deadline - System.currentTimeMillis()
             if (rem <= 0L) return false
             val item = sess.pollWaitPacket(rem) ?: return false
@@ -1765,6 +1775,13 @@ class UdpfsServerEngine(
             if (hdr.first != PKT_DATA) continue
             val dh = unpackDataHeader(item.data)
             val payloadSize = dh.hdrWords * 4 + dh.dataBytes
+            if (payloadSize > 0) {
+                val reqPayload = item.data.copyOfRange(6, minOf(item.data.size, 6 + payloadSize))
+                if (isPendingHandoffRequest(sess, hdr.second, reqPayload)) {
+                    sess.pushBack(item)
+                    return true
+                }
+            }
             if (payloadSize > 0 && hdr.second == ((sess.rxSeqExpected - 1) and 0xFFF)) {
                 sendAck(sess, isAck = true)
                 continue
@@ -1784,7 +1801,10 @@ class UdpfsServerEngine(
                 }
             } else if (payloadSize == 0) {
                 val prev = sess.txSeqAcked
-                acknowledgeTx(sess, (dh.seqAck - 1) and 0xFFF)
+                val accepted = acknowledgeTx(sess, (dh.seqAck - 1) and 0xFFF)
+                if (accepted && dh.seqAck == sess.txSeqNr) {
+                    return true
+                }
                 retransmitFrom(sess, dh.seqAck)
                 if (sess.txSeqAcked != prev) deadline = System.currentTimeMillis() + timeoutMs
             } else {
@@ -1797,8 +1817,9 @@ class UdpfsServerEngine(
 
     private fun waitForFinalAck(sess: PeerSession) {
         for (attempt in 0..MAX_WINDOW_RETRIES) {
+            if (sess.isClosing() || !running.get()) return
             if (waitForAck(sess, WINDOW_ACK_TIMEOUT_MS)) return
-            if (sess.txBuffer.isEmpty() || !running.get()) return
+            if (sess.isClosing() || !running.get() || sess.txBuffer.isEmpty()) return
             retransmitFrom(sess, sess.txBuffer[0].first)
         }
     }
