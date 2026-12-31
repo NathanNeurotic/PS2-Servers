@@ -104,6 +104,21 @@ class ResentRequestTests(unittest.TestCase):
         self.assertEqual(srv.DataHeader.unpack(self.sent[0][2:6]).flags, srv.DataFlags.ACK)
         self.assertEqual(srv.DataHeader.unpack(self.sent[0][2:6]).seq_nr_ack, 297)
 
+    def test_a_resent_request_still_confirms_the_reply(self):
+        # The reply got through, the separate request ACK did not: the console
+        # repeats the request, and that copy already acknowledges the reply.
+        for wait in (lambda addr: not self.server._wait_for_window_ack(addr),
+                     lambda addr: self.server._wait_for_ack(addr, 1.0)):
+            with self.subTest(wait=wait):
+                self.sent.clear()
+                self.sess.tx_seq_nr, self.sess.tx_seq_nr_acked = 1576, 1573
+                self.sess.tx_buffer = [(1574, b""), (1575, b"")]
+                self.queue(_packet(297, 1575, REQUEST))
+                self.assertTrue(wait(ADDR))
+                self.assertEqual((self.sess.tx_seq_nr_acked, self.sess.tx_buffer), (1575, []))
+                self.assertEqual(len(self.sent), 1, "and the request is acknowledged again")
+                self.assertFalse(self.sess.pushback, "the copy must be dropped")
+
     def test_reply_payload_does_not_acknowledge_a_later_request(self):
         for fin, payload, hdr_size in ((False, b"1234", 0), (True, b"1234", 0), (True, bytes(12), 8)):
             with self.subTest(fin=fin, hdr_size=hdr_size):

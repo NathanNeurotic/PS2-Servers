@@ -152,6 +152,39 @@ func TestReadGoesOnWithNACKsAlone(t *testing.T) {
 	}
 }
 
+// A late copy of an older request gets a NACK. Only the next request, or the first
+// one of a new loader, ends the reply that is being sent.
+func TestOnlyTheNextRequestEndsTheReply(t *testing.T) {
+	discovered := uint16(300)
+	for _, c := range []struct {
+		name     string
+		sequence uint16
+		movedOn  bool
+		prepare  func(*session.State)
+	}{
+		{"older request", 5, false, nil},
+		{"next request", 8, true, nil},
+		{"restart without discovery", 0, true, nil},
+		{"one without discovery", 1, false, nil},
+		{"new loader after discovery 0", 1, true, func(st *session.State) { st.PendingZeroDiscovery = time.Now() }},
+		{"new loader after discovery 300", 301, true, func(st *session.State) { st.PendingDiscoverySequence = &discovered }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, st := newTestServer(t), session.New(&net.UDPAddr{}, session.Standard)
+			st.Streaming, st.ExpectedReceive, st.LastRequestPayload = true, 8, []byte("READ")
+			if c.prepare != nil {
+				c.prepare(st)
+			}
+			if !s.handleControl(st, protocol.Header{Sequence: c.sequence}, protocol.DataHeader{}, []byte("OPEN")) {
+				t.Fatal("the request did not reach the worker")
+			}
+			if st.MovedOn != c.movedOn {
+				t.Fatalf("MovedOn is %v", st.MovedOn)
+			}
+		})
+	}
+}
+
 // A peer that keeps talking (stale ACKs that never cover the target) must
 // never exhaust the window budget: liveness resets the quiet run, exactly as
 // the reference server and the Python Core behave. Before the liveness reset,

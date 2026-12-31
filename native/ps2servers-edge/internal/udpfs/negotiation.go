@@ -26,12 +26,21 @@ func isRetry(st *session.State, h protocol.Header, payload []byte) bool {
 		st.WriteActive || st.TransmitAcked != protocol.Previous(st.TransmitSequence)
 }
 
+// isNext reports whether the worker would run a request with this sequence: the
+// next one of the stream, or the first one of a new loader. It answers any other
+// with a NACK. The caller must hold Mu.
+func isNext(st *session.State, sequence uint16) bool {
+	return sequence == st.ExpectedReceive || sequence == 0 ||
+		sequence == 1 && !st.PendingZeroDiscovery.IsZero() ||
+		st.PendingDiscoverySequence != nil && sequence == protocol.Next(*st.PendingDiscoverySequence)
+}
+
 // handleControl does what a DATA packet asks of the transport as soon as it
 // arrives, and reports whether a request is left for the worker. The worker may
 // be waiting for exactly this packet, so it must not queue up behind it: every
 // request repeats the ACK of the reply before it, a copy of the last request
-// means that its ACK got lost, and anything else shows that the console, or a
-// new loader on its address, no longer wants the reply it is being sent.
+// means that its ACK got lost, and the next one shows that the console, or a new
+// loader on its address, no longer wants the reply it is being sent.
 func (s *Server) handleControl(st *session.State, h protocol.Header, dh protocol.DataHeader, payload []byte) bool {
 	st.Mu.Lock()
 	defer st.Mu.Unlock()
@@ -53,7 +62,7 @@ func (s *Server) handleControl(st *session.State, h protocol.Header, dh protocol
 	}
 	forWorker := len(payload) > 0 && !isRetry(st, h, payload)
 	if forWorker {
-		st.MovedOn = true
+		st.MovedOn = st.MovedOn || isNext(st, h.Sequence)
 	} else if len(payload) > 0 {
 		s.stats.sequenceMismatches.Add(1)
 		s.repeatLast(st, h, dh)

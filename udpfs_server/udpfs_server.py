@@ -2884,7 +2884,9 @@ class UdpfsServer:
                 # longer repeats it, so re-ACK without re-running file I/O or
                 # pushing the duplicate back ahead of the window/FIN ACK.
                 self._send_ack(addr, is_ack=True)
-                continue
+                if not data_hdr.flags & DataFlags.ACK:
+                    continue
+                payload_size = 0  # all that is left of the copy is its ACK
             if data_hdr.flags & DataFlags.ACK:
                 previous = self.tx_seq_nr_acked
                 self._acknowledge_tx(data_hdr.seq_nr_ack)
@@ -2972,7 +2974,9 @@ class UdpfsServer:
                 # longer repeats it, so re-ACK without re-running file I/O or
                 # pushing the duplicate back ahead of the window/FIN ACK.
                 self._send_ack(addr, is_ack=True)
-                continue
+                if not data_hdr.flags & DataFlags.ACK:
+                    continue
+                payload_size = 0  # all that is left of the copy is its ACK
             if data_hdr.flags & DataFlags.ACK:
                 previous = self.tx_seq_nr_acked
                 accepted = self._acknowledge_tx(data_hdr.seq_nr_ack)
