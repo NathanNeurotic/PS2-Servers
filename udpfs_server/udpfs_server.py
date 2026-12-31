@@ -2837,6 +2837,11 @@ class UdpfsServer:
         Pushing it back made the next read return the same packet: the window
         wait spent its 200 retries in a tight loop and aborted the transfer, and
         the final-ACK wait never returned.
+
+        They leave the copy's own ACK unread as well. The console's NACK for the
+        next packet follows right behind it and confirms the same. If the next
+        window were already on its way by then, that NACK would count as a loss,
+        and Neutrino 1.8.0 answers each packet it gets twice with another NACK.
         """
         return payload_size > 0 and seq_nr == (self.rx_seq_nr_expected - 1) & 0xFFF
 
@@ -2884,9 +2889,7 @@ class UdpfsServer:
                 # longer repeats it, so re-ACK without re-running file I/O or
                 # pushing the duplicate back ahead of the window/FIN ACK.
                 self._send_ack(addr, is_ack=True)
-                if not data_hdr.flags & DataFlags.ACK:
-                    continue
-                payload_size = 0  # all that is left of the copy is its ACK
+                continue
             if data_hdr.flags & DataFlags.ACK:
                 previous = self.tx_seq_nr_acked
                 self._acknowledge_tx(data_hdr.seq_nr_ack)
@@ -2974,9 +2977,7 @@ class UdpfsServer:
                 # longer repeats it, so re-ACK without re-running file I/O or
                 # pushing the duplicate back ahead of the window/FIN ACK.
                 self._send_ack(addr, is_ack=True)
-                if not data_hdr.flags & DataFlags.ACK:
-                    continue
-                payload_size = 0  # all that is left of the copy is its ACK
+                continue
             if data_hdr.flags & DataFlags.ACK:
                 previous = self.tx_seq_nr_acked
                 accepted = self._acknowledge_tx(data_hdr.seq_nr_ack)
