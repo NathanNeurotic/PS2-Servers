@@ -140,6 +140,12 @@ func TestSameFirstRequestAfterRediscoveryIsAnswered(t *testing.T) {
 		if _, err := c.conn.WriteToUDP(discoveryPacket(0), disc); err != nil {
 			t.Fatal(err)
 		}
+		for { // the server answers on another socket: a console asks once it has the INFORM
+			packet, _ := recvPacket(t, c.conn)
+			if h, err := protocol.ParseHeader(packet); err == nil && h.Type == protocol.Inform {
+				break
+			}
+		}
 		ask()
 	}
 }
