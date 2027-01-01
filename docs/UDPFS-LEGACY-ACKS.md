@@ -7,8 +7,8 @@ reply to a request the server never received. Local actual-source replay produce
 the six NACKs for sequence 653 seen at the end of the Tekken Tag report. This is
 a reproduced mechanism consistent with the log, not console confirmation.
 
-The server now sends request ACKs separately and omits the ACK bit from reply
-payloads, including retransmissions and single-packet RPC replies. A delayed
+Core, Edge and the Android app send request ACKs separately and omit the ACK bit
+from reply payloads, including retransmissions and single-packet RPC replies. A delayed
 reply can no longer falsely acknowledge the next request. The payload/FIN,
 sequence numbers, read bytes, pacing and cumulative receive ACKs are unchanged.
 UDPRDMA permits payloads without a piggybacked ACK; the inspected Neutrino,

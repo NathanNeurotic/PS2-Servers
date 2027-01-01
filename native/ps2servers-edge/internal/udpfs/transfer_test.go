@@ -1,8 +1,11 @@
 package udpfs
 
 import (
+	"bytes"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -23,6 +26,163 @@ func newTestServer(t *testing.T) *Server {
 		t.Fatalf("New: %v", err)
 	}
 	return s
+}
+
+func TestNackForNextSequenceConfirmsFIN(t *testing.T) {
+	s := newTestServer(t)
+	for _, fin := range []uint16{0, 4095} {
+		st := session.New(&net.UDPAddr{}, session.Standard)
+		st.TransmitSequence = protocol.Next(fin)
+		st.TransmitAcked = protocol.Previous(fin)
+		st.TxBuffer = []session.BufferedPacket{{Sequence: fin, Sent: true}}
+		s.handleControl(st, protocol.Header{}, protocol.DataHeader{AckSequence: st.TransmitSequence}, nil)
+		if st.TransmitAcked != fin || len(st.TxBuffer) != 0 {
+			t.Fatalf("NACK for FIN+1 did not confirm %d", fin)
+		}
+	}
+}
+
+// awaitReply skips what the server repeats and returns the DATA packet with this
+// sequence. A server that is stuck repeats for ever, so the wait has its own end.
+func (c *client) awaitReply(sequence uint16) []byte {
+	c.t.Helper()
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+		h, payload, from := recvDataPayload(c.t, c.conn)
+		if h.Sequence == sequence {
+			_, _ = c.conn.WriteToUDP(ackPacket(sequence), from)
+			return payload
+		}
+	}
+	c.t.Fatalf("the server kept repeating and never sent packet %d", sequence)
+	return nil
+}
+
+// The ACK of a reply can get lost. What the console sends next must end the wait
+// for it: its next request repeats the ACK, and a new loader on the same address
+// never had that reply.
+func TestLostFinalACKDoesNotHoldUpTheNextRequest(t *testing.T) {
+	for name, newLoader := range map[string]bool{"same loader": false, "new loader": true} {
+		t.Run(name, func(t *testing.T) {
+			_, disc, _ := startTestServer(t, session.Pending)
+			c := dial(t, disc)
+			c.sendNoReply(openGamePayload())
+			reply, _, _ := recvDataPayload(t, c.conn) // not acknowledged
+
+			ack := reply.Sequence
+			if newLoader {
+				replaceLoader(t, c, disc, 0)
+				ack = protocol.Previous(0)
+			}
+			msg := pad4(append([]byte{byte(protocol.GetStatRequest), 0, 0, 0}, "game.iso\x00"...))
+			request := append(protocol.Header{Type: protocol.Data, Sequence: c.seq}.Marshal(), protocol.DataHeader{
+				AckSequence: ack, Flags: protocol.FlagACK | protocol.FlagFIN, DataBytes: uint16(len(msg)),
+			}.Marshal()...)
+			if _, err := c.conn.WriteToUDP(append(request, msg...), c.dataAddr); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.awaitReply(protocol.Next(ack)); got[0] != byte(protocol.GetStatReply) || result(got) != 0 {
+				t.Fatalf("GETSTAT after the lost ACK returned %x", got)
+			}
+		})
+	}
+}
+
+// The ACK of a request can get lost as well. Its copy is acknowledged again at
+// once, not when the reply is through. The reply itself carries no ACK: Neutrino
+// 1.8.0 takes a repeated one for the answer to its next request.
+func TestRepeatedRequestIsAcknowledgedDuringTheReply(t *testing.T) {
+	_, disc, _ := startTestServer(t, session.Pending)
+	c := dial(t, disc)
+	request := dataPacket(c.seq, openGamePayload())
+	for _, name := range []string{"request", "copy"} {
+		if _, err := c.conn.WriteToUDP(request, c.dataAddr); err != nil {
+			t.Fatal(err)
+		}
+		end := time.Now().Add(2 * time.Second)
+		for acked, replied := false, false; !acked || !replied; {
+			if time.Now().After(end) {
+				t.Fatalf("%s: acknowledged %v, answered %v", name, acked, replied)
+			}
+			p, _ := recvPacket(t, c.conn)
+			_, dh, payload, err := protocol.ParseDataPacket(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(payload) > 0 && dh.Flags != protocol.FlagFIN {
+				t.Fatalf("%s: the reply has flags %d", name, dh.Flags)
+			}
+			acked = acked || len(payload) == 0
+			replied = replied || len(payload) > 0
+		}
+	}
+}
+
+// Neutrino up to 1.8.0 answers a repeated packet with a NACK for the next one it
+// expects. When the ACK of a full window got lost, that is all the server hears,
+// so it has to count: here no ACK arrives at all.
+func TestReadGoesOnWithNACKsAlone(t *testing.T) {
+	const sectors = 32
+	root := t.TempDir()
+	content := bytes.Repeat([]byte("0123456789abcdef"), sectors*DefaultSectorSize/16)
+	if err := os.WriteFile(filepath.Join(root, "game.iso"), content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := dial(t, startServerAt(t, root, true))
+	handle := openForWriteOK(t, c, "game.iso", fioRead)
+	c.sendNoReply(blockMsg(protocol.BReadRequest, handle, 0, sectors))
+	var received []byte
+	next := uint16(1) // OPEN was answered with sequence zero
+	for end := time.Now().Add(3 * time.Second); len(received) < 8+len(content); {
+		if time.Now().After(end) {
+			t.Fatalf("BREAD stalled before packet %d", next)
+		}
+		h, payload, from := recvDataPayload(t, c.conn)
+		if h.Sequence == next {
+			received = append(received, payload...)
+			next++
+			continue
+		}
+		nack := append(protocol.Header{Type: protocol.Data}.Marshal(), protocol.DataHeader{AckSequence: next}.Marshal()...)
+		if _, err := c.conn.WriteToUDP(nack, from); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if result(received) != int32(len(content)) || !bytes.Equal(received[8:], content) {
+		t.Fatal("BREAD returned wrong content")
+	}
+}
+
+// A late copy of an older request gets a NACK. Only the next request, or the first
+// one of a new loader, ends the reply that is being sent.
+func TestOnlyTheNextRequestEndsTheReply(t *testing.T) {
+	discovered := uint16(300)
+	for _, c := range []struct {
+		name     string
+		sequence uint16
+		movedOn  bool
+		prepare  func(*session.State)
+	}{
+		{"older request", 5, false, nil},
+		{"next request", 8, true, nil},
+		{"restart without discovery", 0, true, nil},
+		{"one without discovery", 1, false, nil},
+		{"new loader after discovery 0", 1, true, func(st *session.State) { st.PendingZeroDiscovery = time.Now() }},
+		{"new loader after discovery 300", 301, true, func(st *session.State) { st.PendingDiscoverySequence = &discovered }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, st := newTestServer(t), session.New(&net.UDPAddr{}, session.Standard)
+			st.Streaming, st.ExpectedReceive, st.LastRequestPayload = true, 8, []byte("READ")
+			if c.prepare != nil {
+				c.prepare(st)
+			}
+			if !s.handleControl(st, protocol.Header{Sequence: c.sequence}, protocol.DataHeader{}, []byte("OPEN")) {
+				t.Fatal("the request did not reach the worker")
+			}
+			if st.MovedOn != c.movedOn {
+				t.Fatalf("MovedOn is %v", st.MovedOn)
+			}
+		})
+	}
 }
 
 // A peer that keeps talking (stale ACKs that never cover the target) must

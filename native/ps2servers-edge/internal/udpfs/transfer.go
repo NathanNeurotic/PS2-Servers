@@ -40,19 +40,19 @@ func ackCovers(ack, target uint16) bool {
 }
 
 // waitForAck blocks until the console's cumulative ACK covers target, the
-// quiet timeout elapses, or the server closes. It also reports whether any
-// ACK-channel traffic arrived at all: the reference server treats any peer
-// packet as liveness and resets its retransmit budget, so a console that
-// keeps polling cannot be abandoned mid-reply.
+// console moves on, the quiet timeout elapses, or the server closes. It also
+// reports whether any ACK-channel traffic arrived at all: the reference server
+// treats any peer packet as liveness and resets its retransmit budget, so a
+// console that keeps polling cannot be abandoned mid-reply.
 func (s *Server) waitForAck(st *session.State, target uint16) (covered, activity bool) {
 	timer := time.NewTimer(s.cfg.WindowAckTimeout)
 	defer timer.Stop()
 	for {
 		st.Mu.Lock()
-		covered := ackCovers(st.TransmitAcked, target)
+		covered, movedOn := ackCovers(st.TransmitAcked, target), st.MovedOn
 		st.Mu.Unlock()
-		if covered {
-			return true, activity
+		if covered || movedOn {
+			return covered, activity
 		}
 		select {
 		case <-st.AckEvents:
@@ -82,9 +82,9 @@ func (s *Server) confirmWindow(st *session.State, target uint16) bool {
 		}
 
 		st.Mu.Lock()
-		if len(st.TxBuffer) == 0 {
+		if empty := len(st.TxBuffer) == 0; empty || st.MovedOn {
 			st.Mu.Unlock()
-			return true
+			return empty
 		}
 		from := st.TxBuffer[0].Sequence
 		s.retransmit(st, from)
@@ -188,9 +188,11 @@ func (s *Server) sendTransferPackets(st *session.State, header, data []byte) boo
 		paddedData := pad4(append([]byte(nil), data[:n]...))
 		data = data[n:]
 		payload := append(append([]byte(nil), hdrBytes...), paddedData...)
-		flags := protocol.FlagACK
+		// No ACK in here: Neutrino 1.8.0 takes any ACK, also the old one in a
+		// repeated reply, for the answer to its next request.
+		var flags protocol.DataFlags
 		if len(data) == 0 {
-			flags |= protocol.FlagFIN
+			flags = protocol.FlagFIN
 		}
 
 		st.Mu.Lock()

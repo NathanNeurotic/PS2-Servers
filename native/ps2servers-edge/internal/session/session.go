@@ -64,12 +64,14 @@ type State struct {
 	Profile                  Profile
 	ResponseSocket           Socket
 	ExpectedReceive          uint16
+	LastRequestPayload       []byte
 	TransmitSequence         uint16
 	TransmitAcked            uint16
 	LastActivity             time.Time
 	FallbackGeneration       uint64
 	FallbackSent             bool
 	Streaming                bool
+	MovedOn                  bool // the console asked for something else than the request being answered
 	PendingZeroDiscovery     time.Time
 	PendingDiscoverySequence *uint16
 	Handles                  map[int32]*Handle
@@ -156,6 +158,7 @@ func (s *State) ResetTransport(profile Profile) {
 	s.Profile = profile
 	s.ResponseSocket = DataSocket
 	s.ExpectedReceive = 0
+	s.LastRequestPayload = nil
 	s.TransmitSequence = 0
 	s.TransmitAcked = 0x0FFF
 	s.FallbackSent = false

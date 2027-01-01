@@ -458,7 +458,7 @@ func TestBatchedTransferDoesNotPublishQueuedPacketsBeforeFlush(t *testing.T) {
 					if control == "nack" {
 						server.retransmit(st, 4090)
 					} else {
-						server.handleControl(st, protocol.DataHeader{Flags: protocol.FlagACK, AckSequence: 4097})
+						server.handleControl(st, protocol.Header{}, protocol.DataHeader{Flags: protocol.FlagACK, AckSequence: 4097}, nil)
 					}
 				} else if control == "ack" {
 					st.Mu.Lock()

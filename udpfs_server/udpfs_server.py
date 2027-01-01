@@ -154,6 +154,11 @@ def _widen_send_buffer(sock, size: int) -> None:
         pass
 
 
+def _os_errno(exc: OSError) -> int:
+    code = getattr(exc, "errno", None)
+    return code if code is not None else errno.EIO
+
+
 class UdpfsBindError(OSError):
     def __init__(self, address, discovery, cause):
         ip, port = address
@@ -1723,7 +1728,7 @@ class UdpfsServer:
                 self.tx_seq_nr = 0
                 self.tx_buffer = []
                 self.tx_start_seq = 0
-                self.tx_seq_nr_acked = 0
+                self.tx_seq_nr_acked = 0xFFF
                 self.rx_seq_nr_expected = 0
             else:
                 if self.verbose:
@@ -1732,6 +1737,7 @@ class UdpfsServer:
                 return
 
         self.rx_seq_nr_expected = (self.rx_seq_nr_expected + 1) & 0xFFF
+        self._local.session.last_request_payload = actual_payload
         self._local.session.rx_streaming = True
         self._local.session.last_request = time.monotonic()
         self._local.session.stall_reported = False
@@ -1775,7 +1781,6 @@ class UdpfsServer:
             self._handle_bwrite_req(addr, actual_payload)
         else:
             self._print_event(f"[{addr[0]}:{addr[1]}] Unknown message type: 0x{msg_type:02x}")
-            self._send_ack(addr, is_ack=True)
 
     def _prepare_directory_entries(self, entries):
         """Build one advertised namespace, retaining real names over aliases."""
@@ -1866,7 +1871,7 @@ class UdpfsServer:
                 self._send_open_reply(addr, handle, stat_info=stat_info)
             except OSError as e:
                 self._print_event(f"[{addr[0]}:{addr[1]}] DOPEN '{path}' -> error: {e}")
-                self._send_open_reply(addr, -e.errno)
+                self._send_open_reply(addr, -_os_errno(e))
         else:
             # File open
             if self.read_only and (flags & 0x02):  # O_WRONLY or O_RDWR
@@ -1974,7 +1979,7 @@ class UdpfsServer:
                 self._send_open_reply(addr, handle, stat_info=stat_info)
             except OSError as e:
                 self._print_event(f"[{addr[0]}:{addr[1]}] OPEN '{path}' -> error: {e}")
-                self._send_open_reply(addr, -e.errno)
+                self._send_open_reply(addr, -_os_errno(e))
 
     def _handle_close(self, addr: Tuple[str, int], payload: bytes):
         """Handle CLOSE_REQ"""
@@ -2068,7 +2073,6 @@ class UdpfsServer:
         """Handle WRITE_REQ - start of file write operation"""
         self._reset_write()
         if len(payload) < 12:
-            self._send_ack(addr, is_ack=True)
             return
 
         _, _, _, _, handle, size = struct.unpack('<BBBBiI', payload[:12])
@@ -2113,13 +2117,10 @@ class UdpfsServer:
         # Check for inline WRITE_DATA (combined WRITE_REQ + first chunk)
         if len(payload) > 12:
             self._handle_write_data(addr, payload[12:])
-        else:
-            self._send_ack(addr, is_ack=True)
 
     def _handle_write_data(self, addr: Tuple[str, int], payload: bytes):
         """Handle WRITE_DATA chunk (shared between file write and block write)"""
         if len(payload) < 8:
-            self._send_ack(addr, is_ack=True)
             return
 
         _, _, chunk_nr, chunk_size, total_chunks = struct.unpack('<BBHHH', payload[:8])
@@ -2134,12 +2135,10 @@ class UdpfsServer:
             # it, rather than added to whatever write came before.
             if self.verbose:
                 self._print_event(f"  WRITE_DATA chunk={chunk_nr} with no write in progress, dropped")
-            self._send_ack(addr, is_ack=True)
             return
 
         if chunk_nr != self.write_received_chunks:
             self._print_event(f"  ERROR: Chunk order error (expected {self.write_received_chunks}, got {chunk_nr})")
-            self._send_ack(addr, is_ack=True)
             return
 
         # The assembled buffer had no ceiling: a client declaring 65535 chunks
@@ -2164,8 +2163,6 @@ class UdpfsServer:
                 self._complete_bwrite(addr)
             else:
                 self._complete_write(addr)
-        else:
-            self._send_ack(addr, is_ack=True)
 
     def _complete_write(self, addr: Tuple[str, int]):
         """Complete a file write operation"""
@@ -2187,7 +2184,7 @@ class UdpfsServer:
             self._send_write_done(addr, bytes_written)
         except OSError as e:
             self._print_event(f"[{addr[0]}:{addr[1]}] WRITE error: {e}")
-            self._send_write_done(addr, -e.errno)
+            self._send_write_done(addr, -_os_errno(e))
 
     def _complete_bwrite(self, addr: Tuple[str, int]):
         """Complete a block write operation"""
@@ -2212,12 +2209,17 @@ class UdpfsServer:
         try:
             if handle == BLOCK_DEVICE_HANDLE:
                 # Shared block device: positional write (no shared file position).
-                self.bd_write(sector_nr * sector_size,
-                              bytes(data[:expected_size]))
+                written = self.bd_write(sector_nr * sector_size,
+                                        bytes(data[:expected_size]))
             else:
                 fh.obj.seek(sector_nr * sector_size)
-                fh.obj.write(data[:expected_size])
+                written = fh.obj.write(data[:expected_size])
                 fh.obj.flush()
+            if written != expected_size:
+                self._print_event(f"[{addr[0]}:{addr[1]}] BWRITE short write: "
+                                  f"{written} of {expected_size} bytes")
+                self._send_write_done(addr, -errno.EIO)
+                return
             self.stats['bytes_written'] += expected_size
 
             if self.verbose:
@@ -2227,7 +2229,7 @@ class UdpfsServer:
             self._send_write_done(addr, 0)
         except OSError as e:
             self._print_event(f"[{addr[0]}:{addr[1]}] BWRITE error: {e}")
-            self._send_write_done(addr, -e.errno)
+            self._send_write_done(addr, -_os_errno(e))
 
     def _handle_lseek(self, addr: Tuple[str, int], payload: bytes):
         """Handle LSEEK_REQ"""
@@ -2254,7 +2256,7 @@ class UdpfsServer:
             self._send_lseek_reply(addr, new_pos)
         except OSError as e:
             self._print_event(f"[{addr[0]}:{addr[1]}] LSEEK error: {e}")
-            self._send_lseek_reply(addr, -e.errno)
+            self._send_lseek_reply(addr, -_os_errno(e))
         except ValueError as e:
             # seek() takes whence 0, 1 and 2, and 3 and 4 only where the host
             # has SEEK_DATA and SEEK_HOLE. Any other raised ValueError past the
@@ -2411,7 +2413,7 @@ class UdpfsServer:
         except OSError as e:
             if self.verbose:
                 self._print_event(f"[{addr[0]}:{addr[1]}] GETSTAT '{path}' -> error: {e}")
-            self._send_getstat_reply(addr, result=-e.errno)
+            self._send_getstat_reply(addr, result=-_os_errno(e))
 
     def _handle_mkdir(self, addr: Tuple[str, int], payload: bytes):
         """Handle MKDIR_REQ"""
@@ -2442,7 +2444,7 @@ class UdpfsServer:
             self._send_result_reply(addr, 0)
         except OSError as e:
             self._print_event(f"[{addr[0]}:{addr[1]}] MKDIR '{path}' -> error: {e}")
-            self._send_result_reply(addr, -e.errno)
+            self._send_result_reply(addr, -_os_errno(e))
 
     def _handle_remove(self, addr: Tuple[str, int], payload: bytes):
         """Handle REMOVE_REQ"""
@@ -2483,7 +2485,7 @@ class UdpfsServer:
             self._send_result_reply(addr, 0)
         except OSError as e:
             self._print_event(f"[{addr[0]}:{addr[1]}] REMOVE '{path}' -> error: {e}")
-            self._send_result_reply(addr, -e.errno)
+            self._send_result_reply(addr, -_os_errno(e))
 
     def _handle_rmdir(self, addr: Tuple[str, int], payload: bytes):
         """Handle RMDIR_REQ"""
@@ -2524,7 +2526,7 @@ class UdpfsServer:
             self._send_result_reply(addr, 0)
         except OSError as e:
             self._print_event(f"[{addr[0]}:{addr[1]}] RMDIR '{path}' -> error: {e}")
-            self._send_result_reply(addr, -e.errno)
+            self._send_result_reply(addr, -_os_errno(e))
 
     # --- Block I/O handlers (UDPBD subset) ---
 
@@ -2600,7 +2602,6 @@ class UdpfsServer:
         """Handle BWRITE_REQ - start of block write operation"""
         self._reset_write()
         if len(payload) < 16:
-            self._send_ack(addr, is_ack=True)
             return
 
         # msg_type(1) + reserved(1) + sector_count(2) + handle(4) + sector_nr_lo(4) + sector_nr_hi(4)
@@ -2660,8 +2661,6 @@ class UdpfsServer:
         # Check for inline WRITE_DATA (combined BWRITE_REQ + first chunk)
         if len(payload) > 16:
             self._handle_write_data(addr, payload[16:])
-        else:
-            self._send_ack(addr, is_ack=True)
 
     # --- Send helpers ---
 
@@ -2740,8 +2739,10 @@ class UdpfsServer:
 
         packet = hdr.pack() + data_hdr.pack() + padded_payload
         self.tx_buffer = [(self.tx_seq_nr, packet)]
+        self.tx_start_seq = self.tx_seq_nr
         self._sendto(packet, addr)
         self.tx_seq_nr = (self.tx_seq_nr + 1) & 0xFFF
+        return self._wait_for_final_ack(addr)
 
     def _send_data_packet(self, addr: Tuple[str, int], payload: bytes,
                           fin: bool = False, hdr_size: int = 0):
@@ -2823,6 +2824,10 @@ class UdpfsServer:
             sess.pushback = collections.deque()
         sess.pushback.append(item)
 
+    def _is_pending_handoff_request(self, sess, seq_nr: int, payload: bytes) -> bool:
+        """Only the auto-negotiating server defers loader discovery."""
+        return False
+
     def _is_resent_request(self, seq_nr: int, payload_size: int) -> bool:
         """True for a copy of the request the current transfer answers.
 
@@ -2832,6 +2837,11 @@ class UdpfsServer:
         Pushing it back made the next read return the same packet: the window
         wait spent its 200 retries in a tight loop and aborted the transfer, and
         the final-ACK wait never returned.
+
+        They leave the copy's own ACK unread as well. The console's NACK for the
+        next packet follows right behind it and confirms the same. If the next
+        window were already on its way by then, that NACK would count as a loss,
+        and Neutrino 1.8.0 answers each packet it gets twice with another NACK.
         """
         return payload_size > 0 and seq_nr == (self.rx_seq_nr_expected - 1) & 0xFFF
 
@@ -2871,6 +2881,9 @@ class UdpfsServer:
             data_hdr = DataHeader.unpack(pkt[2:6])
             hdr_size = data_hdr.hdr_word_count * 4
             payload_size = hdr_size + data_hdr.data_byte_count
+            if payload_size and self._is_pending_handoff_request(sess, hdr.seq_nr, pkt[6:6 + payload_size]):
+                self._queue_pushback(sess, item)
+                return True
             if self._is_resent_request(hdr.seq_nr, payload_size):
                 # The separate request ACK may have been lost. Reply data no
                 # longer repeats it, so re-ACK without re-running file I/O or
@@ -2956,6 +2969,9 @@ class UdpfsServer:
             data_hdr = DataHeader.unpack(pkt[2:6])
             hdr_size = data_hdr.hdr_word_count * 4
             payload_size = hdr_size + data_hdr.data_byte_count
+            if payload_size and self._is_pending_handoff_request(sess, hdr.seq_nr, pkt[6:6 + payload_size]):
+                self._queue_pushback(sess, item)
+                return True
             if self._is_resent_request(hdr.seq_nr, payload_size):
                 # The separate request ACK may have been lost. Reply data no
                 # longer repeats it, so re-ACK without re-running file I/O or
@@ -2982,7 +2998,11 @@ class UdpfsServer:
                 # NACK - retransmit and keep waiting
                 if payload_size == 0:
                     previous = self.tx_seq_nr_acked
-                    self._acknowledge_tx((data_hdr.seq_nr_ack - 1) & 0xFFF)
+                    accepted = self._acknowledge_tx((data_hdr.seq_nr_ack - 1) & 0xFFF)
+                    # NACK names the first missing packet. Asking for FIN+1
+                    # cumulatively confirms FIN, including across sequence zero.
+                    if accepted and data_hdr.seq_nr_ack == self.tx_seq_nr:
+                        return True
                     self._retransmit_from(addr, data_hdr.seq_nr_ack)
                     if self.tx_seq_nr_acked != previous:
                         deadline = time.monotonic() + timeout
@@ -2993,12 +3013,17 @@ class UdpfsServer:
     def _wait_for_final_ack(self, addr: Tuple[str, int]):
         """Confirm transfer completion: wait for ACK, retransmit on NACK or timeout.
         Senders must always confirm receipt — single packet or stream."""
+        sess = self._local.session
         for attempt in range(MAX_WINDOW_RETRIES + 1):
+            if getattr(sess, "_closing", False) or getattr(self, "_shutdown", False):
+                return False
             if self._wait_for_ack(addr, timeout=WINDOW_ACK_TIMEOUT):
                 # A new request also ends this wait; report FIN confirmation
                 # only when the cumulative ACK actually covers the last packet.
                 return (self.tx_seq_nr_acked == (self.tx_seq_nr - 1) & 0xFFF
                         and not self.tx_buffer)
+            if getattr(sess, "_closing", False) or getattr(self, "_shutdown", False):
+                return False
             if not self.tx_buffer:
                 return False
             start_seq = self.tx_buffer[0][0]
@@ -3250,8 +3275,9 @@ class Session:
         # per-client protocol state
         self.peer_addr = addr
         self.tx_seq_nr = 0
-        self.tx_seq_nr_acked = 0
+        self.tx_seq_nr_acked = 0xFFF
         self.rx_seq_nr_expected = 0
+        self.last_request_payload = None
         self.tx_buffer: List[Tuple[int, bytes]] = []
         self.tx_start_seq = 0
         # handle 0 = the shared block device (same FileHandle across sessions;

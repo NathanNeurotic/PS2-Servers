@@ -15,7 +15,7 @@ on the shipped path. That is not hypothetical: a discovery log line was added to
 appeared, because ``AutoUdpfsServer._handle_discovery`` shadows it.
 
 These tests do not forbid overriding. They make the set of overrides an explicit,
-reviewed list, so adding a seventh is a deliberate act rather than something a
+reviewed list, so adding another is a deliberate act rather than something a
 future reader discovers the hard way.
 
 Run:  python -m unittest tests.test_server_override_contract -v
@@ -46,6 +46,7 @@ EXPECTED_OVERRIDES = {
     "_get_or_create_session",
     "_handle_data",
     "_handle_discovery",
+    "_is_pending_handoff_request",
     "_sendto",
     "run",
 }

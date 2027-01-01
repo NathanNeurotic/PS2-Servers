@@ -2,6 +2,7 @@ package udpfs
 
 import (
 	"bytes"
+	"encoding/binary"
 	"net"
 	"os"
 	"path/filepath"
@@ -82,6 +83,99 @@ func TestUnexpectedDataZeroWithoutDiscoveryPreservesWritableFileID(t *testing.T)
 	}
 	if !bytes.Equal(onDisk[:512], payload) {
 		t.Fatal("DATA-first BWRITE did not land through the inherited handle")
+	}
+}
+
+func TestRediscoveryAfterConfirmedGetStatRestartsAtZero(t *testing.T) {
+	_, disc, _ := startTestServer(t, session.Pending)
+	c := dial(t, disc)
+	msg := append([]byte{byte(protocol.GetStatRequest), 0, 0, 0}, []byte("game.iso\x00")...)
+	probe := func(seq uint16) {
+		t.Helper()
+		if _, err := c.conn.WriteToUDP(dataPacket(seq, msg), c.dataAddr); err != nil {
+			t.Fatal(err)
+		}
+		h, payload, from := recvDataPayload(t, c.conn)
+		if h.Sequence != seq || len(payload) < 20 || payload[0] != byte(protocol.GetStatReply) ||
+			result(payload) != 0 || binary.LittleEndian.Uint32(payload[16:20]) != 16 {
+			t.Fatalf("GETSTAT %d returned sequence %d, payload %x", seq, h.Sequence, payload)
+		}
+		if _, err := c.conn.WriteToUDP(ackPacket(h.Sequence), from); err != nil {
+			t.Fatal(err)
+		}
+	}
+	probe(0)
+	if _, err := c.conn.WriteToUDP(discoveryPacket(0), disc); err != nil {
+		t.Fatal(err)
+	}
+	_, c.dataAddr = recvPacket(t, c.conn)
+	probe(0)
+	probe(1)
+}
+
+// A console that was restarted, or lost the connection in its first read, begins
+// at sequence zero again, and may ask for the very same thing. It has dropped
+// what it got before.
+func TestSameFirstRequestAfterRediscoveryIsAnswered(t *testing.T) {
+	for _, request := range [][]byte{openGamePayload(), blockMsg(protocol.BReadRequest, 0, 0, 4)} {
+		disc, _, img := startBlockServer(t, Config{})
+		c := dial(t, disc)
+		ask := func() {
+			t.Helper()
+			if _, err := c.conn.WriteToUDP(dataPacket(0, request), c.dataAddr); err != nil {
+				t.Fatal(err)
+			}
+			h, payload, from := recvDataPayload(t, c.conn)
+			for h.Sequence != 0 { // still from the reply before the reconnect
+				h, payload, from = recvDataPayload(t, c.conn)
+			}
+			if _, err := c.conn.WriteToUDP(ackPacket(0), from); err != nil {
+				t.Fatal(err)
+			}
+			if result(payload) < 0 || request[0] == byte(protocol.BReadRequest) && !bytes.HasPrefix(img, payload[8:]) {
+				t.Fatalf("request 0x%02x: wrong reply %x", request[0], payload[:8])
+			}
+		}
+		ask()
+		if _, err := c.conn.WriteToUDP(discoveryPacket(0), disc); err != nil {
+			t.Fatal(err)
+		}
+		for { // the server answers on another socket: a console asks once it has the INFORM
+			packet, _ := recvPacket(t, c.conn)
+			if h, err := protocol.ParseHeader(packet); err == nil && h.Type == protocol.Inform {
+				break
+			}
+		}
+		ask()
+	}
+}
+
+// A READ moves the file position, so a retry must not run it again.
+func TestBackgroundDiscoveryAndRetryDoNotReadOn(t *testing.T) {
+	_, disc, _ := startTestServer(t, session.Pending)
+	c := dial(t, disc)
+	read := make([]byte, 12)
+	read[0] = byte(protocol.ReadRequest)
+	binary.LittleEndian.PutUint32(read[4:8], uint32(result(c.send(openGamePayload()))))
+	binary.LittleEndian.PutUint32(read[8:12], 4)
+	if got := string(c.send(read)[8:12]); got != "0123" {
+		t.Fatalf("first READ returned %q", got)
+	}
+	if _, err := c.conn.WriteToUDP(discoveryPacket(0), disc); err != nil {
+		t.Fatal(err)
+	}
+	recvPacket(t, c.conn)
+	// Sequence one could also be the first of a Modulo loader.
+	if _, err := c.conn.WriteToUDP(dataPacket(1, read), c.dataAddr); err != nil {
+		t.Fatal(err)
+	}
+	packet, _ := recvPacket(t, c.conn)
+	_, dh, payload, err := protocol.ParseDataPacket(packet)
+	if err != nil || len(payload) != 0 || dh.Flags&protocol.FlagACK == 0 || dh.AckSequence != 1 {
+		t.Fatal("expected a duplicate request ACK")
+	}
+	if got := string(c.send(read)[8:12]); got != "4567" {
+		t.Fatalf("READ after the retry returned %q", got)
 	}
 }
 

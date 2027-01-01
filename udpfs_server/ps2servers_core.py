@@ -28,6 +28,7 @@ from udpfs_server import (
     SESSION_TIMEOUT_MIN,
     DiscHeader,
     Header,
+    MsgType,
     PacketType,
     Session,
     UDPRDMA_SVC_UDPFS,
@@ -88,20 +89,20 @@ def classify_profile(discovery_sequence: int, first_data_sequence: int) -> str:
     return PROFILE_STANDARD
 
 
+# The first request of a console that was restarted or lost the connection can be
+# the same as the last one it sent: Neutrino repeats a read until it gets it. After
+# a rediscovery these run again, as twice does no harm. Any other is a retry.
+RUNS_TWICE = (MsgType.OPEN_REQ, MsgType.GETSTAT_REQ, MsgType.BREAD_REQ)
+
+
 class AutoUdpfsServer(UdpfsServer):
     """Existing Python UDPFS implementation with per-session compatibility.
 
     This is the class the launcher actually runs: the registry in
-    launcher/servers.py points at this file, not at udpfs_server.py. Six
-    UdpfsServer methods are overridden below -- __init__, run, _sendto,
-    _get_or_create_session, _handle_data and _handle_discovery -- so behaviour
-    changes to any of those belong here. Editing only the udpfs_server.py copy
-    produces code that never executes on the shipped path, which has already
-    happened once.
-
-    Both entry points share the base socket setup and file handlers.
-    tests/test_server_override_contract.py pins the override set so adding a
-    seventh is a deliberate, reviewed act.
+    launcher/servers.py points at this file. Both entry points share the
+    socket setup, reply waits and file handlers. Only Core negotiates the
+    profile and recognizes a deferred handoff during those waits.
+    tests/test_server_override_contract.py lists the overrides.
     """
 
     def __init__(self, *args, protocol_mode: str = "auto",
@@ -145,8 +146,9 @@ class AutoUdpfsServer(UdpfsServer):
         The caller holds ``sess.compat_lock``.
         """
         sess.tx_seq_nr = 0
-        sess.tx_seq_nr_acked = 0
+        sess.tx_seq_nr_acked = 0xFFF
         sess.rx_seq_nr_expected = 0
+        sess.last_request_payload = None
         sess.tx_buffer = []
         sess.tx_start_seq = 0
         sess.last_bread_reply = None
@@ -381,6 +383,20 @@ class AutoUdpfsServer(UdpfsServer):
         # their sequence numbers must not decide the client's protocol profile.
         sess.queue.put((data, addr, ingress))
 
+    def _is_pending_handoff_request(self, sess, seq_nr, payload):
+        # Background probes can coincide with a lost ACK. A retry can carry
+        # updated ACK fields, so compare the operation, not the wire header.
+        with sess.compat_lock:
+            if not payload or seq_nr == sess.rx_seq_nr_expected:
+                return False
+            if (seq_nr == (sess.rx_seq_nr_expected - 1) & 0xFFF
+                    and payload == sess.last_request_payload
+                    and payload[0] not in RUNS_TWICE):
+                return False
+            pending = sess.pending_discovery_sequence
+            return bool((sess.pending_zero_discovery_at and seq_nr in (0, 1))
+                        or (pending is not None and seq_nr == (pending + 1) & 0xFFF))
+
     def _handle_data(self, data: bytes, addr):
         sess = self._local.session
         try:
@@ -394,6 +410,7 @@ class AutoUdpfsServer(UdpfsServer):
 
         with sess.compat_lock:
             ingress = sess.ingress or SOCKET_DATA
+            handoff = self._is_pending_handoff_request(sess, hdr.seq_nr, data[6:6 + payload_size])
 
             # Resolve a nonzero discovery only when payload DATA confirms the
             # replacement's next sequence. Old-sequence DATA keeps the stream.
@@ -401,7 +418,7 @@ class AutoUdpfsServer(UdpfsServer):
             if pending_discovery is not None and payload_size > 0:
                 if hdr.seq_nr == sess.rx_seq_nr_expected:
                     sess.pending_discovery_sequence = None
-                elif hdr.seq_nr == (pending_discovery + 1) & 0xFFF:
+                elif handoff:
                     old_expected = sess.rx_seq_nr_expected
                     initial_profile = (
                         self.protocol_mode if self.protocol_mode != "auto"
@@ -429,7 +446,7 @@ class AutoUdpfsServer(UdpfsServer):
                         self._print_event(
                             f"[{addr[0]}:{addr[1]}] seq0 discovery resolved to existing "
                             f"stream at seq={hdr.seq_nr}")
-                elif hdr.seq_nr in (0, 1):
+                elif handoff:
                     old_expected = sess.rx_seq_nr_expected
                     initial_profile = (
                         self.protocol_mode if self.protocol_mode != "auto"
@@ -460,7 +477,7 @@ class AutoUdpfsServer(UdpfsServer):
                     # session and must not consume its server DATA sequence.
                     if sess.fallback_sent:
                         sess.tx_seq_nr = 0
-                        sess.tx_seq_nr_acked = 0
+                        sess.tx_seq_nr_acked = 0xFFF
                         sess.tx_buffer = []
                         sess.fallback_sent = False
                 self._print_event(

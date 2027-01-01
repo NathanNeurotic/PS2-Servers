@@ -589,7 +589,6 @@ func (s *Server) handleWriteRequest(st *session.State, p []byte) {
 		s.handleWriteData(st, p[12:])
 		return
 	}
-	s.sendACK(st, true)
 }
 
 // handleWriteData accumulates one chunk. msg starts at the WRITE_DATA type
@@ -597,7 +596,6 @@ func (s *Server) handleWriteRequest(st *session.State, p []byte) {
 // inline form.
 func (s *Server) handleWriteData(st *session.State, msg []byte) {
 	if len(msg) < 8 {
-		s.sendACK(st, true)
 		return
 	}
 	chunkNr := binary.LittleEndian.Uint16(msg[2:4])
@@ -606,7 +604,6 @@ func (s *Server) handleWriteData(st *session.State, msg []byte) {
 	if !st.WriteActive {
 		// Chunk with no WRITE_REQ in front of it: ignore rather than write
 		// somewhere arbitrary.
-		s.sendACK(st, true)
 		return
 	}
 	body := msg[8:]
@@ -643,7 +640,6 @@ func (s *Server) handleWriteData(st *session.State, msg []byte) {
 	st.WriteTotalChunks = totalChunks
 	st.WriteReceivedChunk++
 	if totalChunks == 0 || st.WriteReceivedChunk < totalChunks {
-		s.sendACK(st, true)
 		return
 	}
 	s.completeWrite(st)

@@ -411,8 +411,11 @@ class _PathOpsMixin:
 
     def test_a_file_used_as_a_folder_is_not_a_link(self):
         # Only links are refused; anything else is the operation's to answer.
-        self.assertEqual(self.op(REMOVE, "FULL/keep.bin/x"), -errno.ENOTDIR)
-        self.assertEqual(self.op(RMDIR, "FULL/keep.bin/x"), -errno.ENOTDIR)
+        # A child of a file reports ENOENT on Windows and ENOTDIR on POSIX.
+        with self.assertRaises(OSError) as error:
+            os.lstat(self.at("FULL", "keep.bin", "x"))
+        self.assertEqual(self.op(REMOVE, "FULL/keep.bin/x"), -error.exception.errno)
+        self.assertEqual(self.op(RMDIR, "FULL/keep.bin/x"), -error.exception.errno)
         self.assertEqual(self.op(REMOVE, "FULL/NOPE/x"), -errno.ENOENT)
         self.assertEqual(self.read(self.at("FULL", "keep.bin")), b"keep")
 
@@ -456,7 +459,7 @@ class _PathOpsMixin:
                 break
             listed[name] = stat_info
         self.assertEqual(listed["link.elf"]["mode"], 0)
-        self.assertEqual(listed["link.elf"]["size"], len("GAMES/real.elf"))
+        self.assertEqual(listed["link.elf"]["size"], os.lstat(self.at("link.elf")).st_size)
         self.assertEqual(listed["dirlink"]["mode"], 0)
         self.assertEqual(listed["GAMES"]["mode"], srv.FIO_S_IFDIR)
 

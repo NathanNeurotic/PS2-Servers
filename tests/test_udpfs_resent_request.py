@@ -113,6 +113,7 @@ class ResentRequestTests(unittest.TestCase):
                 self.assertFalse(header.flags & srv.DataFlags.ACK)
                 self.assertEqual(bool(header.flags & srv.DataFlags.FIN), fin)
         self.sent.clear()
+        self.queue(_packet(298, self.sess.tx_seq_nr))
         self.server._send_data(ADDR, b"RPC reply")
         header = srv.DataHeader.unpack(self.sent[0][2:6])
         self.assertEqual(header.flags, srv.DataFlags.FIN)
