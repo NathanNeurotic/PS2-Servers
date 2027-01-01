@@ -71,7 +71,7 @@ def _icon_image():
     logo = os.path.join(here, "assets", "theme", "LOGO.png")
     if os.path.exists(logo):
         try:
-            return Image.open(logo).convert("RGBA").resize((64, 64))
+            return Image.open(logo, formats=("PNG",)).convert("RGBA").resize((64, 64))
         except Exception:
             pass
 

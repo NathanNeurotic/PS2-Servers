@@ -374,7 +374,7 @@ class LibraryWindow(tk.Toplevel):
                         text="Cover preview needs Pillow with ImageTk")
                     return
                 try:
-                    with Image.open(path) as image:
+                    with Image.open(path, formats=("PNG",)) as image:
                         image.thumbnail((100, 100))
                         self.cover_image = ImageTk.PhotoImage(image)
                     self.cover.configure(image=self.cover_image)

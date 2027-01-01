@@ -142,7 +142,7 @@ class Library:
         target.parent.mkdir(parents=True, exist_ok=True)
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as image:
+            with Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP", "BMP")) as image:
                 if image.width * image.height > 16000000:
                     raise ValueError("The cover exceeds the 16-megapixel image limit.")
                 image.load()
