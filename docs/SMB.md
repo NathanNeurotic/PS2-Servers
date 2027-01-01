@@ -169,8 +169,9 @@ those tests do not establish compatibility with every SMB dialect/client pair.
 
 Windows refuses this while the server has the file open. When a console is
 restarted or switched off, the server notices it by itself and closes the game:
-about one minute after a restart, and within three minutes after the power or the
-network cable is gone. A paused game stays connected for as long as you like.
+about one minute after a restart if the console is back on the network by then,
+otherwise within three minutes. A paused game stays connected for as long as you
+like.
 
 This works for OPL and RiptOPL. Neutrino's SMB driver does not answer the server
 while its game is paused, so the server cannot tell a pause from a console that is
