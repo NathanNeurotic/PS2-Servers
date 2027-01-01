@@ -113,33 +113,63 @@ func TestRediscoveryAfterConfirmedGetStatRestartsAtZero(t *testing.T) {
 	probe(1)
 }
 
-func TestBackgroundDiscoveryAndRetryDoNotReopenFile(t *testing.T) {
-	server, disc, _ := startTestServer(t, session.Pending)
-	c := dial(t, disc)
-	msg := openGamePayload()
-	if result(c.send(msg)) < 0 {
-		t.Fatal("initial OPEN failed")
+// A console that was restarted, or lost the connection in its first read, begins
+// at sequence zero again, and may ask for the very same thing. It has dropped
+// what it got before.
+func TestSameFirstRequestAfterRediscoveryIsAnswered(t *testing.T) {
+	for _, request := range [][]byte{openGamePayload(), blockMsg(protocol.BReadRequest, 0, 0, 4)} {
+		disc, _, img := startBlockServer(t, Config{})
+		c := dial(t, disc)
+		ask := func() {
+			t.Helper()
+			if _, err := c.conn.WriteToUDP(dataPacket(0, request), c.dataAddr); err != nil {
+				t.Fatal(err)
+			}
+			h, payload, from := recvDataPayload(t, c.conn)
+			for h.Sequence != 0 { // still from the reply before the reconnect
+				h, payload, from = recvDataPayload(t, c.conn)
+			}
+			if _, err := c.conn.WriteToUDP(ackPacket(0), from); err != nil {
+				t.Fatal(err)
+			}
+			if result(payload) < 0 || request[0] == byte(protocol.BReadRequest) && !bytes.HasPrefix(img, payload[8:]) {
+				t.Fatalf("request 0x%02x: wrong reply %x", request[0], payload[:8])
+			}
+		}
+		ask()
+		if _, err := c.conn.WriteToUDP(discoveryPacket(0), disc); err != nil {
+			t.Fatal(err)
+		}
+		ask()
 	}
-	st := server.getWorker(c.conn.LocalAddr().(*net.UDPAddr)).state
-	st.Mu.Lock()
-	generation := st.FallbackGeneration
-	st.Mu.Unlock()
+}
+
+// A READ moves the file position, so a retry must not run it again.
+func TestBackgroundDiscoveryAndRetryDoNotReadOn(t *testing.T) {
+	_, disc, _ := startTestServer(t, session.Pending)
+	c := dial(t, disc)
+	read := make([]byte, 12)
+	read[0] = byte(protocol.ReadRequest)
+	binary.LittleEndian.PutUint32(read[4:8], uint32(result(c.send(openGamePayload()))))
+	binary.LittleEndian.PutUint32(read[8:12], 4)
+	if got := string(c.send(read)[8:12]); got != "0123" {
+		t.Fatalf("first READ returned %q", got)
+	}
 	if _, err := c.conn.WriteToUDP(discoveryPacket(0), disc); err != nil {
 		t.Fatal(err)
 	}
 	recvPacket(t, c.conn)
-	if _, err := c.conn.WriteToUDP(dataPacket(0, msg), c.dataAddr); err != nil {
+	// Sequence one could also be the first of a Modulo loader.
+	if _, err := c.conn.WriteToUDP(dataPacket(1, read), c.dataAddr); err != nil {
 		t.Fatal(err)
 	}
 	packet, _ := recvPacket(t, c.conn)
 	_, dh, payload, err := protocol.ParseDataPacket(packet)
-	if err != nil || len(payload) != 0 || dh.Flags&protocol.FlagACK == 0 || dh.AckSequence != 0 {
+	if err != nil || len(payload) != 0 || dh.Flags&protocol.FlagACK == 0 || dh.AckSequence != 1 {
 		t.Fatal("expected a duplicate request ACK")
 	}
-	st.Mu.Lock()
-	defer st.Mu.Unlock()
-	if st.FallbackGeneration != generation || st.NextHandle != 2 {
-		t.Fatalf("retried OPEN replaced the session: generation=%d next=%d", st.FallbackGeneration, st.NextHandle)
+	if got := string(c.send(read)[8:12]); got != "4567" {
+		t.Fatalf("READ after the retry returned %q", got)
 	}
 }
 

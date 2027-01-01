@@ -12,27 +12,38 @@ import (
 
 var errUDPBatchUnsupported = errors.New("UDP batching is unsupported on this platform")
 
+// startsOver reports whether a console that has just rediscovered the server
+// would begin with this sequence. The caller must hold Mu.
+func startsOver(st *session.State, sequence uint16) bool {
+	return sequence <= 1 && !st.PendingZeroDiscovery.IsZero() ||
+		st.PendingDiscoverySequence != nil && sequence == protocol.Next(*st.PendingDiscoverySequence)
+}
+
 // isRetry reports a copy of the request accepted last. Only its transport ACK
 // may differ. The caller must hold Mu.
 //
-// A restarted loader may probe the same path again. Only a confirmed GETSTAT is
-// safe to repeat after rediscovery. Keep duplicate suppression for OPEN, writes
-// and outstanding replies.
+// The first request of a console that was restarted or lost the connection can
+// be the same as the last one it sent: Neutrino repeats a read until it gets it.
+// After a rediscovery OPEN, GETSTAT and BREAD run again, as twice does no harm.
+// Any other is a retry.
 func isRetry(st *session.State, h protocol.Header, payload []byte) bool {
 	if h.Sequence != protocol.Previous(st.ExpectedReceive) || !bytes.Equal(payload, st.LastRequestPayload) {
 		return false
 	}
-	return len(payload) == 0 || payload[0] != byte(protocol.GetStatRequest) || len(st.TxBuffer) > 0 ||
-		st.WriteActive || st.TransmitAcked != protocol.Previous(st.TransmitSequence)
+	if len(payload) > 0 && startsOver(st, h.Sequence) {
+		switch protocol.MessageType(payload[0]) {
+		case protocol.OpenRequest, protocol.GetStatRequest, protocol.BReadRequest:
+			return false
+		}
+	}
+	return true
 }
 
 // isNext reports whether the worker would run a request with this sequence: the
 // next one of the stream, or the first one of a new loader. It answers any other
 // with a NACK. The caller must hold Mu.
 func isNext(st *session.State, sequence uint16) bool {
-	return sequence == st.ExpectedReceive || sequence == 0 ||
-		sequence == 1 && !st.PendingZeroDiscovery.IsZero() ||
-		st.PendingDiscoverySequence != nil && sequence == protocol.Next(*st.PendingDiscoverySequence)
+	return sequence == st.ExpectedReceive || sequence == 0 || startsOver(st, sequence)
 }
 
 // handleControl does what a DATA packet asks of the transport as soon as it

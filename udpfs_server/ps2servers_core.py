@@ -89,6 +89,12 @@ def classify_profile(discovery_sequence: int, first_data_sequence: int) -> str:
     return PROFILE_STANDARD
 
 
+# The first request of a console that was restarted or lost the connection can be
+# the same as the last one it sent: Neutrino repeats a read until it gets it. After
+# a rediscovery these run again, as twice does no harm. Any other is a retry.
+RUNS_TWICE = (MsgType.OPEN_REQ, MsgType.GETSTAT_REQ, MsgType.BREAD_REQ)
+
+
 class AutoUdpfsServer(UdpfsServer):
     """Existing Python UDPFS implementation with per-session compatibility.
 
@@ -384,14 +390,9 @@ class AutoUdpfsServer(UdpfsServer):
             if not payload or seq_nr == sess.rx_seq_nr_expected:
                 return False
             if (seq_nr == (sess.rx_seq_nr_expected - 1) & 0xFFF
-                    and payload == sess.last_request_payload):
-                # A restarted loader may probe the same path again. Only a
-                # confirmed GETSTAT is safe to repeat after rediscovery. Keep
-                # duplicate suppression for OPEN, writes and outstanding replies.
-                if (payload[0] != MsgType.GETSTAT_REQ or sess.tx_buffer
-                        or sess.write_handle >= 0
-                        or sess.tx_seq_nr_acked != (sess.tx_seq_nr - 1) & 0xFFF):
-                    return False
+                    and payload == sess.last_request_payload
+                    and payload[0] not in RUNS_TWICE):
+                return False
             pending = sess.pending_discovery_sequence
             return bool((sess.pending_zero_discovery_at and seq_nr in (0, 1))
                         or (pending is not None and seq_nr == (pending + 1) & 0xFFF))

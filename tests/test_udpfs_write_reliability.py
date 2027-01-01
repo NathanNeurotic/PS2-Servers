@@ -125,23 +125,48 @@ class UdpfsWriteReliabilityTests(unittest.TestCase):
                 self.assertEqual(struct.unpack_from("<i", payload, 4)[0], 0)
                 self.assertEqual(struct.unpack_from("<I", payload, 16)[0], size)
 
-    def test_identical_getstat_needs_both_rediscovery_and_a_confirmed_reply(self):
+    def test_a_read_repeated_after_a_reconnect_starts_over(self):
+        # Neutrino that loses the link in its first read reconnects and asks for
+        # the same sectors at sequence zero again. It has dropped what it got.
         server, sess = _make_server(cls=core.AutoUdpfsServer)
-        request = struct.pack("<Bxxx", srv.MsgType.GETSTAT_REQ) + b"game.iso\0"
-        sess.last_request_payload = request
-        sess.rx_seq_nr_expected = sess.tx_seq_nr = 1
-        sess.pending_zero_discovery_at = time.monotonic()
-        self.assertFalse(server._is_pending_handoff_request(sess, 0, request))
-        sess.tx_seq_nr_acked = 0
-        sess.tx_buffer = [(0, b"reply")]
-        self.assertFalse(server._is_pending_handoff_request(sess, 0, request))
-        sess.tx_buffer = []
-        sess.write_handle = 5
-        self.assertFalse(server._is_pending_handoff_request(sess, 0, request))
-        sess.write_handle = -1
-        self.assertTrue(server._is_pending_handoff_request(sess, 0, request))
-        sess.pending_zero_discovery_at = 0.0
-        self.assertFalse(server._is_pending_handoff_request(sess, 0, request))
+        data = os.urandom(32 * 512)
+        sess.handles[5] = srv.FileHandle(io.BytesIO(data), is_dir=False)
+        request = _data_packet(0, 0xFFF, struct.pack("<BBHiII", srv.MsgType.BREAD_REQ, 0, 32, 5, 0, 0))
+        got = []
+
+        def send(packet, addr):
+            seq = srv.Header.unpack(packet).seq_nr
+            if _packet_payload(packet) and seq == len(got) < alive:
+                got.append(_packet_payload(packet))
+                sess.queue.put((_ack_packet(1, seq), ADDR, "data"))
+
+        server._sendto = send
+        with mock.patch.object(srv, "MAX_WINDOW_RETRIES", 1), mock.patch.object(srv, "WINDOW_ACK_TIMEOUT", 0.01):
+            alive = 6
+            server._handle_data(request, ADDR)
+            self.assertEqual(len(got), 6)
+            alive = 99
+            got.clear()
+            sess.pending_zero_discovery_at = time.monotonic()
+            server._handle_data(request, ADDR)
+            self.assertEqual(b"".join(got)[8:], data)
+            # Without a discovery the same packet is a retry: its ACK got lost.
+            got.clear()
+            server._handle_data(request, ADDR)
+            self.assertFalse(got)
+
+    def test_only_harmless_requests_run_twice_and_only_after_a_rediscovery(self):
+        server, sess = _make_server(cls=core.AutoUdpfsServer)
+        sess.rx_seq_nr_expected = 1
+        ops = srv.MsgType
+        for op, again in ((ops.OPEN_REQ, True), (ops.GETSTAT_REQ, True), (ops.BREAD_REQ, True),
+                          (ops.READ_REQ, False), (ops.WRITE_REQ, False)):
+            with self.subTest(op=op):
+                request = sess.last_request_payload = bytes([op])
+                sess.pending_zero_discovery_at = 0.0
+                self.assertFalse(server._is_pending_handoff_request(sess, 0, request))
+                sess.pending_zero_discovery_at = time.monotonic()
+                self.assertEqual(server._is_pending_handoff_request(sess, 0, request), again)
 
     def test_discovery_and_identical_write_retry_do_not_replay_file_io(self):
         for sequence in (0, 8):
