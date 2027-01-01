@@ -8,7 +8,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/NathanNeurotic/PS2-Servers/native/ps2servers-edge/internal/filesystem"
@@ -109,14 +108,16 @@ type Server struct {
 	sessions *sessionstats.Stats // nil unless cfg.SessionSummary
 }
 
-// unauthTimeout bounds how long a socket that has not completed SESSION_SETUP
-// may sit without sending anything, preventing silent sockets from squatting on
-// every MaxConnections slot. Once a session is established, no read deadline is
-// set because OPL's in-game cdvdman sends no SMB messages while a game is
-// paused; TCP keep-alive (keepAlivePeriod) reaps consoles that switched off or
-// restarted, while a living PS2's SMSTCPIP stack answers the probes.
-const unauthTimeout = 30 * time.Second
-const keepAlivePeriod = 20 * time.Second
+// idleTimeout bounds how long a connection may sit without sending anything
+// before it logs on.
+//
+// Without it, sixteen sockets that never send a byte hold every slot forever
+// and the console cannot connect at all -- MaxConnections turned a memory
+// concern into an availability one. There is no limit after the logon: a game
+// sends nothing while it is paused, and not every OPL can connect again. A
+// console that is gone is noticed by TCP keep-alive, which Go enables on every
+// connection it accepts (first asked after 15 seconds of silence).
+const idleTimeout = 5 * time.Minute
 
 // New validates a configuration and returns a server.
 func New(cfg Config) (*Server, error) {
@@ -288,8 +289,6 @@ func (s *Server) Serve() error {
 		// default would show up as unexplained latency on a game load.
 		if tcp, ok := conn.(*net.TCPConn); ok {
 			_ = tcp.SetNoDelay(true)
-			_ = tcp.SetKeepAlive(true)
-			_ = tcp.SetKeepAlivePeriod(keepAlivePeriod)
 		}
 
 		s.mu.Lock()
@@ -565,25 +564,22 @@ func (s *Server) serveConn(nc net.Conn) {
 	}()
 
 	for {
-		// Unauthenticated sockets carry a short read deadline so silent peers
-		// cannot squat on connection slots. Established PS2 sessions stay open
-		// across arbitrary pauses and rely on TCP keep-alive to drop dead peers.
+		var deadline time.Time // none: a paused game is silent
 		if c.uid == 0 {
-			_ = nc.SetReadDeadline(time.Now().Add(unauthTimeout))
-		} else {
-			_ = nc.SetReadDeadline(time.Time{})
+			deadline = time.Now().Add(idleTimeout)
 		}
+		_ = nc.SetReadDeadline(deadline)
 		msg, err := ReadMessage(nc)
 		if errors.Is(err, ErrKeepAlive) {
 			continue
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) && !isClosed(err) {
-				// A reset is a console switching off, which is normal; a
-				// read that failed any other way is counted.
-				// The idle deadline (idleTimeout) is the server giving up on a
-				// silent socket, not a failed read; it is not counted either.
-				if !errors.Is(err, syscall.ECONNRESET) && !errors.Is(err, os.ErrDeadlineExceeded) {
+				// The network losing the console is normal: it was restarted
+				// or switched off, or never logged on (idleTimeout). A message
+				// that makes no sense is counted.
+				var lost *net.OpError
+				if !errors.As(err, &lost) {
 					c.record("errors", 1)
 				}
 				s.cfg.Log.Debug("SMB read ended", map[string]any{"peer": peer, "error": err.Error()})
@@ -604,7 +600,6 @@ func (s *Server) serveConn(nc net.Conn) {
 			continue
 		}
 		if err := c.send(r, rep); err != nil {
-			c.record("errors", 1)
 			s.cfg.Log.Debug("SMB write failed", map[string]any{"peer": peer, "error": err.Error()})
 			return
 		}

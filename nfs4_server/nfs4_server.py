@@ -438,13 +438,10 @@ class Nfs4Server(object):
     def _admit(self, conn):
         # An IOP reset leaves the old connection half-open, so they pile up
         # slowly. They are never closed for being quiet (Neutrino cannot
-        # reconnect), and TCP keep-alive is deliberately left off here:
-        # Neutrino's unfs4 uses the same polling TCP stack (ps2smap.c) that
-        # does not ACK keep-alive probes while a game is paused. Past the cap
-        # the quietest connection of the address holding the most goes, the
-        # newcomer's own on a tie. So one address cannot hold every slot, and
-        # an address with a single connection (a console) loses it only to its
-        # own next connection.
+        # reconnect). Past the cap the quietest connection of the address
+        # holding the most goes, the newcomer's own on a tie. So one address
+        # cannot hold every slot, and an address with a single connection (a
+        # console) loses it only to its own next connection.
         with self.lock:
             self.connections.add(conn)
             live = [c for c in self.connections if not c.closing]

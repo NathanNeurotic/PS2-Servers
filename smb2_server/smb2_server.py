@@ -56,8 +56,11 @@ import time
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if os.path.isdir(os.path.join(_REPO_ROOT, "launcher")) and _REPO_ROOT not in sys.path:
-    sys.path.append(_REPO_ROOT)
-from launcher.tcp_keepalive import disable_tcp_keepalive, enable_tcp_keepalive  # noqa: E402
+    sys.path.append(_REPO_ROOT)  # running this file directly from a checkout
+try:
+    from launcher import tcp_keepalive
+except ImportError:  # copied out of the checkout, or a stand-alone build
+    tcp_keepalive = None
 
 from smb2_auth import AuthError, Authenticator, server_challenge
 from smb2_paths import PathError, Share
@@ -397,7 +400,6 @@ class Smb2Server:
             self._session_record(conn, "connections")
         try:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            enable_tcp_keepalive(sock)
             if first is not None:
                 self._dispatch_all(conn, first)
             while not self._stop.is_set() and not conn.terminate:
@@ -409,7 +411,7 @@ class Smb2Server:
                 self._dispatch_all(conn, msg)
             if conn.terminate:
                 log("terminating connection from", peer, "as the protocol requires")
-        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+        except (ConnectionError, TimeoutError):
             log("client", peer, "went away")
         except OSError as e:
             # A reset or a broken pipe is a console switching off, which is
@@ -753,19 +755,9 @@ def _status_for_oserror(e):
 # handlers
 # --------------------------------------------------------------------------- #
 
-_USMB2_CLIENT_GUID = b"\xaa" + (b"\x00" * 14) + b"\xbb"
-
-
-def _is_neutrino_usmb2(offered, client_guid, caps, mode):
-    """True for Neutrino's usmb2 client (tiny polling TCP stack).
-
-    Neutrino's ps2smap.c has no background TCP thread: while a game is paused it
-    queues at most two incoming segments and drops the rest without ACKing. TCP
-    keep-alive probes would disconnect a paused game, and Neutrino cannot
-    reconnect.
-    """
-    return (tuple(offered) == (wire.DIALECT_300,)
-            and (client_guid == _USMB2_CLIENT_GUID or (caps == 0 and mode == 0)))
+# The ClientGuid of RiptOPL's game reader, the only client here that keeps a game
+# open and is known to answer keep-alive. Neutrino is not, and must never get it.
+RIPTOPL_GAME_GUID = b"OPL-SMB2PS2IOPv1"
 
 
 def h_negotiate(srv, conn, hdr, body):
@@ -778,11 +770,9 @@ def h_negotiate(srv, conn, hdr, body):
         if at + 2 > len(body):
             break
         offered.append(struct.unpack_from("<H", body, at)[0])
-    client_guid = bytes(body[12:28])
-    conn.negotiate_claims = (caps, client_guid, mode, tuple(offered))
-    if _is_neutrino_usmb2(offered, client_guid, caps, mode):
-        disable_tcp_keepalive(conn.sock)
-        log("disabled TCP keep-alive for Neutrino usmb2 client", conn.peer)
+    conn.negotiate_claims = (caps, bytes(body[12:28]), mode, tuple(offered))
+    if body[12:28] == RIPTOPL_GAME_GUID and tcp_keepalive:
+        tcp_keepalive.enable(conn.sock)
 
     dialect = wire.pick_dialect(offered, srv.ceiling)
     if dialect is None:
@@ -1816,9 +1806,6 @@ def main(argv=None):
     except ValueError as e:
         ap.error(str(e))
     if args.session_summary:
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        if os.path.isdir(os.path.join(root, "launcher")) and root not in sys.path:
-            sys.path.append(root)
         from launcher.session_stats import SessionStats
         server.session_stats = SessionStats("smbv%d" % args.smb_version)
 

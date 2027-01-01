@@ -2,11 +2,15 @@ package smb
 
 import (
 	"encoding/binary"
+	"io"
 	"net"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/NathanNeurotic/PS2-Servers/native/ps2servers-edge/internal/sessionstats"
 )
 
 // Every test here corresponds to a defect an adversarial review found and
@@ -154,18 +158,58 @@ func TestCloseDoesNotWaitOnTheClient(t *testing.T) {
 	}
 }
 
-func TestConnectionSlotsAreNotHeldByIdleSockets(t *testing.T) {
-	// Unauthenticated sockets must time out promptly so silent peers cannot
-	// hold every MaxConnections slot, while established sessions use TCP
-	// keep-alive instead of an idle read cutoff so paused games stay connected.
-	if unauthTimeout <= 0 {
-		t.Fatal("no unauth timeout, so a silent peer can hold a slot forever")
+// watchedConn reports every read deadline the server sets. When the client
+// closes, it fails the way a console does that no longer answers keep-alive.
+type watchedConn struct {
+	net.Conn
+	deadlines chan time.Time
+}
+
+func (w watchedConn) SetReadDeadline(t time.Time) error {
+	w.deadlines <- t
+	return w.Conn.SetReadDeadline(t)
+}
+
+func (w watchedConn) Read(p []byte) (int, error) {
+	n, err := w.Conn.Read(p)
+	if err == io.EOF {
+		err = &net.OpError{Op: "read", Net: "tcp", Err: syscall.ETIMEDOUT}
 	}
-	if unauthTimeout > 5*time.Minute {
-		t.Fatalf("unauth timeout %v is too long to free a slot in practice", unauthTimeout)
+	return n, err
+}
+
+func TestOnlyASocketWithoutALogonHasADeadline(t *testing.T) {
+	// MaxConnections without a deadline turned a memory bound into a denial of
+	// service: sixteen sockets that never send a byte held every slot forever
+	// and the console could not connect at all. After the logon a deadline
+	// would end a game that is paused for longer.
+	srv := startServerBare(t, t.TempDir(), false)
+	defer srv.Close()
+	srv.sessions = sessionstats.New("smbv1", func(string, map[string]any) {})
+	cl := dial(t, srv)
+	nc, err := srv.listener.Accept()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if keepAlivePeriod <= 0 || keepAlivePeriod > 2*time.Minute {
-		t.Fatalf("keep-alive period %v out of expected range", keepAlivePeriod)
+	watched := watchedConn{nc, make(chan time.Time, 8)}
+	done := make(chan struct{})
+	go func() { srv.serveConn(watched); close(done) }()
+	cl.handshake("games")
+
+	for i, want := range []bool{true, true, false, false} {
+		step := []string{"negotiate", "logon", "tree connect", "the silence of a paused game"}[i]
+		if got := !(<-watched.deadlines).IsZero(); got != want {
+			t.Errorf("deadline while waiting for %s: %v, want %v", step, got, want)
+		}
+	}
+
+	// A console that is gone is normal, not an error.
+	_ = cl.c.Close()
+	<-done
+	for _, line := range srv.sessions.Stop() {
+		if errors := sessionstats.Parse(line)["errors"]; errors != int64(0) {
+			t.Errorf("a console that went away counted %v errors", errors)
+		}
 	}
 }
 

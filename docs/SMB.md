@@ -165,6 +165,17 @@ Use a known-good ISO and verify listing, launching, and saving separately on the
 chosen loader. Host SMB unit tests and Edge/Python wire comparisons run in CI;
 those tests do not establish compatibility with every SMB dialect/client pair.
 
+## Deleting or replacing a game on the PC
+
+Windows refuses this while the server has the file open. When a console is
+restarted or switched off, the server notices it by itself and closes the game:
+about one minute after a restart, and within three minutes after the power or the
+network cable is gone. A paused game stays connected for as long as you like.
+
+This works for OPL and RiptOPL. Neutrino's SMB driver does not answer the server
+while its game is paused, so the server cannot tell a pause from a console that is
+gone: a game started with it stays open until you stop the card.
+
 ## Session summary (opt-in, SMBv1, SMBv2 and SMBv3)
 
 Tick **Session summary** in the SMB card's advanced options, or pass
@@ -174,8 +185,8 @@ console when it has been quiet for 60 seconds or the server stops, in the same
 format as HTTP, UDPFS and UDPBD (see [HTTP.md](HTTP.md#session-summary-opt-in)).
 `connections` counts TCP connections, `list` folder searches, `open` file and
 folder opens, `read`/`bytes` reads and the bytes sent for them, `write` writes,
-`close` closes. `errors` counts refused requests and dropped connections; a file
-the console looked for and did not find is not counted, because OPL probes for
+`close` closes. `errors` counts refused or broken requests. A console that was
+restarted or switched off is not counted, nor a missing file, because OPL probes for
 optional files on every launch. Counts are what the PC served, not proof a game
 ran. On SMBv2/SMBv3 a `list` is each QUERY_DIRECTORY request (a listing is a
 page plus the request that reports its end), and the end of a file, the end of a
