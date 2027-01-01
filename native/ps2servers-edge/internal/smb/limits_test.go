@@ -155,18 +155,17 @@ func TestCloseDoesNotWaitOnTheClient(t *testing.T) {
 }
 
 func TestConnectionSlotsAreNotHeldByIdleSockets(t *testing.T) {
-	// MaxConnections without a deadline turned a memory bound into a denial of
-	// service: sixteen sockets that never send a byte held every slot forever
-	// and the console could not connect at all.
-	//
-	// The real deadline is minutes, so this asserts the mechanism exists
-	// rather than waiting for it: a connection that has sent nothing must
-	// carry a read deadline.
-	if idleTimeout <= 0 {
-		t.Fatal("no idle timeout, so a silent peer can hold a slot forever")
+	// Unauthenticated sockets must time out promptly so silent peers cannot
+	// hold every MaxConnections slot, while established sessions use TCP
+	// keep-alive instead of an idle read cutoff so paused games stay connected.
+	if unauthTimeout <= 0 {
+		t.Fatal("no unauth timeout, so a silent peer can hold a slot forever")
 	}
-	if idleTimeout > 30*time.Minute {
-		t.Fatalf("idle timeout %v is too long to free a slot in practice", idleTimeout)
+	if unauthTimeout > 5*time.Minute {
+		t.Fatalf("unauth timeout %v is too long to free a slot in practice", unauthTimeout)
+	}
+	if keepAlivePeriod <= 0 || keepAlivePeriod > 2*time.Minute {
+		t.Fatalf("keep-alive period %v out of expected range", keepAlivePeriod)
 	}
 }
 

@@ -45,6 +45,7 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if os.path.isdir(os.path.join(_REPO_ROOT, "launcher")) and _REPO_ROOT not in sys.path:
     sys.path.append(_REPO_ROOT)  # running this file directly from a checkout
 from launcher import session_stats  # noqa: E402  shared by every server
+from launcher import tcp_keepalive  # noqa: E402
 
 # Compressed-image support is shared with UDPFS rather than reimplemented. The
 # extension table there carries a standing warning against second copies: a
@@ -839,6 +840,7 @@ class Ps2HTTPRequestHandler(BaseHTTPRequestHandler):
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         except OSError:
             pass
+        tcp_keepalive.enable_tcp_keepalive(self.connection)
 
     def finish(self):
         self._close_cached()

@@ -28,6 +28,21 @@ import sys
 import threading
 import time
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if os.path.isdir(os.path.join(_REPO_ROOT, "launcher")) and _REPO_ROOT not in sys.path:
+    sys.path.append(_REPO_ROOT)
+try:
+    from launcher.tcp_keepalive import enable_tcp_keepalive
+except ImportError:  # standalone single-file exe built without launcher/
+    def enable_tcp_keepalive(sock, idle=60, interval=10, count=5):
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            if hasattr(socket, "SIO_KEEPALIVE_VALS"):
+                sock.ioctl(socket.SIO_KEEPALIVE_VALS, (1, int(idle * 1000), int(interval * 1000)))
+            return True
+        except (OSError, AttributeError, ValueError):
+            return False
+
 # --------------------------------------------------------------------------------------------
 # SMB1 / CIFS constants (authored from MS-CIFS + cdvdman/smb.h, all little-endian on the wire)
 # --------------------------------------------------------------------------------------------
@@ -1570,6 +1585,7 @@ def _session_record(conn, kind, count=1):
 
 
 def serve_conn(server, sock, addr):
+    enable_tcp_keepalive(sock)
     conn = Conn(server)
     conn.sock = sock
     conn.peer = f"{addr[0]}:{addr[1]}"
@@ -2067,6 +2083,7 @@ def main(argv=None):
             if csock is None:
                 continue
             csock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            enable_tcp_keepalive(csock)
             t = threading.Thread(target=serve_conn, args=(server, csock, addr), daemon=True)
             t.start()
     except KeyboardInterrupt:

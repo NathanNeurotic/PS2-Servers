@@ -109,15 +109,14 @@ type Server struct {
 	sessions *sessionstats.Stats // nil unless cfg.SessionSummary
 }
 
-// idleTimeout bounds how long a connection may sit without sending anything.
-//
-// Without it, sixteen sockets that never send a byte hold every slot forever
-// and the console cannot connect at all -- MaxConnections turned a memory
-// concern into an availability one. It is a per-read deadline rather than a
-// session limit because OPL legitimately holds one connection open across a
-// whole game load; every message it sends, including its ComEcho and NetBIOS
-// keep-alives, refreshes it.
-const idleTimeout = 5 * time.Minute
+// unauthTimeout bounds how long a socket that has not completed SESSION_SETUP
+// may sit without sending anything, preventing silent sockets from squatting on
+// every MaxConnections slot. Once a session is established, no read deadline is
+// set because OPL's in-game cdvdman sends no SMB messages while a game is
+// paused; TCP keep-alive (keepAlivePeriod) reaps consoles that switched off or
+// restarted, while a living PS2's SMSTCPIP stack answers the probes.
+const unauthTimeout = 30 * time.Second
+const keepAlivePeriod = 20 * time.Second
 
 // New validates a configuration and returns a server.
 func New(cfg Config) (*Server, error) {
@@ -289,6 +288,8 @@ func (s *Server) Serve() error {
 		// default would show up as unexplained latency on a game load.
 		if tcp, ok := conn.(*net.TCPConn); ok {
 			_ = tcp.SetNoDelay(true)
+			_ = tcp.SetKeepAlive(true)
+			_ = tcp.SetKeepAlivePeriod(keepAlivePeriod)
 		}
 
 		s.mu.Lock()
@@ -564,9 +565,14 @@ func (s *Server) serveConn(nc net.Conn) {
 	}()
 
 	for {
-		// Refreshed per message, so an active console is never cut off while a
-		// silent socket cannot squat on a slot.
-		_ = nc.SetReadDeadline(time.Now().Add(idleTimeout))
+		// Unauthenticated sockets carry a short read deadline so silent peers
+		// cannot squat on connection slots. Established PS2 sessions stay open
+		// across arbitrary pauses and rely on TCP keep-alive to drop dead peers.
+		if c.uid == 0 {
+			_ = nc.SetReadDeadline(time.Now().Add(unauthTimeout))
+		} else {
+			_ = nc.SetReadDeadline(time.Time{})
+		}
 		msg, err := ReadMessage(nc)
 		if errors.Is(err, ErrKeepAlive) {
 			continue

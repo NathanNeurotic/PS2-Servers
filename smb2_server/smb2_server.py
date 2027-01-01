@@ -54,6 +54,11 @@ import sys
 import threading
 import time
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if os.path.isdir(os.path.join(_REPO_ROOT, "launcher")) and _REPO_ROOT not in sys.path:
+    sys.path.append(_REPO_ROOT)
+from launcher.tcp_keepalive import disable_tcp_keepalive, enable_tcp_keepalive  # noqa: E402
+
 from smb2_auth import AuthError, Authenticator, server_challenge
 from smb2_paths import PathError, Share
 import smb2_crypto
@@ -392,6 +397,7 @@ class Smb2Server:
             self._session_record(conn, "connections")
         try:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            enable_tcp_keepalive(sock)
             if first is not None:
                 self._dispatch_all(conn, first)
             while not self._stop.is_set() and not conn.terminate:
@@ -747,6 +753,21 @@ def _status_for_oserror(e):
 # handlers
 # --------------------------------------------------------------------------- #
 
+_USMB2_CLIENT_GUID = b"\xaa" + (b"\x00" * 14) + b"\xbb"
+
+
+def _is_neutrino_usmb2(offered, client_guid, caps, mode):
+    """True for Neutrino's usmb2 client (tiny polling TCP stack).
+
+    Neutrino's ps2smap.c has no background TCP thread: while a game is paused it
+    queues at most two incoming segments and drops the rest without ACKing. TCP
+    keep-alive probes would disconnect a paused game, and Neutrino cannot
+    reconnect.
+    """
+    return (tuple(offered) == (wire.DIALECT_300,)
+            and (client_guid == _USMB2_CLIENT_GUID or (caps == 0 and mode == 0)))
+
+
 def h_negotiate(srv, conn, hdr, body):
     if len(body) < 36:
         raise Smb2Error(wire.STATUS_INVALID_PARAMETER, "short NEGOTIATE")
@@ -757,7 +778,11 @@ def h_negotiate(srv, conn, hdr, body):
         if at + 2 > len(body):
             break
         offered.append(struct.unpack_from("<H", body, at)[0])
-    conn.negotiate_claims = (caps, bytes(body[12:28]), mode, tuple(offered))
+    client_guid = bytes(body[12:28])
+    conn.negotiate_claims = (caps, client_guid, mode, tuple(offered))
+    if _is_neutrino_usmb2(offered, client_guid, caps, mode):
+        disable_tcp_keepalive(conn.sock)
+        log("disabled TCP keep-alive for Neutrino usmb2 client", conn.peer)
 
     dialect = wire.pick_dialect(offered, srv.ceiling)
     if dialect is None:
