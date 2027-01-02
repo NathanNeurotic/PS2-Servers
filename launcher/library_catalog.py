@@ -124,7 +124,10 @@ def _artwork_palette_image(Image, img):
     from the tRNS chunk (src/gfx/textures.cpp), so a logo or disc with a
     transparent background keeps it. Opaque art takes the same path as before.
     """
-    if img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info:
+    if (img.mode in ("RGBA", "LA", "PA")
+            or "transparency" in img.info
+            or getattr(img, "has_transparency_data", False)
+            or getattr(img.palette, "mode", None) == "RGBA"):
         rgba = img.convert("RGBA")
         if rgba.getchannel("A").getextrema()[0] < 255:
             # Median cut cannot quantize RGBA; fast octree keeps the alpha

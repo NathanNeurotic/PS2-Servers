@@ -981,6 +981,7 @@ class LauncherApp:
         # interpreter and Tcl complains about it on the way out.
         self._flash_jobs = {}
         self._firewall_ok = set()   # _restore fills it; never read before it exists
+        self._firewall_cache_gen = 0
         self._direct_proc = None            # the DHCP helper child, when running
         self._direct_expected = False       # we started it and expect it alive
         self._direct_busy = False           # an enable/disable flow is mid-flight
@@ -2818,12 +2819,12 @@ class LauncherApp:
     def _begin_windows_setup_check(self, key, values):
         # Windows charges for this by the machine's total rule count, not by how
         # many rules we ask about: tens of seconds on a box with a thousand of
-        # them, every single start. Once an exe+ports combination has come back
-        # clean there is nothing to re-learn, so skip it until that changes.
+        # them, every single start. Once a server's port rules have come back
+        # clean there is nothing to re-learn, so skip it until the ports change.
         fingerprint = windows_setup.setup_fingerprint(key, values)
         if fingerprint and fingerprint in self._firewall_ok:
             self._append_log(
-                key, "[setup] firewall already allowed for this app and ports\n")
+                key, "[setup] firewall already allowed for these ports\n")
             # The cache only speaks for the firewall rules: take-445 / a low
             # port still needs this launcher elevated on every start.
             if _needs_admin(key, values, setup_needed=False):
@@ -2835,6 +2836,7 @@ class LauncherApp:
 
         self._set_card_busy(key, True, "Checking")
         self._append_log(key, "[setup] checking Windows Firewall setup\n")
+        cache_gen = getattr(self, "_firewall_cache_gen", 0)
 
         def worker():
             setup_needed = True
@@ -2845,12 +2847,13 @@ class LauncherApp:
             except Exception as e:
                 error = str(e)
             self.root.after(0, lambda: self._handle_windows_setup_check(
-                key, values, setup_needed, error, notes, fingerprint))
+                key, values, setup_needed, error, notes, fingerprint,
+                cache_gen=cache_gen))
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _handle_windows_setup_check(self, key, values, setup_needed, error=None,
-                                    notes=None, fingerprint=None):
+                                    notes=None, fingerprint=None, cache_gen=None):
         for note in (notes or []):
             self._append_log(key, "[setup] {}\n".format(note))
         if error:
@@ -2858,9 +2861,11 @@ class LauncherApp:
 
         # Remember a clean answer so the next start skips the scan. Only a real
         # clean one: an error means we never learned anything, a timeout means
-        # we gave up rather than confirmed, and skipping because Windows
-        # Firewall is off must re-check on later starts if it is re-enabled.
+        # we gave up rather than confirmed, skipping because Windows Firewall is
+        # off must re-check on later starts if it is re-enabled, and a cleanup
+        # that started while this check was in flight invalidates the result.
         if fingerprint and not setup_needed and not error \
+                and (cache_gen is None or cache_gen == getattr(self, "_firewall_cache_gen", 0)) \
                 and not any("timed out" in n or "skipping firewall setup" in n
                             for n in (notes or [])):
             self._remember_firewall_ok(fingerprint)
@@ -2947,6 +2952,7 @@ class LauncherApp:
 
     def _apply_windows_setup_then_start(self, key, values):
         self._set_card_busy(key, True, "Setting up")
+        cache_gen = getattr(self, "_firewall_cache_gen", 0)
 
         def worker():
             try:
@@ -2954,14 +2960,19 @@ class LauncherApp:
             except Exception as e:
                 self.root.after(0, lambda error=e: self._finish_windows_setup_failure(key, error))
                 return
-            self.root.after(0, lambda: self._finish_windows_setup_success(key, values, result))
+            self.root.after(
+                0, lambda: self._finish_windows_setup_success(
+                    key, values, result, cache_gen=cache_gen))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _finish_windows_setup_success(self, key, values, result):
+    def _finish_windows_setup_success(self, key, values, result, cache_gen=None):
         output = result.get("output") or ""
         if output:
             self._append_log(key, "[setup] {}\n".format(output.replace("\n", "\n[setup] ")))
+        fingerprint = windows_setup.setup_fingerprint(key, values)
+        if fingerprint and (cache_gen is None or cache_gen == getattr(self, "_firewall_cache_gen", 0)):
+            self._remember_firewall_ok(fingerprint)
         if result.get("restart_needed"):
             messagebox.showwarning(
                 "Windows restart may be needed",
@@ -3128,6 +3139,12 @@ class LauncherApp:
         direct_cfg = self.saved.get("direct_link") or {}
         if direct_cfg.get("enabled"):
             values["directlink"] = {"server_ip": direct_cfg.get("server_ip")}
+        fingerprints = [
+            fp for fp in (windows_setup.setup_fingerprint(key, server_values)
+                          for key, server_values in values.items())
+            if fp
+        ]
+        cache_gen = getattr(self, "_firewall_cache_gen", 0)
 
         def worker():
             try:
@@ -3138,15 +3155,25 @@ class LauncherApp:
                     if output:
                         outputs.append(output)
                 output = "\n".join(outputs) or "PS2 Servers firewall allow rules are present."
-                self.root.after(0, lambda: self._finish_allow_success({"output": output}))
+                self.root.after(
+                    0, lambda: self._finish_allow_success(
+                        {"output": output}, fingerprints, cache_gen=cache_gen))
             except Exception as e:
                 self.root.after(0, lambda error=e: self._finish_allow_failure(error))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _finish_allow_success(self, result):
+    def _finish_allow_success(self, result, fingerprints=None, cache_gen=None):
         output = result.get("output") or "PS2 Servers firewall allow rules are present."
         self._append_log("setup", "[setup] {}\n".format(output.replace("\n", "\n[setup] ")))
+        if cache_gen is None or cache_gen == getattr(self, "_firewall_cache_gen", 0):
+            added = False
+            for fp in (fingerprints or ()):
+                if fp and fp not in self._firewall_ok:
+                    self._firewall_ok.add(fp)
+                    added = True
+            if added:
+                self._save()
         messagebox.showinfo("Allowed through firewall", output)
 
     def _finish_allow_failure(self, error):
@@ -3246,6 +3273,7 @@ class LauncherApp:
 
     def _forget_firewall_ok(self):
         """Drop every cached clean answer: the rules behind them are gone."""
+        self._firewall_cache_gen = getattr(self, "_firewall_cache_gen", 0) + 1
         if not self._firewall_ok:
             return
         self._firewall_ok.clear()
@@ -3860,8 +3888,9 @@ class LauncherApp:
         # all_ipv4() here would block the startup path on getaddrinfo for nothing.
         # Fingerprints whose firewall state we have already confirmed clean. A
         # stale one only costs a rescan, never a wrong answer: the fingerprint
-        # changes whenever the exe or ports do. Key bumped to firewall_ok_v2 so
-        # pre-upgrade entries saved while Windows Firewall was off are dropped.
+        # changes whenever the required port rules do. Key bumped to
+        # firewall_ok_v2 so pre-upgrade entries saved while Windows Firewall was
+        # off are dropped.
         self._firewall_ok = set(self.saved.get("firewall_ok_v2") or [])
         ip = self.saved.get("ip")
         if ip and (ip in self._detected_ips() or self.saved.get("ip_custom")):
