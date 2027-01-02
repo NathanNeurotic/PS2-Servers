@@ -2,15 +2,17 @@
 
 Base keys match RiptOPL ``rebuild/main`` at ``RIPTOPL_REF`` (``include/config.h``,
 ``include/opl.h`` and ``src/app/settingsio.cpp``). Optional USB Tethering mode
-(``usb_tethering=True``) additionally exports ``net_adapter=1`` and
-``ps2_ip_use_dhcp=1`` for RiptOPL builds with USB Tethering support
-(``NathanNeurotic/RiptOPL#1032+``). Nothing here touches the console, a memory
-card, the network or a saved setting: the result is text the user copies across.
+(``usb_tethering=True`` or ``ncm_tethering=True``) additionally exports
+``net_adapter=1`` and ``ps2_ip_use_dhcp=1`` for RiptOPL builds with RNDIS /
+CDC-NCM USB Tethering support (``NathanNeurotic/RiptOPL#1040``, ``#1042``).
+Nothing here touches the console, a memory card, the network or a saved
+setting: the result is text the user copies across.
 
 Never exported:
 
 * the PS2's own address, netmask, gateway, DNS or DHCP choice (except
-  ``ps2_ip_use_dhcp=1`` when ``usb_tethering=True`` for direct USB RNDIS). The
+  ``ps2_ip_use_dhcp=1`` when ``usb_tethering=True`` or ``ncm_tethering=True``
+  for direct USB RNDIS / CDC-NCM). The
   server does not know them, and guessing one breaks a working console;
 * a password. A card with a password gets a note to type it on the console;
 * SMB2/SMB3 cards. The RiptOPL rebuild speaks SMBv1 only for now.
@@ -114,16 +116,10 @@ def _protocol_keys(profile, protocol):
 def _usb_tethering_config(profile):
     profile.network += [("net_adapter", NET_ADAPTER_USB_RNDIS), ("ps2_ip_use_dhcp", 1)]
     profile.menu += [("Network Adapter", "USB Tethering"), ("IP Address Type", "DHCP")]
-    profile.notes.append("Direct USB Tethering mode (requires RiptOPL with USB Tethering support, "
-                         "NathanNeurotic/RiptOPL#1032+): connect USB directly to a PS2 USB port and "
-                         "enable USB Tethering. Enable Online Play in RiptOPL Network settings "
-                         "for retail PS2 online games.")
-
-
-def _ncm_warning(profile):
-    profile.warnings.append("CDC-NCM USB tethering (ncm*) is not supported by RiptOPL's RNDIS USB "
-                            "driver. Switch phone USB tethering to RNDIS or use a USB-C Ethernet "
-                            "adapter.")
+    profile.notes.append("Direct USB Tethering mode (RNDIS and Android 14-17 CDC-NCM; requires "
+                         "RiptOPL with USB Tethering support, NathanNeurotic/RiptOPL#1040 / #1042): "
+                         "connect USB directly to a PS2 USB port and enable USB Tethering. Enable "
+                         "Online Play in RiptOPL Network settings for retail PS2 online games.")
 
 
 def build(server_key, values, pc_ip, usb_tethering=False, ncm_tethering=False):
@@ -150,9 +146,7 @@ def _smbv1(values, pc_ip, usb_tethering=False, ncm_tethering=False):
     share = _check_value("Share", (values.get("share_name") or "games").strip() or "games",
                          SMB_FIELD_MAX)
     user = _check_value("User", (values.get("username") or "").strip() or "guest", SMB_FIELD_MAX)
-    if ncm_tethering:
-        _ncm_warning(profile)
-    elif usb_tethering:
+    if usb_tethering or ncm_tethering:
         _usb_tethering_config(profile)
     profile.network += [("smb_share_use_nbns", 0), ("smb_ip", address), ("smb_port", port),
                         ("smb_share", share), ("smb_user", user)]
@@ -219,9 +213,7 @@ def _http(values, pc_ip, usb_tethering=False, ncm_tethering=False):
     profile = Profile("http", "HTTP")
     address = _address(values, pc_ip, profile)
     port = _port(values, 1100)
-    if ncm_tethering:
-        _ncm_warning(profile)
-    elif usb_tethering:
+    if usb_tethering or ncm_tethering:
         _usb_tethering_config(profile)
     profile.network += [("http_ip", address), ("http_port", port), ("http_base_path", "/")]
     _protocol_keys(profile, NET_PROTO_HTTP)

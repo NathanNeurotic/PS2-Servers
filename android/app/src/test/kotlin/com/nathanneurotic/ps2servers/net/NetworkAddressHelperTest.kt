@@ -42,7 +42,8 @@ class NetworkAddressHelperTest {
         assertTrue(NetworkAddressHelper.isUsbTetheringInterface("rndis0"))
         assertTrue(NetworkAddressHelper.isUsbTetheringInterface("RNDIS0"))
         assertTrue(NetworkAddressHelper.isUsbTetheringInterface("usb0"))
-        assertFalse(NetworkAddressHelper.isUsbTetheringInterface("ncm0"))
+        assertTrue(NetworkAddressHelper.isUsbTetheringInterface("ncm0"))
+        assertTrue(NetworkAddressHelper.isUsbTetheringInterface("NCM0"))
         assertTrue(NetworkAddressHelper.isNcmTetheringInterface("ncm0"))
         assertTrue(NetworkAddressHelper.isNcmTetheringInterface("NCM0"))
 

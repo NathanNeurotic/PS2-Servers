@@ -7,8 +7,8 @@ import com.nathanneurotic.ps2servers.config.LauncherConfig
  * Read-only formatter: produces settings text the user can inspect or copy to console files.
  *
  * Base keys match RiptOPL rebuild/main at RIPTOPL_REF (4ec6c68). Optional usbTethering=true
- * additionally writes net_adapter=1 and ps2_ip_use_dhcp=1 for RiptOPL builds with USB Tethering
- * support (NathanNeurotic/RiptOPL#1032+).
+ * (or ncmTethering=true) additionally writes net_adapter=1 and ps2_ip_use_dhcp=1 for RiptOPL
+ * builds with RNDIS / CDC-NCM USB Tethering support (NathanNeurotic/RiptOPL#1040, #1042).
  */
 object RiptOplProfileFormatter {
     const val PROFILE_VERSION = 1
@@ -183,13 +183,7 @@ object RiptOplProfileFormatter {
         profile.menu.add("Network Adapter" to "USB Tethering")
         profile.menu.add("IP Address Type" to "DHCP")
         profile.notes.add(
-            "Direct USB Tethering mode (requires RiptOPL with USB Tethering support, NathanNeurotic/RiptOPL#1032+): plug the phone USB cable directly into a PS2 USB port and enable Android USB Tethering. Enable Online Play in RiptOPL Network settings for retail PS2 online games."
-        )
-    }
-
-    private fun addNcmWarning(profile: Profile) {
-        profile.warnings.add(
-            "CDC-NCM USB tethering (ncm*) is not supported by RiptOPL's RNDIS USB driver. Switch phone USB tethering to RNDIS or use a USB-C Ethernet adapter with Ethernet Tethering."
+            "Direct USB Tethering mode (RNDIS and Android 14-17 CDC-NCM; requires RiptOPL with USB Tethering support, NathanNeurotic/RiptOPL#1040 / #1042): plug the phone USB cable directly into a PS2 USB port and enable Android USB Tethering. Enable Online Play in RiptOPL Network settings for retail PS2 online games."
         )
     }
 
@@ -218,9 +212,7 @@ object RiptOplProfileFormatter {
         )
         val rawPass = LauncherConfig.asString(settings["password"])
 
-        if (ncmTethering) {
-            addNcmWarning(profile)
-        } else if (usbTethering) {
+        if (usbTethering || ncmTethering) {
             addUsbTetheringConfig(profile)
         }
         profile.network.add("smb_share_use_nbns" to "0")
@@ -315,9 +307,7 @@ object RiptOplProfileFormatter {
         val profile = Profile("http", "HTTP")
         val address = resolveAddress(settings, deviceIp, profile)
         val port = portValue(settings, 1100)
-        if (ncmTethering) {
-            addNcmWarning(profile)
-        } else if (usbTethering) {
+        if (usbTethering || ncmTethering) {
             addUsbTetheringConfig(profile)
         }
         profile.network.add("http_ip" to address)
