@@ -2818,12 +2818,12 @@ class LauncherApp:
     def _begin_windows_setup_check(self, key, values):
         # Windows charges for this by the machine's total rule count, not by how
         # many rules we ask about: tens of seconds on a box with a thousand of
-        # them, every single start. Once an exe+ports combination has come back
-        # clean there is nothing to re-learn, so skip it until that changes.
+        # them, every single start. Once a server's port rules have come back
+        # clean there is nothing to re-learn, so skip it until the ports change.
         fingerprint = windows_setup.setup_fingerprint(key, values)
         if fingerprint and fingerprint in self._firewall_ok:
             self._append_log(
-                key, "[setup] firewall already allowed for this app and ports\n")
+                key, "[setup] firewall already allowed for these ports\n")
             # The cache only speaks for the firewall rules: take-445 / a low
             # port still needs this launcher elevated on every start.
             if _needs_admin(key, values, setup_needed=False):
@@ -2962,6 +2962,9 @@ class LauncherApp:
         output = result.get("output") or ""
         if output:
             self._append_log(key, "[setup] {}\n".format(output.replace("\n", "\n[setup] ")))
+        fingerprint = windows_setup.setup_fingerprint(key, values)
+        if fingerprint:
+            self._remember_firewall_ok(fingerprint)
         if result.get("restart_needed"):
             messagebox.showwarning(
                 "Windows restart may be needed",
@@ -3128,6 +3131,11 @@ class LauncherApp:
         direct_cfg = self.saved.get("direct_link") or {}
         if direct_cfg.get("enabled"):
             values["directlink"] = {"server_ip": direct_cfg.get("server_ip")}
+        fingerprints = [
+            fp for fp in (windows_setup.setup_fingerprint(key, server_values)
+                          for key, server_values in values.items())
+            if fp
+        ]
 
         def worker():
             try:
@@ -3138,15 +3146,23 @@ class LauncherApp:
                     if output:
                         outputs.append(output)
                 output = "\n".join(outputs) or "PS2 Servers firewall allow rules are present."
-                self.root.after(0, lambda: self._finish_allow_success({"output": output}))
+                self.root.after(
+                    0, lambda: self._finish_allow_success({"output": output}, fingerprints))
             except Exception as e:
                 self.root.after(0, lambda error=e: self._finish_allow_failure(error))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _finish_allow_success(self, result):
+    def _finish_allow_success(self, result, fingerprints=None):
         output = result.get("output") or "PS2 Servers firewall allow rules are present."
         self._append_log("setup", "[setup] {}\n".format(output.replace("\n", "\n[setup] ")))
+        added = False
+        for fp in (fingerprints or ()):
+            if fp and fp not in self._firewall_ok:
+                self._firewall_ok.add(fp)
+                added = True
+        if added:
+            self._save()
         messagebox.showinfo("Allowed through firewall", output)
 
     def _finish_allow_failure(self, error):
@@ -3860,8 +3876,9 @@ class LauncherApp:
         # all_ipv4() here would block the startup path on getaddrinfo for nothing.
         # Fingerprints whose firewall state we have already confirmed clean. A
         # stale one only costs a rescan, never a wrong answer: the fingerprint
-        # changes whenever the exe or ports do. Key bumped to firewall_ok_v2 so
-        # pre-upgrade entries saved while Windows Firewall was off are dropped.
+        # changes whenever the required port rules do. Key bumped to
+        # firewall_ok_v2 so pre-upgrade entries saved while Windows Firewall was
+        # off are dropped.
         self._firewall_ok = set(self.saved.get("firewall_ok_v2") or [])
         ip = self.saved.get("ip")
         if ip and (ip in self._detected_ips() or self.saved.get("ip_custom")):

@@ -174,6 +174,122 @@ class WindowsFirewallComTests(unittest.TestCase):
         self.assertFalse(needed_clean)
         self.assertEqual(notes_clean, [])
 
+    def test_needs_setup_only_checks_port_rules_not_app_exe_path(self):
+        udpfs_script, _, _ = self._capture_needs("udpfs", {})
+        self.assertIn("'PS2 Servers - UDPFS discovery UDP 62966'", udpfs_script)
+        self.assertNotIn("PS2 Servers - App", udpfs_script)
+        self.assertNotIn("ApplicationName", udpfs_script)
+
+        smb_script, _, _ = self._capture_needs("smbv1", {"port": "1025"})
+        self.assertIn("'PS2 Servers - SMBv1 TCP 1025'", smb_script)
+        self.assertNotIn("PS2 Servers - App", smb_script)
+        self.assertNotIn("ApplicationName", smb_script)
+
+        with mock.patch.object(windows_setup, "is_windows", return_value=True), \
+             mock.patch.object(windows_setup, "_powershell") as ps:
+            self.assertFalse(windows_setup.needs_setup("unknown", {}))
+        ps.assert_not_called()
+
+    def test_setup_fingerprint_is_independent_of_exe_path_and_tracks_ports(self):
+        with mock.patch.object(windows_setup, "is_windows", return_value=True):
+            with mock.patch.object(windows_setup, "_server_program_path",
+                                   return_value=r"C:\PS2Servers-1.0.8\PS2Servers.exe"):
+                fp_old = windows_setup.setup_fingerprint("udpfs", {})
+            with mock.patch.object(windows_setup, "_server_program_path",
+                                   return_value=r"C:\PS2Servers-1.0.9\PS2Servers.exe"):
+                fp_new = windows_setup.setup_fingerprint("udpfs", {})
+            self.assertTrue(fp_old)
+            self.assertEqual(fp_old, fp_new)
+
+            fp_pinned = windows_setup.setup_fingerprint("udpfs", {"data_port": "62967"})
+            self.assertNotEqual(fp_old, fp_pinned)
+
+            fp_alt_port = windows_setup.setup_fingerprint("udpfs", {"port": "62970"})
+            self.assertNotEqual(fp_old, fp_alt_port)
+
+            fp_dl_a = windows_setup.setup_fingerprint("directlink", {"server_ip": "192.168.137.1"})
+            fp_dl_b = windows_setup.setup_fingerprint("directlink", {"server_ip": "192.168.138.1"})
+            self.assertNotEqual(fp_dl_a, fp_dl_b)
+
+            self.assertEqual(windows_setup.setup_fingerprint("unknown", {}), "")
+
+    def test_gui_remembers_firewall_ok_after_apply_setup_success(self):
+        app = object.__new__(gui.LauncherApp)
+        app._append_log = mock.Mock()
+        app._remember_firewall_ok = mock.Mock()
+        app._launch_server = mock.Mock()
+
+        with mock.patch.object(gui.windows_setup, "is_windows", return_value=True):
+            expected_fp = windows_setup.setup_fingerprint("udpfs", {})
+            app._finish_windows_setup_success(
+                "udpfs", {}, {"output": "Creating firewall rule: PS2 Servers - UDPFS discovery UDP 62966",
+                              "restart_needed": False},
+            )
+        app._remember_firewall_ok.assert_called_once_with(expected_fp)
+        app._launch_server.assert_called_once_with("udpfs", {})
+
+        allow_app = object.__new__(gui.LauncherApp)
+        allow_app._append_log = mock.Mock()
+        allow_app._firewall_ok = set()
+        allow_app._save = mock.Mock()
+        with mock.patch.object(gui.messagebox, "showinfo"):
+            allow_app._finish_allow_success({"output": "ok"}, fingerprints=["fp-a", "fp-b"])
+        self.assertEqual(allow_app._firewall_ok, {"fp-a", "fp-b"})
+        allow_app._save.assert_called_once()
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows PowerShell runtime check")
+    def test_needs_setup_runtime_accepts_existing_port_rule_with_stale_app_path(self):
+        base_script, _, _ = self._capture_needs("udpfs", {})
+
+        def run_with_rules(has_port_rule):
+            has_port_literal = "$true" if has_port_rule else "$false"
+            fake_fw = "\n".join([
+                "  Add-Type -TypeDefinition @'",
+                "using System.IO;",
+                "public class FakeFwRule {",
+                "  public string ApplicationName { get; private set; }",
+                "  public FakeFwRule(string app) { ApplicationName = app; }",
+                "}",
+                "public class FakeFwRules {",
+                "  private readonly bool _hasPort;",
+                "  public FakeFwRules(bool hasPort) { _hasPort = hasPort; }",
+                "  public object Item(string name) {",
+                "    if (name == \"PS2 Servers - App\") return new FakeFwRule(@\"C:\\OldVersion\\PS2Servers.exe\");",
+                "    if (_hasPort && name == \"PS2 Servers - UDPFS discovery UDP 62966\") return new FakeFwRule(null);",
+                "    throw new FileNotFoundException(\"not found\");",
+                "  }",
+                "}",
+                "'@",
+                "  $fakeRules = New-Object FakeFwRules(" + has_port_literal + ")",
+                "  $fw = New-Object PSObject -Property @{ CurrentProfileTypes = 2; LocalPolicyModifyState = 0; Rules = $fakeRules }",
+                "  $fw | Add-Member -MemberType ScriptMethod -Name FirewallEnabled -Value { param($p) return $true }",
+            ])
+            script = base_script.replace(
+                "$svc = Get-Service -Name mpssvc -ErrorAction SilentlyContinue",
+                "$svc = New-Object PSObject -Property @{ Status = 'Running' }",
+                1,
+            ).replace(
+                "  $fw = New-Object -ComObject HNetCfg.FwPolicy2",
+                fake_fw,
+                1,
+            )
+            return subprocess.run(
+                [windows_setup._powershell_executable(), "-NoProfile", "-NonInteractive",
+                 "-Command", script],
+                capture_output=True, text=True, timeout=30,
+            )
+
+        res_present = run_with_rules(has_port_rule=True)
+        self.assertEqual(res_present.returncode, 0, msg=res_present.stderr or res_present.stdout)
+        self.assertEqual(res_present.stdout.strip(), "")
+
+        res_missing = run_with_rules(has_port_rule=False)
+        self.assertEqual(res_missing.returncode, 0, msg=res_missing.stderr or res_missing.stdout)
+        self.assertEqual(
+            res_missing.stdout.strip(),
+            "NEED_RULE=PS2 Servers - UDPFS discovery UDP 62966",
+        )
+
     def test_lookup_errors_are_not_blindly_swallowed_and_removal_verifies_result(self):
         apply_script, _ = self._capture_apply("udpfs", {"port": "62966"})
         remove_script, _ = self._capture_remove()

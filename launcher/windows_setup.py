@@ -207,10 +207,16 @@ def _server_ports(key, values):
     return []
 
 
+def _port_rule_names(key, values):
+    return [
+        "PS2 Servers - {} {} {}".format(purpose, proto, port)
+        for proto, port, purpose in _server_ports(key, values)
+    ]
+
+
 def _rule_names(key, values):
     rules = [] if key == "directlink" else ["PS2 Servers - App"]
-    for proto, port, purpose in _server_ports(key, values):
-        rules.append("PS2 Servers - {} {} {}".format(purpose, proto, port))
+    rules.extend(_port_rule_names(key, values))
     return rules
 
 
@@ -219,15 +225,18 @@ def setup_fingerprint(key, values):
 
     The check costs tens of seconds because Windows charges by how many rules the
     machine has, not by how many we ask about -- so a caller that has already seen
-    a clean answer can skip it while this string is unchanged. It covers the two
-    things that can turn a clean answer dirty: the program in the App rule, and the
-    per-port rule names (which embed the ports). Anything else that could invalidate
-    it -- someone deleting the rules behind our back -- is what 'Allow through
-    firewall' is for.
+    a clean answer can skip it while this string is unchanged. It covers only the
+    per-port rule names that needs_setup checks (not the executable path), so
+    unpacking a new version into a different folder keeps matching when the same
+    ports are already allowed. Anything else that could invalidate it -- someone
+    deleting the rules behind our back, or wanting to refresh 'PS2 Servers - App'
+    for a moved executable -- is what 'Allow through firewall' is for.
     """
     if not is_windows():
         return ""
-    parts = [os.path.abspath(_server_program_path())] + _rule_names(key, values)
+    parts = _port_rule_names(key, values)
+    if not parts:
+        return ""
     if key == "directlink":
         parts.append(str(values.get("server_ip") or ""))
     return "|".join(parts)
@@ -279,15 +288,15 @@ def needs_setup(key, values, log=None):
     if log is None:
         log = lambda msg: None
 
-    all_rule_names = _rule_names(key, values)
-    check_app_rule = key != "directlink"
-    port_rule_names = all_rule_names[1:] if check_app_rule else all_rule_names
+    port_rule_names = _port_rule_names(key, values)
+    if not port_rule_names:
+        return False
     rule_array = "@({})".format(",".join(_ps_quote(n) for n in port_rule_names))
-    program = _ps_quote(os.path.abspath(_server_program_path()))
-    app_rule = _ps_quote("PS2 Servers - App")
-    # COM, looking each rule up by name, rather than Get-NetFirewallRule per name.
-    # Same answers -- verified against a missing app rule, a missing port rule, a
-    # stale program path, and both missing.
+    # COM, looking each port rule up by name, rather than Get-NetFirewallRule per
+    # name. Port rules have no executable path filter, so once they exist a new
+    # version unpacked into a different folder does not re-prompt for setup.
+    # apply_setup still creates or refreshes "PS2 Servers - App" alongside the
+    # port rules when setup runs or when the user clicks "Allow through firewall".
     #
     # Rules.Item() raises when a name is absent, so absence is the catch, not a
     # return value. It also returns only one rule per name where iterating saw
@@ -312,16 +321,7 @@ def needs_setup(key, values, log=None):
         "  if (-not $fwEnabled) {",
         "    Write-Output 'FIREWALL_OFF'",
         "  } else {",
-        "    $appRuleName = {}".format(app_rule),
-        "    $appProgram = {}".format(program),
-        "    $checkAppRule = {}".format("$true" if check_app_rule else "$false"),
         "    $wanted = {}".format(rule_array),
-        "    $appFound = Get-FwRuleOrNull $fw $appRuleName",
-        "    if ($checkAppRule -and -not $appFound) {",
-        "      Write-Output ('NEED_RULE=' + $appRuleName)",
-        "    } elseif ($checkAppRule -and $appFound.ApplicationName -ne $appProgram) {",
-        "      Write-Output ('NEED_RULE=' + $appRuleName)",
-        "    }",
         "    foreach ($name in $wanted) {",
         "      $found = Get-FwRuleOrNull $fw $name",
         "      if (-not $found) { Write-Output ('NEED_RULE=' + $name) }",
