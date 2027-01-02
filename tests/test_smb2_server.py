@@ -45,8 +45,8 @@ READ_WRITE = 0x0012019F
 class Client:
     """The smallest SMB2 client that can exercise the server."""
 
-    def __init__(self, port):
-        self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
+    def __init__(self, port=None, sock=None):
+        self.sock = sock or socket.create_connection(("127.0.0.1", port), timeout=5)
         self.message_id = 0
         self.session_id = 0
         self.tree_id = 0
@@ -73,13 +73,13 @@ class Client:
 
     # -- the exchange ------------------------------------------------------ #
     def negotiate(self, dialects=(wire.DIALECT_202, wire.DIALECT_210,
-                                  wire.DIALECT_300, wire.DIALECT_302)):
+                                  wire.DIALECT_300, wire.DIALECT_302),
+                  guid=b"\x00" * 16):
         # 36 bytes of fixed part before the dialect array: StructureSize,
         # DialectCount, SecurityMode, Reserved, Capabilities, ClientGuid,
         # ClientStartTime. Short by those last 8 and the server reads the
         # dialects out of nothing.
-        body = struct.pack("<HHHHI16sQ", 36, len(dialects), 0, 0, 0,
-                           b"\x00" * 16, 0)
+        body = struct.pack("<HHHHI16sQ", 36, len(dialects), 0, 0, 0, guid, 0)
         body += b"".join(struct.pack("<H", d) for d in dialects)
         head, reply = self.call(wire.CMD_NEGOTIATE, body)
         assert head.status == 0, "NEGOTIATE failed 0x%08X" % head.status

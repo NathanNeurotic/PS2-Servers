@@ -115,9 +115,10 @@ INCLUDE_MODULES = [
     "launcher.riptopl_export",
     "launcher.achievement_loader",
     "launcher.discord_presence",
-    # Server sources ship as data and import this at load (HTTP always, the
-    # others with --session-summary); Nuitka cannot see that import.
+    # Server sources ship as data and import these themselves; Nuitka cannot
+    # see those imports.
     "launcher.session_stats",
+    "launcher.tcp_keepalive",
     "sqlite3",
     "launcher.raw_storage",
     "launcher.virtual_exfat",

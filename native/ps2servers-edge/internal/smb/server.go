@@ -8,7 +8,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/NathanNeurotic/PS2-Servers/native/ps2servers-edge/internal/filesystem"
@@ -109,14 +108,15 @@ type Server struct {
 	sessions *sessionstats.Stats // nil unless cfg.SessionSummary
 }
 
-// idleTimeout bounds how long a connection may sit without sending anything.
+// idleTimeout bounds how long a connection may sit without sending anything
+// before it logs on.
 //
 // Without it, sixteen sockets that never send a byte hold every slot forever
 // and the console cannot connect at all -- MaxConnections turned a memory
-// concern into an availability one. It is a per-read deadline rather than a
-// session limit because OPL legitimately holds one connection open across a
-// whole game load; every message it sends, including its ComEcho and NetBIOS
-// keep-alives, refreshes it.
+// concern into an availability one. There is no limit after the logon: a game
+// sends nothing while it is paused, and not every OPL can connect again. A
+// console that is gone is noticed by TCP keep-alive, which Go enables on every
+// connection it accepts (first asked after 15 seconds of silence).
 const idleTimeout = 5 * time.Minute
 
 // New validates a configuration and returns a server.
@@ -564,20 +564,22 @@ func (s *Server) serveConn(nc net.Conn) {
 	}()
 
 	for {
-		// Refreshed per message, so an active console is never cut off while a
-		// silent socket cannot squat on a slot.
-		_ = nc.SetReadDeadline(time.Now().Add(idleTimeout))
+		var deadline time.Time // none: a paused game is silent
+		if c.uid == 0 {
+			deadline = time.Now().Add(idleTimeout)
+		}
+		_ = nc.SetReadDeadline(deadline)
 		msg, err := ReadMessage(nc)
 		if errors.Is(err, ErrKeepAlive) {
 			continue
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) && !isClosed(err) {
-				// A reset is a console switching off, which is normal; a
-				// read that failed any other way is counted.
-				// The idle deadline (idleTimeout) is the server giving up on a
-				// silent socket, not a failed read; it is not counted either.
-				if !errors.Is(err, syscall.ECONNRESET) && !errors.Is(err, os.ErrDeadlineExceeded) {
+				// The network losing the console is normal: it was restarted
+				// or switched off, or never logged on (idleTimeout). A message
+				// that makes no sense is counted.
+				var lost *net.OpError
+				if !errors.As(err, &lost) {
 					c.record("errors", 1)
 				}
 				s.cfg.Log.Debug("SMB read ended", map[string]any{"peer": peer, "error": err.Error()})
@@ -598,7 +600,6 @@ func (s *Server) serveConn(nc net.Conn) {
 			continue
 		}
 		if err := c.send(r, rep); err != nil {
-			c.record("errors", 1)
 			s.cfg.Log.Debug("SMB write failed", map[string]any{"peer": peer, "error": err.Error()})
 			return
 		}

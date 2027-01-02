@@ -28,6 +28,14 @@ import sys
 import threading
 import time
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if os.path.isdir(os.path.join(_REPO_ROOT, "launcher")) and _REPO_ROOT not in sys.path:
+    sys.path.append(_REPO_ROOT)  # running this file directly from a checkout
+try:
+    from launcher import tcp_keepalive
+except ImportError:  # copied out of the checkout, or a stand-alone build
+    tcp_keepalive = None
+
 # --------------------------------------------------------------------------------------------
 # SMB1 / CIFS constants (authored from MS-CIFS + cdvdman/smb.h, all little-endian on the wire)
 # --------------------------------------------------------------------------------------------
@@ -1615,6 +1623,8 @@ def serve_conn(server, sock, addr):
                 continue
             r = Req(msg)
             conn.requests += 1
+            if conn.requests == 1 and tcp_keepalive:
+                tcp_keepalive.enable(sock)  # OPL or RiptOPL: Neutrino never speaks SMB1
             if r.cmd == SMB_COM_WRITE_ANDX:
                 conn.writes += 1
             handler = HANDLERS.get(r.cmd)
@@ -1655,10 +1665,13 @@ def serve_conn(server, sock, addr):
                 _session_record(conn, "bytes", len(data))  # after the send succeeded
     except (ConnectionError, OSError, struct.error) as e:
         # struct.error: a request shorter than its command needs.
-        conn.errors += 1
-        _session_record(conn, "errors")
-        activity(conn.peer, "connection error", type(e).__name__, str(e),
-                 f"last_read={conn.last_read!r}")
+        # A console that was restarted or switched off is normal: not counted.
+        gone = isinstance(e, (ConnectionError, TimeoutError))
+        if not gone:
+            conn.errors += 1
+            _session_record(conn, "errors")
+        activity(conn.peer, "console went away" if gone else "connection error",
+                 type(e).__name__, str(e), f"last_read={conn.last_read!r}")
     finally:
         conn.summary(final=True)
         conn.cleanup()
@@ -1972,9 +1985,6 @@ def main(argv=None):
     server = SmbServer(shares, read_only=args.read_only,
                        smb_version=args.smb_version, users=users, compression=compression)
     if args.session_summary:
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        if os.path.isdir(os.path.join(root, "launcher")) and root not in sys.path:
-            sys.path.append(root)
         from launcher.session_stats import SessionStats
         server.session_stats = SessionStats("smbv1")
     stats = getattr(server, "session_stats", None)

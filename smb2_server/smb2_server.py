@@ -54,6 +54,14 @@ import sys
 import threading
 import time
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if os.path.isdir(os.path.join(_REPO_ROOT, "launcher")) and _REPO_ROOT not in sys.path:
+    sys.path.append(_REPO_ROOT)  # running this file directly from a checkout
+try:
+    from launcher import tcp_keepalive
+except ImportError:  # copied out of the checkout, or a stand-alone build
+    tcp_keepalive = None
+
 from smb2_auth import AuthError, Authenticator, server_challenge
 from smb2_paths import PathError, Share
 import smb2_crypto
@@ -403,7 +411,7 @@ class Smb2Server:
                 self._dispatch_all(conn, msg)
             if conn.terminate:
                 log("terminating connection from", peer, "as the protocol requires")
-        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+        except (ConnectionError, TimeoutError):
             log("client", peer, "went away")
         except OSError as e:
             # A reset or a broken pipe is a console switching off, which is
@@ -747,6 +755,11 @@ def _status_for_oserror(e):
 # handlers
 # --------------------------------------------------------------------------- #
 
+# The ClientGuid of RiptOPL's game reader, the only client here that keeps a game
+# open and is known to answer keep-alive. Neutrino is not, and must never get it.
+RIPTOPL_GAME_GUID = b"OPL-SMB2PS2IOPv1"
+
+
 def h_negotiate(srv, conn, hdr, body):
     if len(body) < 36:
         raise Smb2Error(wire.STATUS_INVALID_PARAMETER, "short NEGOTIATE")
@@ -758,6 +771,8 @@ def h_negotiate(srv, conn, hdr, body):
             break
         offered.append(struct.unpack_from("<H", body, at)[0])
     conn.negotiate_claims = (caps, bytes(body[12:28]), mode, tuple(offered))
+    if body[12:28] == RIPTOPL_GAME_GUID and tcp_keepalive:
+        tcp_keepalive.enable(conn.sock)
 
     dialect = wire.pick_dialect(offered, srv.ceiling)
     if dialect is None:
@@ -1791,9 +1806,6 @@ def main(argv=None):
     except ValueError as e:
         ap.error(str(e))
     if args.session_summary:
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        if os.path.isdir(os.path.join(root, "launcher")) and root not in sys.path:
-            sys.path.append(root)
         from launcher.session_stats import SessionStats
         server.session_stats = SessionStats("smbv%d" % args.smb_version)
 

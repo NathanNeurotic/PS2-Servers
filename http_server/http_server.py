@@ -44,7 +44,7 @@ from urllib.parse import unquote
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if os.path.isdir(os.path.join(_REPO_ROOT, "launcher")) and _REPO_ROOT not in sys.path:
     sys.path.append(_REPO_ROOT)  # running this file directly from a checkout
-from launcher import session_stats  # noqa: E402  shared by every server
+from launcher import session_stats, tcp_keepalive  # noqa: E402  shared by every server
 
 # Compressed-image support is shared with UDPFS rather than reimplemented. The
 # extension table there carries a standing warning against second copies: a
@@ -839,6 +839,7 @@ class Ps2HTTPRequestHandler(BaseHTTPRequestHandler):
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         except OSError:
             pass
+        tcp_keepalive.enable(self.connection)
 
     def finish(self):
         self._close_cached()
@@ -850,9 +851,11 @@ class Ps2HTTPRequestHandler(BaseHTTPRequestHandler):
             pass
 
     def _stat(self, kind, count=1):
-        stats = self.server.stats
-        if stats is not None:
-            stats.record(self.client_address[0], kind, count)
+        stats, client = self.server.stats, self.client_address[0]
+        # The close of a console that went away comes after its SESSION line was
+        # printed, and must not start another one.
+        if stats is not None and (kind != "close" or stats.touch(client)):
+            stats.record(client, kind, count)
 
     def _close_cached(self):
         if self._cached_handle is not None:
@@ -1119,7 +1122,7 @@ class Ps2HTTPServer(ThreadingHTTPServer):
         handler print a traceback per reconnect buries real errors.
         """
         exc_type = sys.exc_info()[0]
-        if exc_type in (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
+        if issubclass(exc_type, (ConnectionError, TimeoutError)):
             return
         ThreadingHTTPServer.handle_error(self, request, client_address)
 
