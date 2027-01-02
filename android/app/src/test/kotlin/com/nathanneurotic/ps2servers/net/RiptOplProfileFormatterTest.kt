@@ -1,5 +1,6 @@
 package com.nathanneurotic.ps2servers.net
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -143,5 +144,71 @@ class RiptOplProfileFormatterTest {
             assertTrue(out.contains("USB Tethering"))
             assertTrue(out.contains("net_adapter=0"))
         }
+    }
+
+    @Test
+    fun tetheringFlagsFollowEffectiveBindAddressAcrossInterfaces() {
+        val candidates = listOf(
+            NetworkAddressCandidate("wlan0", "wlan0", "192.168.1.50", InterfaceKind.WIFI),
+            NetworkAddressCandidate("rndis0", "rndis0", "192.168.42.129", InterfaceKind.USB_ETHERNET),
+            NetworkAddressCandidate("ncm0", "ncm0", "192.168.43.129", InterfaceKind.USB_ETHERNET)
+        )
+
+        val wifiToRndisSettings = mapOf<String, Any?>("bind" to "192.168.42.129", "port" to 1100)
+        val (usbBind, ncmBind) = RiptOplProfileFormatter.tetheringFlagsForServer(
+            wifiToRndisSettings, "192.168.1.50", candidates
+        )
+        assertTrue(usbBind)
+        assertFalse(ncmBind)
+        val wifiToRndisOut = RiptOplProfileFormatter.formatForServer(
+            "http", wifiToRndisSettings, emptyMap(), "192.168.1.50",
+            usbTethering = usbBind, ncmTethering = ncmBind
+        )
+        assertTrue(wifiToRndisOut.contains("http_ip=192.168.42.129"))
+        assertTrue(wifiToRndisOut.contains("net_adapter=1"))
+        assertTrue(wifiToRndisOut.contains("ps2_ip_use_dhcp=1"))
+
+        val rndisToWifiSettings = mapOf<String, Any?>("bind" to "192.168.1.50", "port" to 1100)
+        val (usbWifi, ncmWifi) = RiptOplProfileFormatter.tetheringFlagsForServer(
+            rndisToWifiSettings, "192.168.42.129", candidates
+        )
+        assertFalse(usbWifi)
+        assertFalse(ncmWifi)
+        val rndisToWifiOut = RiptOplProfileFormatter.formatForServer(
+            "http", rndisToWifiSettings, emptyMap(), "192.168.42.129",
+            usbTethering = usbWifi, ncmTethering = ncmWifi
+        )
+        assertTrue(rndisToWifiOut.contains("http_ip=192.168.1.50"))
+        assertFalse(rndisToWifiOut.contains("net_adapter=1"))
+        assertFalse(rndisToWifiOut.contains("ps2_ip_use_dhcp=1"))
+
+        val wifiToNcmSettings = mapOf<String, Any?>("bind" to "192.168.43.129")
+        val (usbNcm, isNcm) = RiptOplProfileFormatter.tetheringFlagsForServer(
+            wifiToNcmSettings, "192.168.1.50", candidates
+        )
+        assertFalse(usbNcm)
+        assertTrue(isNcm)
+        val wifiToNcmOut = RiptOplProfileFormatter.formatForServer(
+            "smbv1", wifiToNcmSettings, emptyMap(), "192.168.1.50",
+            usbTethering = usbNcm, ncmTethering = isNcm
+        )
+        assertTrue(wifiToNcmOut.contains("FIX FIRST:"))
+        assertTrue(wifiToNcmOut.contains("CDC-NCM"))
+        assertFalse(wifiToNcmOut.contains("net_adapter=1"))
+
+        val udpfsBindWithPort = mapOf<String, Any?>("bind" to "192.168.1.50:62967")
+        assertEquals(
+            false to false,
+            RiptOplProfileFormatter.tetheringFlagsForServer(udpfsBindWithPort, "192.168.42.129", candidates)
+        )
+
+        assertEquals(
+            true to false,
+            RiptOplProfileFormatter.tetheringFlagsForServer(mapOf("bind" to ""), "192.168.42.129", candidates)
+        )
+        assertEquals(
+            true to false,
+            RiptOplProfileFormatter.tetheringFlagsForServer(mapOf("bind" to "0.0.0.0"), "192.168.42.129", candidates)
+        )
     }
 }

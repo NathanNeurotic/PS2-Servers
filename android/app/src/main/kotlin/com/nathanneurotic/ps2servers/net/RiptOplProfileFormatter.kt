@@ -5,6 +5,10 @@ import com.nathanneurotic.ps2servers.config.LauncherConfig
 /**
  * Pure-Kotlin RiptOPL config snippet generator mirroring launcher/riptopl_profile.py.
  * Read-only formatter: produces settings text the user can inspect or copy to console files.
+ *
+ * Base keys match RiptOPL rebuild/main at RIPTOPL_REF (4ec6c68). Optional usbTethering=true
+ * additionally writes net_adapter=1 and ps2_ip_use_dhcp=1 for RiptOPL builds with USB Tethering
+ * support (NathanNeurotic/RiptOPL#1032+).
  */
 object RiptOplProfileFormatter {
     const val PROFILE_VERSION = 1
@@ -125,6 +129,22 @@ object RiptOplProfileFormatter {
             bind
         }
         return if (host.isEmpty() || host == "0.0.0.0") "" else host
+    }
+
+    fun effectiveServerIp(settings: Map<String, Any?>, deviceIp: String): String {
+        val bind = bindHost(settings)
+        return if (bind.isNotEmpty()) bind else deviceIp.trim()
+    }
+
+    fun tetheringFlagsForServer(
+        settings: Map<String, Any?>,
+        deviceIp: String,
+        candidates: List<NetworkAddressCandidate>
+    ): Pair<Boolean, Boolean> {
+        val effectiveIp = effectiveServerIp(settings, deviceIp)
+        val matched = candidates.firstOrNull { it.ipv4 == effectiveIp } ?: return false to false
+        return NetworkAddressHelper.isUsbTetheringInterface(matched.interfaceName) to
+            NetworkAddressHelper.isNcmTetheringInterface(matched.interfaceName)
     }
 
     private fun resolveAddress(settings: Map<String, Any?>, deviceIp: String, profile: Profile): String {

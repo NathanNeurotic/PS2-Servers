@@ -1,14 +1,17 @@
 """Export one server card's connection values as RiptOPL settings.
 
-Only keys that RiptOPL itself reads are written, checked against RiptOPL
-``rebuild/main`` at ``RIPTOPL_REF`` (``include/config.h``, ``include/opl.h``
-and ``src/app/settingsio.cpp``). Nothing here touches the console, a memory card,
-the network or a saved setting: the result is text the user copies across.
+Base keys match RiptOPL ``rebuild/main`` at ``RIPTOPL_REF`` (``include/config.h``,
+``include/opl.h`` and ``src/app/settingsio.cpp``). Optional USB Tethering mode
+(``usb_tethering=True``) additionally exports ``net_adapter=1`` and
+``ps2_ip_use_dhcp=1`` for RiptOPL builds with USB Tethering support
+(``NathanNeurotic/RiptOPL#1032+``). Nothing here touches the console, a memory
+card, the network or a saved setting: the result is text the user copies across.
 
 Never exported:
 
-* the PS2's own address, netmask, gateway, DNS or DHCP choice. The server does
-  not know them, and guessing one breaks a working console;
+* the PS2's own address, netmask, gateway, DNS or DHCP choice (except
+  ``ps2_ip_use_dhcp=1`` when ``usb_tethering=True`` for direct USB RNDIS). The
+  server does not know them, and guessing one breaks a working console;
 * a password. A card with a password gets a note to type it on the console;
 * SMB2/SMB3 cards. The RiptOPL rebuild speaks SMBv1 only for now.
 """
