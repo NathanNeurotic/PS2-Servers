@@ -23,7 +23,7 @@ data class NetworkAddressCandidate(
 object NetworkAddressHelper {
     private val CELLULAR_PREFIXES = listOf("rmnet", "ccmni", "pdp", "clat", "v4-rmnet", "tun", "ppp")
     private val USB_PREFIXES = listOf("eth", "rndis", "usb", "ncm", "ecm", "enp")
-    private val USB_TETHER_PREFIXES = listOf("rndis", "usb")
+    private val USB_TETHER_PREFIXES = listOf("rndis", "ncm", "usb")
     private val HOTSPOT_PREFIXES = listOf("ap", "swlan", "softap", "p2p")
 
     fun isUsbTetheringInterface(name: String): Boolean {

@@ -92,22 +92,24 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(network["ps2_ip_use_dhcp"], 1, server)
             self.assertIn(("Network Adapter", "USB Tethering"), profile.menu)
             self.assertIn(("IP Address Type", "DHCP"), profile.menu)
-            self.assertTrue(any("USB Tethering" in n and "#1032+" in n for n in profile.notes), server)
+            self.assertTrue(any("USB Tethering" in n and "#1040" in n and "#1042" in n for n in profile.notes), server)
 
-    def test_ncm_tethering_warns_and_does_not_export_rndis(self):
+    def test_ncm_tethering_exports_adapter_and_dhcp_for_http_and_smb(self):
         for server in ("http", "smbv1"):
             profile = rp.build(server, {}, IP, ncm_tethering=True)
             network, _ = keys(profile)
-            self.assertNotIn("net_adapter", network, server)
-            self.assertTrue(any("CDC-NCM" in w for w in profile.warnings), server)
-            self.assertIn("FIX FIRST:", rp.render(profile))
+            self.assertEqual(network["net_adapter"], rp.NET_ADAPTER_USB_RNDIS, server)
+            self.assertEqual(network["ps2_ip_use_dhcp"], 1, server)
+            self.assertEqual(profile.warnings, [], server)
+            self.assertNotIn("FIX FIRST:", rp.render(profile))
 
     def test_usb_tethering_warns_for_udpfs_and_udpbd(self):
         for server in ("udpfs", "udpbd"):
-            profile = rp.build(server, {}, IP, usb_tethering=True)
-            self.assertTrue(any("Ethernet" in w and "USB Tethering" in w and "net_adapter=0" in w
-                                for w in profile.warnings), server)
-            self.assertIn("FIX FIRST:", rp.render(profile))
+            for kwargs in ({"usb_tethering": True}, {"ncm_tethering": True}):
+                profile = rp.build(server, {}, IP, **kwargs)
+                self.assertTrue(any("Ethernet" in w and "USB Tethering" in w and "net_adapter=0" in w
+                                    for w in profile.warnings), (server, kwargs))
+                self.assertIn("FIX FIRST:", rp.render(profile))
 
     def test_non_usb_render_notes_how_to_restore_ethernet(self):
         text = rp.render(rp.build("http", {"port": "1100"}, IP))

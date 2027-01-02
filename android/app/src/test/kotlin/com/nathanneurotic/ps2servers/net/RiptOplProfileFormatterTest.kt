@@ -115,7 +115,9 @@ class RiptOplProfileFormatterTest {
             assertTrue(out.contains("net_adapter = 1;"))
             assertTrue(out.contains("ps2_ip_use_dhcp=1"))
             assertTrue(out.contains("USB Tethering"))
-            assertTrue(out.contains("#1032+"))
+            assertTrue(out.contains("#1040"))
+            assertTrue(out.contains("#1042"))
+            assertTrue(out.contains("CDC-NCM"))
             assertTrue(out.contains("Online Play"))
 
             val ncmOut = RiptOplProfileFormatter.formatForServer(
@@ -126,23 +128,27 @@ class RiptOplProfileFormatterTest {
                 usbTethering = false,
                 ncmTethering = true
             )
-            assertTrue(ncmOut.contains("FIX FIRST:"))
+            assertFalse(ncmOut.contains("FIX FIRST:"))
+            assertTrue(ncmOut.contains("net_adapter=1"))
+            assertTrue(ncmOut.contains("ps2_ip_use_dhcp=1"))
             assertTrue(ncmOut.contains("CDC-NCM"))
-            assertFalse(ncmOut.contains("net_adapter=1"))
         }
 
         for (server in listOf("udpfs", "udpbd")) {
-            val out = RiptOplProfileFormatter.formatForServer(
-                server,
-                emptyMap(),
-                emptyMap(),
-                "192.168.42.129",
-                usbTethering = true
-            )
-            assertTrue(out.contains("FIX FIRST:"))
-            assertTrue(out.contains("Ethernet"))
-            assertTrue(out.contains("USB Tethering"))
-            assertTrue(out.contains("net_adapter=0"))
+            for ((usb, ncm) in listOf(true to false, false to true)) {
+                val out = RiptOplProfileFormatter.formatForServer(
+                    server,
+                    emptyMap(),
+                    emptyMap(),
+                    "192.168.42.129",
+                    usbTethering = usb,
+                    ncmTethering = ncm
+                )
+                assertTrue(out.contains("FIX FIRST:"))
+                assertTrue(out.contains("Ethernet"))
+                assertTrue(out.contains("USB Tethering"))
+                assertTrue(out.contains("net_adapter=0"))
+            }
         }
     }
 
@@ -186,15 +192,16 @@ class RiptOplProfileFormatterTest {
         val (usbNcm, isNcm) = RiptOplProfileFormatter.tetheringFlagsForServer(
             wifiToNcmSettings, "192.168.1.50", candidates
         )
-        assertFalse(usbNcm)
+        assertTrue(usbNcm)
         assertTrue(isNcm)
         val wifiToNcmOut = RiptOplProfileFormatter.formatForServer(
             "smbv1", wifiToNcmSettings, emptyMap(), "192.168.1.50",
             usbTethering = usbNcm, ncmTethering = isNcm
         )
-        assertTrue(wifiToNcmOut.contains("FIX FIRST:"))
-        assertTrue(wifiToNcmOut.contains("CDC-NCM"))
-        assertFalse(wifiToNcmOut.contains("net_adapter=1"))
+        assertTrue(wifiToNcmOut.contains("smb_ip=192.168.43.129"))
+        assertTrue(wifiToNcmOut.contains("net_adapter=1"))
+        assertTrue(wifiToNcmOut.contains("ps2_ip_use_dhcp=1"))
+        assertFalse(wifiToNcmOut.contains("not supported"))
 
         val udpfsBindWithPort = mapOf<String, Any?>("bind" to "192.168.1.50:62967")
         assertEquals(
