@@ -295,8 +295,12 @@ def needs_setup(key, values, log=None):
     # COM, looking each port rule up by name, rather than Get-NetFirewallRule per
     # name. Port rules have no executable path filter, so once they exist a new
     # version unpacked into a different folder does not re-prompt for setup.
-    # apply_setup still creates or refreshes "PS2 Servers - App" alongside the
-    # port rules when setup runs or when the user clicks "Allow through firewall".
+    # For default two-port UDPFS, UDP 62966 covers discovery and outbound INFORM
+    # from the data socket opens the stateful return path (matching Nuitka
+    # onefile builds, whose extracted temp binary never matched "PS2 Servers -
+    # App"); apply_setup still creates or refreshes "PS2 Servers - App" on first
+    # setup and on "Allow through firewall", and pinning Data port adds a
+    # path-independent data-port rule.
     #
     # Rules.Item() raises when a name is absent, so absence is the catch, not a
     # return value. It also returns only one rule per name where iterating saw

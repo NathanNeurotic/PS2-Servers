@@ -237,6 +237,56 @@ class WindowsFirewallComTests(unittest.TestCase):
         self.assertEqual(allow_app._firewall_ok, {"fp-a", "fp-b"})
         allow_app._save.assert_called_once()
 
+    def test_gui_cleanup_invalidates_inflight_firewall_cache_writes(self):
+        app = object.__new__(gui.LauncherApp)
+        app._append_log = mock.Mock()
+        app._launch_server = mock.Mock()
+        app._save = mock.Mock()
+        app._firewall_ok = set()
+        app._firewall_cache_gen = 0
+        app.ignore_firewall_var = mock.Mock()
+        app.ignore_firewall_var.get.return_value = False
+
+        inflight_gen = app._firewall_cache_gen
+        # Cleanup starts while the cache is still empty and workers are running.
+        app._forget_firewall_ok()
+        self.assertEqual(app._firewall_cache_gen, inflight_gen + 1)
+
+        with mock.patch.object(gui.windows_setup, "is_windows", return_value=True), \
+             mock.patch.object(gui.messagebox, "showinfo"):
+            app._handle_windows_setup_check(
+                "udpfs", {"port": "62966"}, setup_needed=False, error=None,
+                notes=[], fingerprint="fp-check", cache_gen=inflight_gen,
+            )
+            app._finish_windows_setup_success(
+                "udpfs", {}, {"output": "ok", "restart_needed": False},
+                cache_gen=inflight_gen,
+            )
+            app._finish_allow_success(
+                {"output": "ok"}, fingerprints=["fp-allow"], cache_gen=inflight_gen,
+            )
+        self.assertEqual(app._firewall_ok, set())
+        app._save.assert_not_called()
+        self.assertEqual(app._launch_server.call_count, 2)
+
+        current_gen = app._firewall_cache_gen
+        with mock.patch.object(gui.windows_setup, "is_windows", return_value=True), \
+             mock.patch.object(gui.messagebox, "showinfo"):
+            expected_udpfs_fp = windows_setup.setup_fingerprint("udpfs", {})
+            app._handle_windows_setup_check(
+                "udpfs", {"port": "62966"}, setup_needed=False, error=None,
+                notes=[], fingerprint="fp-check", cache_gen=current_gen,
+            )
+            app._finish_windows_setup_success(
+                "udpfs", {}, {"output": "ok", "restart_needed": False},
+                cache_gen=current_gen,
+            )
+            app._finish_allow_success(
+                {"output": "ok"}, fingerprints=["fp-allow"], cache_gen=current_gen,
+            )
+        self.assertEqual(app._firewall_ok, {"fp-check", expected_udpfs_fp, "fp-allow"})
+        self.assertEqual(app._save.call_count, 3)
+
     @unittest.skipUnless(sys.platform == "win32", "Windows PowerShell runtime check")
     def test_needs_setup_runtime_accepts_existing_port_rule_with_stale_app_path(self):
         base_script, _, _ = self._capture_needs("udpfs", {})
