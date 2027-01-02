@@ -5,6 +5,12 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- A game no longer stays open on the PC after its PS2 was restarted or switched off, so Windows can delete or replace the file again. It closes after about 1 minute if the PS2 was restarted and is back on the network, and after about 2 minutes 40 seconds if it was switched off. A paused game stays connected. This covers games over SMBv1, RiptOPL's games over SMB2/3, and HTTP, on the desktop and in Edge; Neutrino over SMB2/3 stays as it was. Edge also no longer cuts the connection of a game that is paused for more than 5 minutes. Tested with RiptOPL on a PS2 (SCPH-39001); consoles that are switched off were simulated (#401).
+- UDPFS: writing to the PC survives lost packets. A lost confirmation is sent again, and no write runs twice, also when a game's loader takes over the connection. An incomplete write is reported as an error. Desktop and Edge. On a PS2 (SCPH-39001) copying to the PC stopped halfway when 3 % of the packets were lost; now every file arrives unchanged. Reported with an installation of PlayOnline Viewer / Final Fantasy XI through Neutrino, which was not repeated in full (#396).
+- Covers and achievement icons are opened only as PNG, JPEG, WEBP or BMP. Anything else is refused as an unknown picture (#400).
+
+### Earlier, in v1.0.8
+
 - Android SAF storage now looks up individual files directly by document ID on Android external storage instead of listing the whole folder on every open, fixing UDPFS cover art (loose files and `art.tar`) failing to load from large `ART` folders. Also timestamps folder listings after completion with generation-fenced cache invalidation, keeps top-level `Android/` folders out of direct lookup, and enforces create-only and rename destination checks at the VFS boundary (#398, #399).
 
 ### Earlier, in v1.0.7
