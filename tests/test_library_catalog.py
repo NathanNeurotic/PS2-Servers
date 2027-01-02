@@ -6,10 +6,21 @@ from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
+import struct
 import tempfile
 import unittest
 
 from launcher.library_catalog import Catalog, artwork_filename, visible_title
+
+
+def _png_chunk_types(data):
+    chunks = []
+    pos = 8  # PNG signature
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        chunks.append(data[pos + 4:pos + 8])
+        pos += 12 + length
+    return chunks
 
 
 class LibraryCatalogTests(unittest.TestCase):
@@ -186,9 +197,13 @@ class LibraryCatalogTests(unittest.TestCase):
         img.save(logo)
         with self.catalog() as db:
             target = db.write_art(logo, self.games, "SLUS_123.45", "ICO")
+        self.assertIn(b"tRNS", _png_chunk_types(Path(target).read_bytes()))
         with Image.open(target) as read:
             self.assertEqual(read.mode, "P")
-            self.assertIn("transparency", read.info)  # tRNS: RiptOPL's CLUT alpha
+            self.assertTrue(
+                "transparency" in read.info
+                or getattr(read.palette, "mode", None) == "RGBA"
+            )  # tRNS: RiptOPL's CLUT alpha
             rgba = read.convert("RGBA")
         self.assertEqual(rgba.getpixel((0, 0))[3], 0)
         self.assertEqual(rgba.getpixel((32, 16)), (220, 40, 40, 255))
@@ -203,9 +218,11 @@ class LibraryCatalogTests(unittest.TestCase):
         Image.new("RGBA", (16, 16), (10, 20, 30, 255)).save(cover)
         with self.catalog() as db:
             target = db.write_art(cover, self.games, "SLUS_123.45", "COV")
+        self.assertNotIn(b"tRNS", _png_chunk_types(Path(target).read_bytes()))
         with Image.open(target) as read:
             self.assertEqual(read.mode, "P")
             self.assertNotIn("transparency", read.info)
+            self.assertNotEqual(getattr(read.palette, "mode", None), "RGBA")
 
 
     def test_write_art_rejects_unlisted_image_format(self):

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import struct
 import tempfile
 import threading
 import unittest
@@ -13,6 +14,16 @@ from unittest import mock
 
 from launcher.game_library import Library, Compatibility, safe_name, hash_image
 from launcher.achievements import engine_path
+
+
+def _png_chunk_types(data):
+    chunks = []
+    pos = 8  # PNG signature
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        chunks.append(data[pos + 4:pos + 8])
+        pos += 12 + length
+    return chunks
 
 
 class LibraryTests(unittest.TestCase):
@@ -171,10 +182,15 @@ class LibraryTests(unittest.TestCase):
             console_cover.unlink()
             self.library.repair_cover(record, game_root)
         for path in (Path(cached), console_cover):
+            self.assertIn(b"tRNS", _png_chunk_types(path.read_bytes()))
             with Image.open(path) as output:
                 self.assertEqual(output.mode, "P")
                 self.assertEqual(output.getpixel((0, 0)), 0)
-                self.assertIn("transparency", output.info)
+                self.assertTrue(
+                    "transparency" in output.info
+                    or getattr(output.palette, "mode", None) == "RGBA"
+                )
+                self.assertEqual(output.convert("RGBA").getpixel((0, 0))[3], 128)
 
     def test_invalid_import_is_atomic(self):
         source = self.root / "catalog.json"
