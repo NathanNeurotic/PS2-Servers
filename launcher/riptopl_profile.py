@@ -23,6 +23,8 @@ NETWORK_FILE = "conf_network.cfg"
 OPL_FILE = "settings_riptopl.cfg"  # CONFIG_OPL_FILENAME (include/config.h)
 
 # include/opl.h
+NET_ADAPTER_ETH = 0
+NET_ADAPTER_USB_RNDIS = 1
 NET_PROTO_SMB = 1
 NET_PROTO_UDPFS = 2
 NET_PROTO_UDPFSBD = 3
@@ -106,30 +108,49 @@ def _protocol_keys(profile, protocol):
                          "want RiptOPL to connect at boot.")
 
 
-def build(server_key, values, pc_ip):
+def _usb_tethering_config(profile):
+    profile.network += [("net_adapter", NET_ADAPTER_USB_RNDIS), ("ps2_ip_use_dhcp", 1)]
+    profile.menu += [("Network Adapter", "USB Tethering"), ("IP Address Type", "DHCP")]
+    profile.notes.append("Direct USB Tethering mode (requires RiptOPL with USB Tethering support, "
+                         "NathanNeurotic/RiptOPL#1032+): connect USB directly to a PS2 USB port and "
+                         "enable USB Tethering. Enable Online Play in RiptOPL Network settings "
+                         "for retail PS2 online games.")
+
+
+def _ncm_warning(profile):
+    profile.warnings.append("CDC-NCM USB tethering (ncm*) is not supported by RiptOPL's RNDIS USB "
+                            "driver. Switch phone USB tethering to RNDIS or use a USB-C Ethernet "
+                            "adapter.")
+
+
+def build(server_key, values, pc_ip, usb_tethering=False, ncm_tethering=False):
     """The RiptOPL settings for this card. Raises ValueError with a reason."""
     values = dict(values or {})
     if server_key in ("smbv2", "smbv3"):
         raise ValueError("RiptOPL's network stack speaks SMBv1 only for now. Use the SMBv1 card "
                          "for RiptOPL.")
     if server_key == "smbv1":
-        return _smbv1(values, _pc_ip(pc_ip))
+        return _smbv1(values, _pc_ip(pc_ip), usb_tethering=usb_tethering, ncm_tethering=ncm_tethering)
     if server_key == "udpfs":
-        return _udpfs(values)
+        return _udpfs(values, usb_tethering=usb_tethering or ncm_tethering)
     if server_key == "udpbd":
-        return _udpbd(values)
+        return _udpbd(values, usb_tethering=usb_tethering or ncm_tethering)
     if server_key == "http":
-        return _http(values, _pc_ip(pc_ip))
+        return _http(values, _pc_ip(pc_ip), usb_tethering=usb_tethering, ncm_tethering=ncm_tethering)
     raise ValueError("This card has no RiptOPL network settings to export.")
 
 
-def _smbv1(values, pc_ip):
+def _smbv1(values, pc_ip, usb_tethering=False, ncm_tethering=False):
     profile = Profile("smbv1", "SMB")
     address = _address(values, pc_ip, profile)
     port = 445 if values.get("take_445") else _port(values, 1025)
     share = _check_value("Share", (values.get("share_name") or "games").strip() or "games",
                          SMB_FIELD_MAX)
     user = _check_value("User", (values.get("username") or "").strip() or "guest", SMB_FIELD_MAX)
+    if ncm_tethering:
+        _ncm_warning(profile)
+    elif usb_tethering:
+        _usb_tethering_config(profile)
     profile.network += [("smb_share_use_nbns", 0), ("smb_ip", address), ("smb_port", port),
                         ("smb_share", share), ("smb_user", user)]
     if values.get("password"):
@@ -148,8 +169,13 @@ def _smbv1(values, pc_ip):
     return profile
 
 
-def _udpfs(values):
+def _udpfs(values, usb_tethering=False):
     profile = Profile("udpfs", "UDPFS")
+    if usb_tethering:
+        profile.warnings.append("UDPFS requires a PS2 Ethernet adapter and does not run over USB "
+                                "Tethering. Switch to HTTP or SMBv1 for direct USB Tethering, or "
+                                "use Ethernet and set Network Adapter back to Ethernet "
+                                "(net_adapter=0).")
     port = _port(values, UDPFS_CLIENT_PORT)
     if port != UDPFS_CLIENT_PORT:
         profile.warnings.append("The card listens on 0x{:04X}, but RiptOPL always discovers UDPFS on "
@@ -169,8 +195,13 @@ def _udpfs(values):
     return profile
 
 
-def _udpbd(values):
+def _udpbd(values, usb_tethering=False):
     profile = Profile("udpbd", "UDPBD")
+    if usb_tethering:
+        profile.warnings.append("UDPBD requires a PS2 Ethernet adapter and does not run over USB "
+                                "Tethering. Switch to HTTP or SMBv1 for direct USB Tethering, or "
+                                "use Ethernet and set Network Adapter back to Ethernet "
+                                "(net_adapter=0).")
     port = _port(values, UDPBD_CLIENT_PORT)
     if port != UDPBD_CLIENT_PORT:
         profile.warnings.append("The card uses 0x{:04X}, but RiptOPL's UDPBD client always uses "
@@ -181,10 +212,14 @@ def _udpbd(values):
     return profile
 
 
-def _http(values, pc_ip):
+def _http(values, pc_ip, usb_tethering=False, ncm_tethering=False):
     profile = Profile("http", "HTTP")
     address = _address(values, pc_ip, profile)
     port = _port(values, 1100)
+    if ncm_tethering:
+        _ncm_warning(profile)
+    elif usb_tethering:
+        _usb_tethering_config(profile)
     profile.network += [("http_ip", address), ("http_port", port), ("http_base_path", "/")]
     _protocol_keys(profile, NET_PROTO_HTTP)
     profile.menu += [("Protocol", "HTTP"), ("Server IP", address), ("Port", str(port)),
@@ -218,8 +253,12 @@ def render(profile):
         out += ["FIX FIRST:"] + ["  - " + w for w in profile.warnings] + [""]
     out += ["Easiest: enter these in RiptOPL's Network settings on the console:"]
     out += ["  {:<14} {}".format(label + ":", value) for label, value in profile.menu]
-    if profile.notes:
-        out += ["", "Notes:"] + ["  - " + n for n in profile.notes]
+    notes = list(profile.notes)
+    if not any(k == "net_adapter" for k, _ in profile.network):
+        notes.append("If this console was previously set to USB Tethering, switch Network Adapter "
+                     "back to Ethernet (net_adapter=0).")
+    if notes:
+        out += ["", "Notes:"] + ["  - " + n for n in notes]
     out += ["", "Editing the files on a PC instead:",
             "  1. Copy each file to a backup first (for example {0}.bak).".format(NETWORK_FILE),
             "  2. Replace the matching lines, or add any that are missing. Leave every other line as it is.",

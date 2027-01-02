@@ -831,7 +831,9 @@ class MainActivity : AppCompatActivity() {
             serverKey = selectedRiptoplKey,
             settings = effectiveSettings,
             topCfg = cfg,
-            deviceIp = ip
+            deviceIp = ip,
+            usbTethering = currentCandidateIsUsbTether(cfg),
+            ncmTethering = currentCandidateIsNcmTether(cfg)
         )
     }
 
@@ -919,6 +921,18 @@ class MainActivity : AppCompatActivity() {
         val chosen = LauncherConfig.asString(cfg["ip"]).trim()
         if (chosen.isNotEmpty()) return chosen
         return detectedCandidates.firstOrNull()?.ipv4 ?: "0.0.0.0"
+    }
+
+    private fun currentCandidateIsUsbTether(cfg: Map<String, Any?>): Boolean {
+        val ip = currentDisplayIp(cfg)
+        val matched = detectedCandidates.firstOrNull { it.ipv4 == ip } ?: return false
+        return NetworkAddressHelper.isUsbTetheringInterface(matched.interfaceName)
+    }
+
+    private fun currentCandidateIsNcmTether(cfg: Map<String, Any?>): Boolean {
+        val ip = currentDisplayIp(cfg)
+        val matched = detectedCandidates.firstOrNull { it.ipv4 == ip } ?: return false
+        return NetworkAddressHelper.isNcmTetheringInterface(matched.interfaceName)
     }
 
     private fun rebuildServerCards() {

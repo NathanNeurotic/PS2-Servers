@@ -89,4 +89,59 @@ class RiptOplProfileFormatterTest {
         assertTrue(badIp.startsWith("Not exported:"))
         assertTrue(badIp.contains("not an address a PS2 can reach"))
     }
+
+    @Test
+    fun usbTetheringExportsAdapterAndDhcpForHttpAndSmbAndWarnsForUdp() {
+        val defaultHttp = RiptOplProfileFormatter.formatForServer(
+            "http",
+            mapOf("port" to 1100),
+            emptyMap(),
+            "192.168.42.129",
+            usbTethering = false
+        )
+        assertFalse(defaultHttp.contains("net_adapter=1"))
+        assertTrue(defaultHttp.contains("net_adapter=0"))
+
+        for (server in listOf("http", "smbv1")) {
+            val out = RiptOplProfileFormatter.formatForServer(
+                server,
+                emptyMap(),
+                emptyMap(),
+                "192.168.42.129",
+                usbTethering = true
+            )
+            assertTrue(out.contains("net_adapter=1"))
+            assertTrue(out.contains("net_adapter = 1;"))
+            assertTrue(out.contains("ps2_ip_use_dhcp=1"))
+            assertTrue(out.contains("USB Tethering"))
+            assertTrue(out.contains("#1032+"))
+            assertTrue(out.contains("Online Play"))
+
+            val ncmOut = RiptOplProfileFormatter.formatForServer(
+                server,
+                emptyMap(),
+                emptyMap(),
+                "192.168.42.129",
+                usbTethering = false,
+                ncmTethering = true
+            )
+            assertTrue(ncmOut.contains("FIX FIRST:"))
+            assertTrue(ncmOut.contains("CDC-NCM"))
+            assertFalse(ncmOut.contains("net_adapter=1"))
+        }
+
+        for (server in listOf("udpfs", "udpbd")) {
+            val out = RiptOplProfileFormatter.formatForServer(
+                server,
+                emptyMap(),
+                emptyMap(),
+                "192.168.42.129",
+                usbTethering = true
+            )
+            assertTrue(out.contains("FIX FIRST:"))
+            assertTrue(out.contains("Ethernet"))
+            assertTrue(out.contains("USB Tethering"))
+            assertTrue(out.contains("net_adapter=0"))
+        }
+    }
 }

@@ -218,9 +218,17 @@ object MobileInternetHelper {
                     .append(" · Gateway ").append(tether.phoneIp)
                     .append(" · Primary DNS ").append(dnsLine)
             }
+            if (NetworkAddressHelper.isUsbTetheringInterface(tether.interfaceName)) {
+                sb.append("\nRiptOPL USB Tethering: Connect phone USB directly to PS2 USB port (no Ethernet adapter needed). ")
+                    .append("In RiptOPL Network Settings set Network Adapter = USB Tethering, IP = DHCP, and enable Online Play for retail online games.")
+            } else if (NetworkAddressHelper.isNcmTetheringInterface(tether.interfaceName)) {
+                sb.append("\nRiptOPL USB Tethering: CDC-NCM (ncm*) is not supported by RiptOPL's RNDIS USB driver. ")
+                    .append("Switch phone USB tethering to RNDIS or use a USB-C Ethernet adapter.")
+            }
         } else {
             sb.append("\nNo USB-Ethernet or Hotspot interface active.")
             sb.append("\nConnect USB-Ethernet and enable Ethernet Tethering (Android 11+), ")
+            sb.append("enable USB Tethering for direct Phone USB -> PS2 USB (RiptOPL), ")
             sb.append("use Wi-Fi Hotspot + bridge, or enable Root NAT Bridge on rooted Android 5-10.")
         }
         return sb.toString()
