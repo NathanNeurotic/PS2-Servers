@@ -5,6 +5,10 @@ changelog and a download table, not another copy of the operator manual.
 
 ## Changelog
 
+- Desktop (Windows): starting a new PS2 Servers version from a different folder no longer asks to add Windows Firewall rules again when the required port rules already exist (such as UDPFS on UDP 62966). "Allow through firewall" still refreshes the per-app rule whenever needed, successful firewall setup caches the result immediately (while firewall cleanup invalidates in-flight cache writes), and artwork import preserves PNG tRNS transparency under Pillow 13.1+ (#406).
+
+### Earlier, in v1.0.9
+
 - A game no longer stays open on the PC after its PS2 was restarted or switched off, so Windows can delete or replace the file again. It closes within about 1 minute once the restarted PS2 is back on the network, and after about 2 minutes 40 seconds if the PS2 was switched off. A paused game stays connected. This covers games over SMBv1, RiptOPL's games over SMB2/3, and HTTP, on the desktop and in Edge; Neutrino over SMB2/3 stays as it was. Edge also no longer cuts the connection of a game that is paused for more than 5 minutes. Tested with RiptOPL on a PS2 (SCPH-39001); consoles that are switched off were simulated (#401).
 - UDPFS: writing to the PC survives lost packets. A lost confirmation is sent again, and no write runs twice, also when a game's loader takes over the connection. An incomplete write is reported as an error. Desktop and Edge. On a PS2 (SCPH-39001) copying to the PC stopped halfway when 3 % of the packets were lost; now every file arrives unchanged. Reported with an installation of PlayOnline Viewer / Final Fantasy XI through Neutrino, which was not repeated in full (#396).
 - Covers and achievement icons are opened only as PNG, JPEG, WEBP or BMP. Anything else is refused as an unknown picture (#400).
