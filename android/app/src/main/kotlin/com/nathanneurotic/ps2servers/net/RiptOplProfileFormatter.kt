@@ -5,12 +5,19 @@ import com.nathanneurotic.ps2servers.config.LauncherConfig
 /**
  * Pure-Kotlin RiptOPL config snippet generator mirroring launcher/riptopl_profile.py.
  * Read-only formatter: produces settings text the user can inspect or copy to console files.
+ *
+ * Base keys match RiptOPL rebuild/main at RIPTOPL_REF (4ec6c68). Optional usbTethering=true
+ * additionally writes net_adapter=1 and ps2_ip_use_dhcp=1 for RiptOPL builds with USB Tethering
+ * support (NathanNeurotic/RiptOPL#1032+).
  */
 object RiptOplProfileFormatter {
     const val PROFILE_VERSION = 1
     const val RIPTOPL_REF = "4ec6c68"
     const val NETWORK_FILE = "conf_network.cfg"
     const val OPL_FILE = "settings_riptopl.cfg"
+
+    const val NET_ADAPTER_ETH = 0
+    const val NET_ADAPTER_USB_RNDIS = 1
 
     const val NET_PROTO_SMB = 1
     const val NET_PROTO_UDPFS = 2
@@ -39,10 +46,12 @@ object RiptOplProfileFormatter {
         serverKey: String,
         settings: Map<String, Any?>,
         topCfg: Map<String, Any?>,
-        deviceIp: String
+        deviceIp: String,
+        usbTethering: Boolean = false,
+        ncmTethering: Boolean = false
     ): String {
         return try {
-            render(build(serverKey, settings, topCfg, deviceIp))
+            render(build(serverKey, settings, topCfg, deviceIp, usbTethering, ncmTethering))
         } catch (exc: IllegalArgumentException) {
             "Not exported: ${exc.message ?: "invalid configuration"}\n"
         }
@@ -52,7 +61,9 @@ object RiptOplProfileFormatter {
         serverKey: String,
         settings: Map<String, Any?>,
         topCfg: Map<String, Any?>,
-        deviceIp: String
+        deviceIp: String,
+        usbTethering: Boolean = false,
+        ncmTethering: Boolean = false
     ): Profile {
         return when (serverKey) {
             "smbv2", "smbv3" -> throw IllegalArgumentException(
@@ -61,10 +72,10 @@ object RiptOplProfileFormatter {
             "nfs" -> throw IllegalArgumentException(
                 "NFSv4 is used by Neutrino / Linux clients; RiptOPL has no NFS network profile."
             )
-            "smbv1" -> buildSmbv1(settings, validateReachableIp(deviceIp))
-            "udpfs" -> buildUdpfs(settings)
-            "udpbd" -> buildUdpbd(settings, topCfg)
-            "http" -> buildHttp(settings, validateReachableIp(deviceIp))
+            "smbv1" -> buildSmbv1(settings, validateReachableIp(deviceIp), usbTethering, ncmTethering)
+            "udpfs" -> buildUdpfs(settings, usbTethering || ncmTethering)
+            "udpbd" -> buildUdpbd(settings, topCfg, usbTethering || ncmTethering)
+            "http" -> buildHttp(settings, validateReachableIp(deviceIp), usbTethering, ncmTethering)
             else -> throw IllegalArgumentException("This server card has no RiptOPL network profile to export.")
         }
     }
@@ -120,6 +131,22 @@ object RiptOplProfileFormatter {
         return if (host.isEmpty() || host == "0.0.0.0") "" else host
     }
 
+    fun effectiveServerIp(settings: Map<String, Any?>, deviceIp: String): String {
+        val bind = bindHost(settings)
+        return if (bind.isNotEmpty()) bind else deviceIp.trim()
+    }
+
+    fun tetheringFlagsForServer(
+        settings: Map<String, Any?>,
+        deviceIp: String,
+        candidates: List<NetworkAddressCandidate>
+    ): Pair<Boolean, Boolean> {
+        val effectiveIp = effectiveServerIp(settings, deviceIp)
+        val matched = candidates.firstOrNull { it.ipv4 == effectiveIp } ?: return false to false
+        return NetworkAddressHelper.isUsbTetheringInterface(matched.interfaceName) to
+            NetworkAddressHelper.isNcmTetheringInterface(matched.interfaceName)
+    }
+
     private fun resolveAddress(settings: Map<String, Any?>, deviceIp: String, profile: Profile): String {
         val bind = bindHost(settings)
         if (bind.isNotEmpty() && bind != deviceIp) {
@@ -150,7 +177,28 @@ object RiptOplProfileFormatter {
         )
     }
 
-    private fun buildSmbv1(settings: Map<String, Any?>, deviceIp: String): Profile {
+    private fun addUsbTetheringConfig(profile: Profile) {
+        profile.network.add("net_adapter" to NET_ADAPTER_USB_RNDIS.toString())
+        profile.network.add("ps2_ip_use_dhcp" to "1")
+        profile.menu.add("Network Adapter" to "USB Tethering")
+        profile.menu.add("IP Address Type" to "DHCP")
+        profile.notes.add(
+            "Direct USB Tethering mode (requires RiptOPL with USB Tethering support, NathanNeurotic/RiptOPL#1032+): plug the phone USB cable directly into a PS2 USB port and enable Android USB Tethering. Enable Online Play in RiptOPL Network settings for retail PS2 online games."
+        )
+    }
+
+    private fun addNcmWarning(profile: Profile) {
+        profile.warnings.add(
+            "CDC-NCM USB tethering (ncm*) is not supported by RiptOPL's RNDIS USB driver. Switch phone USB tethering to RNDIS or use a USB-C Ethernet adapter with Ethernet Tethering."
+        )
+    }
+
+    private fun buildSmbv1(
+        settings: Map<String, Any?>,
+        deviceIp: String,
+        usbTethering: Boolean,
+        ncmTethering: Boolean
+    ): Profile {
         val profile = Profile("smbv1", "SMB")
         val address = resolveAddress(settings, deviceIp, profile)
         val port = if (LauncherConfig.asBool(settings["port_445_redirect"], false)) {
@@ -170,6 +218,11 @@ object RiptOplProfileFormatter {
         )
         val rawPass = LauncherConfig.asString(settings["password"])
 
+        if (ncmTethering) {
+            addNcmWarning(profile)
+        } else if (usbTethering) {
+            addUsbTetheringConfig(profile)
+        }
         profile.network.add("smb_share_use_nbns" to "0")
         profile.network.add("smb_ip" to address)
         profile.network.add("smb_port" to port.toString())
@@ -198,8 +251,13 @@ object RiptOplProfileFormatter {
         return profile
     }
 
-    private fun buildUdpfs(settings: Map<String, Any?>): Profile {
+    private fun buildUdpfs(settings: Map<String, Any?>, usbTethering: Boolean): Profile {
         val profile = Profile("udpfs", "UDPFS")
+        if (usbTethering) {
+            profile.warnings.add(
+                "UDPFS requires a PS2 Ethernet adapter and does not run over USB Tethering. Switch to HTTP or SMBv1 for direct USB Tethering, or use a USB-C Ethernet adapter with Ethernet Tethering and set Network Adapter back to Ethernet (net_adapter=0)."
+            )
+        }
         val port = portValue(settings, UDPFS_CLIENT_PORT)
         if (port != UDPFS_CLIENT_PORT) {
             profile.warnings.add(
@@ -223,8 +281,13 @@ object RiptOplProfileFormatter {
         return profile
     }
 
-    private fun buildUdpbd(settings: Map<String, Any?>, topCfg: Map<String, Any?>): Profile {
+    private fun buildUdpbd(settings: Map<String, Any?>, topCfg: Map<String, Any?>, usbTethering: Boolean): Profile {
         val profile = Profile("udpbd", "UDPBD")
+        if (usbTethering) {
+            profile.warnings.add(
+                "UDPBD requires a PS2 Ethernet adapter and does not run over USB Tethering. Switch to HTTP or SMBv1 for direct USB Tethering, or use a USB-C Ethernet adapter with Ethernet Tethering and set Network Adapter back to Ethernet (net_adapter=0)."
+            )
+        }
         val port = portValue(settings, UDPBD_CLIENT_PORT)
         if (port != UDPBD_CLIENT_PORT) {
             profile.warnings.add(
@@ -243,10 +306,20 @@ object RiptOplProfileFormatter {
         return profile
     }
 
-    private fun buildHttp(settings: Map<String, Any?>, deviceIp: String): Profile {
+    private fun buildHttp(
+        settings: Map<String, Any?>,
+        deviceIp: String,
+        usbTethering: Boolean,
+        ncmTethering: Boolean
+    ): Profile {
         val profile = Profile("http", "HTTP")
         val address = resolveAddress(settings, deviceIp, profile)
         val port = portValue(settings, 1100)
+        if (ncmTethering) {
+            addNcmWarning(profile)
+        } else if (usbTethering) {
+            addUsbTetheringConfig(profile)
+        }
         profile.network.add("http_ip" to address)
         profile.network.add("http_port" to port.toString())
         profile.network.add("http_base_path" to "/")
@@ -293,10 +366,14 @@ object RiptOplProfileFormatter {
         profile.menu.forEach { (label, value) ->
             out.add(String.format("  %-14s %s", "$label:", value))
         }
-        if (profile.notes.isNotEmpty()) {
+        val notes = ArrayList(profile.notes)
+        if (profile.network.none { it.first == "net_adapter" }) {
+            notes.add("If this console was previously set to USB Tethering, switch Network Adapter back to Ethernet (net_adapter=0).")
+        }
+        if (notes.isNotEmpty()) {
             out.add("")
             out.add("Notes:")
-            profile.notes.forEach { out.add("  - $it") }
+            notes.forEach { out.add("  - $it") }
         }
         val files = listOf(NETWORK_FILE to profile.network, OPL_FILE to profile.opl)
         for ((name, pairs) in files) {

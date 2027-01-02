@@ -827,11 +827,18 @@ class MainActivity : AppCompatActivity() {
             baseSettings
         }
         val ip = currentDisplayIp(cfg)
+        val (usbTether, ncmTether) = RiptOplProfileFormatter.tetheringFlagsForServer(
+            settings = effectiveSettings,
+            deviceIp = ip,
+            candidates = detectedCandidates
+        )
         riptoplPreviewText.text = RiptOplProfileFormatter.formatForServer(
             serverKey = selectedRiptoplKey,
             settings = effectiveSettings,
             topCfg = cfg,
-            deviceIp = ip
+            deviceIp = ip,
+            usbTethering = usbTether,
+            ncmTethering = ncmTether
         )
     }
 

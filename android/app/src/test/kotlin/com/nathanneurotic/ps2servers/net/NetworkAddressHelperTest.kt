@@ -36,4 +36,20 @@ class NetworkAddressHelperTest {
         assertTrue(redirected.contains("445 (-> 1445)"))
         assertTrue(redirected.contains("Neutrino bsd-smb ready"))
     }
+
+    @Test
+    fun distinguishesUsbTetheringInterfacesFromEthernetAdapters() {
+        assertTrue(NetworkAddressHelper.isUsbTetheringInterface("rndis0"))
+        assertTrue(NetworkAddressHelper.isUsbTetheringInterface("RNDIS0"))
+        assertTrue(NetworkAddressHelper.isUsbTetheringInterface("usb0"))
+        assertFalse(NetworkAddressHelper.isUsbTetheringInterface("ncm0"))
+        assertTrue(NetworkAddressHelper.isNcmTetheringInterface("ncm0"))
+        assertTrue(NetworkAddressHelper.isNcmTetheringInterface("NCM0"))
+
+        assertFalse(NetworkAddressHelper.isUsbTetheringInterface("eth0"))
+        assertFalse(NetworkAddressHelper.isUsbTetheringInterface("enp0s1"))
+        assertFalse(NetworkAddressHelper.isUsbTetheringInterface("wlan0"))
+        assertFalse(NetworkAddressHelper.isUsbTetheringInterface("ap0"))
+        assertFalse(NetworkAddressHelper.isNcmTetheringInterface("rndis0"))
+    }
 }

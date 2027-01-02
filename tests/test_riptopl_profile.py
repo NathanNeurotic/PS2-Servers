@@ -7,10 +7,11 @@ import unittest
 from launcher import riptopl_export, riptopl_profile as rp
 
 # Every key RiptOPL rebuild/main 4ec6c68 reads from conf_network.cfg
-# (include/config.h CONFIG_NET_*, read in src/app/settingsio.cpp) and the
-# network keys it reads from settings_riptopl.cfg (CONFIG_OPL_FILENAME).
+# (include/config.h CONFIG_NET_*, read in src/app/settingsio.cpp), plus
+# "net_adapter" added by RiptOPL USB Tethering (NathanNeurotic/RiptOPL#1032+),
+# and the network keys it reads from settings_riptopl.cfg (CONFIG_OPL_FILENAME).
 RIPTOPL_NETWORK_KEYS = {
-    "eth_linkmode", "ps2_ip_use_dhcp", "ps2_ip_addr", "ps2_netmask", "ps2_gateway", "ps2_dns",
+    "net_adapter", "eth_linkmode", "ps2_ip_use_dhcp", "ps2_ip_addr", "ps2_netmask", "ps2_gateway", "ps2_dns",
     "smb_share_nb_addr", "smb_ip", "smb_share_use_nbns", "smb_share", "smb_user", "smb_pass",
     "smb_port", "http_ip", "http_port", "http_base_path", "nbd_default_export",
 }
@@ -81,6 +82,37 @@ class BuildTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rp.build("smbv1", {"username": "u" * 32}, IP)
         rp.build("smbv1", {"share_name": "x" * 31, "username": "u" * 31}, IP)
+
+    def test_usb_tethering_exports_adapter_and_dhcp_for_http_and_smb(self):
+        for server, values in (("http", {"port": "1100"}), ("smbv1", {"share_name": "games"})):
+            profile = rp.build(server, values, IP, usb_tethering=True)
+            network, _ = keys(profile)
+            self.assertLessEqual(set(network), RIPTOPL_NETWORK_KEYS, server)
+            self.assertEqual(network["net_adapter"], rp.NET_ADAPTER_USB_RNDIS, server)
+            self.assertEqual(network["ps2_ip_use_dhcp"], 1, server)
+            self.assertIn(("Network Adapter", "USB Tethering"), profile.menu)
+            self.assertIn(("IP Address Type", "DHCP"), profile.menu)
+            self.assertTrue(any("USB Tethering" in n and "#1032+" in n for n in profile.notes), server)
+
+    def test_ncm_tethering_warns_and_does_not_export_rndis(self):
+        for server in ("http", "smbv1"):
+            profile = rp.build(server, {}, IP, ncm_tethering=True)
+            network, _ = keys(profile)
+            self.assertNotIn("net_adapter", network, server)
+            self.assertTrue(any("CDC-NCM" in w for w in profile.warnings), server)
+            self.assertIn("FIX FIRST:", rp.render(profile))
+
+    def test_usb_tethering_warns_for_udpfs_and_udpbd(self):
+        for server in ("udpfs", "udpbd"):
+            profile = rp.build(server, {}, IP, usb_tethering=True)
+            self.assertTrue(any("Ethernet" in w and "USB Tethering" in w and "net_adapter=0" in w
+                                for w in profile.warnings), server)
+            self.assertIn("FIX FIRST:", rp.render(profile))
+
+    def test_non_usb_render_notes_how_to_restore_ethernet(self):
+        text = rp.render(rp.build("http", {"port": "1100"}, IP))
+        self.assertIn("net_adapter=0", text)
+        self.assertNotIn("net_adapter=1", text)
 
 
 class RenderTests(unittest.TestCase):

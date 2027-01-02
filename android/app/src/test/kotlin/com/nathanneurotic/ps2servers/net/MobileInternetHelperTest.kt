@@ -56,6 +56,48 @@ class MobileInternetHelperTest {
         assertTrue(guide.contains("Mask 255.255.255.0"))
         assertTrue(guide.contains("Gateway 192.168.42.129"))
         assertTrue(guide.contains("Primary DNS 45.7.228.197"))
+        assertFalse(guide.contains("RiptOPL USB Tethering:"))
+    }
+
+    @Test
+    fun formatNetcnfGuideIncludesRiptOplUsbTetheringNoteForRndisAndUsbInterfaces() {
+        for (iface in listOf("rndis0", "usb0")) {
+            val tether = TetherSubnetInfo(
+                interfaceName = iface,
+                kind = InterfaceKind.USB_ETHERNET,
+                phoneIp = "192.168.42.129",
+                prefixLength = 24,
+                subnetMask = "255.255.255.0",
+                suggestedPs2Ip = "192.168.42.50"
+            )
+            val guide = MobileInternetHelper.formatPs2NetcnfGuide(
+                cellular = CellularUpstreamInfo(connected = true, interfaceName = "rmnet_data0"),
+                tether = tether,
+                customDns = "",
+                natStatus = null
+            )
+            assertTrue(guide.contains("RiptOPL USB Tethering:"))
+            assertTrue(guide.contains("Network Adapter = USB Tethering"))
+            assertTrue(guide.contains("Online Play"))
+        }
+
+        val ncm = TetherSubnetInfo(
+            interfaceName = "ncm0",
+            kind = InterfaceKind.USB_ETHERNET,
+            phoneIp = "192.168.42.129",
+            prefixLength = 24,
+            subnetMask = "255.255.255.0",
+            suggestedPs2Ip = "192.168.42.50"
+        )
+        val ncmGuide = MobileInternetHelper.formatPs2NetcnfGuide(
+            cellular = CellularUpstreamInfo(connected = true, interfaceName = "rmnet_data0"),
+            tether = ncm,
+            customDns = "",
+            natStatus = null
+        )
+        assertTrue(ncmGuide.contains("CDC-NCM"))
+        assertTrue(ncmGuide.contains("not supported"))
+        assertFalse(ncmGuide.contains("Network Adapter = USB Tethering"))
     }
 
     @Test
